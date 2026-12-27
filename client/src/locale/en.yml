@@ -373,6 +373,8 @@ welcome: Welcome
 welcomeDetailedGuide: Detailed guide
 welcomeListenText: Listen without seeing the title, artist, or release year.
 welcomeListenTitle: Listen to a mystery song
+welcomePacksError: We couldn't load the song packs. Please try again.
+welcomePacksRetry: Retry
 welcomeStep: Step {{current}} of {{total}}
 welcomeText: >-
     Welcome to the unofficial Hitster online card game! Here you will try to

@@ -379,6 +379,8 @@ welcome: Willkommen
 welcomeDetailedGuide: Ausführliche Anleitung
 welcomeListenText: Höre zu, ohne Titel, Interpret oder Erscheinungsjahr zu sehen.
 welcomeListenTitle: Höre einen unbekannten Song
+welcomePacksError: Die Songpakete konnten nicht geladen werden. Bitte versuche es erneut.
+welcomePacksRetry: Erneut versuchen
 welcomeStep: Schritt {{current}} von {{total}}
 welcomeText: >-
     Willkommen zum inoffiziellen Hitster Online-Kartenspiel! Hier gilt es zu

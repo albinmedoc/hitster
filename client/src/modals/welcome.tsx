@@ -1,5 +1,5 @@
 import EventManager from "@lomray/event-manager"
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import Button from "react-bootstrap/Button"
 import Modal from "react-bootstrap/Modal"
 import Spinner from "react-bootstrap/Spinner"
@@ -25,22 +25,51 @@ export default function WelcomeModal({
 }) {
     const { t } = useTranslation()
     const [packs, setPacks] = useState<Pack[]>([])
+    const [packStatus, setPackStatus] = useState<
+        "loading" | "success" | "error"
+    >("loading")
     const [step, setStep] = useState(0)
+    const packRequestGeneration = useRef(0)
+
+    const loadPacks = useCallback(async () => {
+        const requestGeneration = ++packRequestGeneration.current
+        setPacks([])
+        setPackStatus("loading")
+        try {
+            const hs = new HitService()
+            const availablePacks = await hs.getAllPacks()
+            if (requestGeneration !== packRequestGeneration.current) return
+            setPacks(availablePacks)
+            setPackStatus("success")
+        } catch {
+            if (requestGeneration !== packRequestGeneration.current) return
+            setPackStatus("error")
+        }
+    }, [])
 
     useEffect(() => {
-        if (show) {
-            ;(async () => {
-                const hs = new HitService()
-                const availablePacks = await hs.getAllPacks()
-                setPacks(availablePacks)
-            })()
-            EventManager.publish(Events.popup)
+        if (!show) {
+            packRequestGeneration.current += 1
+            return
         }
-    }, [show])
+
+        const openingGeneration = ++packRequestGeneration.current
+        queueMicrotask(() => {
+            if (openingGeneration === packRequestGeneration.current) {
+                void loadPacks()
+            }
+        })
+        EventManager.publish(Events.popup)
+
+        return () => {
+            packRequestGeneration.current += 1
+        }
+    }, [loadPacks, show])
 
     const [titleKey, textKey] = STEP_KEYS[step]
     const isLastStep = step === STEP_KEYS.length - 1
     const close = () => {
+        packRequestGeneration.current += 1
         setStep(0)
         onHide()
     }
@@ -61,8 +90,11 @@ export default function WelcomeModal({
                 <section
                     className="welcome-quick"
                     aria-labelledby="welcome-step-title"
+                    role="status"
+                    aria-live="polite"
+                    aria-atomic="true"
                 >
-                    <p className="welcome-progress" aria-live="polite">
+                    <p className="welcome-progress">
                         {t("welcomeStep", {
                             current: step + 1,
                             total: STEP_KEYS.length,
@@ -83,12 +115,19 @@ export default function WelcomeModal({
                 <details className="welcome-details">
                     <summary>{t("welcomeDetailedGuide")}</summary>
                     <div className="welcome-details__content">
-                        {packs.length === 0 ? (
+                        {packStatus === "loading" ? (
                             <Spinner animation="border" role="status">
                                 <span className="visually-hidden">
                                     {t("loading")}
                                 </span>
                             </Spinner>
+                        ) : packStatus === "error" ? (
+                            <div role="alert">
+                                <p>{t("welcomePacksError")}</p>
+                                <Button onClick={loadPacks}>
+                                    {t("welcomePacksRetry")}
+                                </Button>
+                            </div>
                         ) : (
                             <>
                                 <p>{t("welcomeText")}</p>
