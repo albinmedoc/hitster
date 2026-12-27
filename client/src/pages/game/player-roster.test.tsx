@@ -5,8 +5,21 @@ import { PlayerState, type Player } from "../../entities"
 import PlayerRoster from "./player-roster"
 
 vi.mock("./hits-view", () => ({
-    default: ({ show, player }: { show: boolean; player: Player }) =>
-        show ? <div data-testid={`hits-${player.id}`}>Open hits</div> : null,
+    default: ({
+        show,
+        player,
+        onHide,
+    }: {
+        show: boolean
+        player: Player
+        onHide: () => void
+    }) =>
+        show ? (
+            <div data-testid={`hits-${player.id}`}>
+                Open hits
+                <button onClick={onHide}>Hide hits for {player.name}</button>
+            </div>
+        ) : null,
 }))
 
 const hostId = "00000000-0000-4000-8000-000000000001"
@@ -128,5 +141,18 @@ describe("PlayerRoster", () => {
         expect(
             screen.queryByRole("button", { name: /Kick/ }),
         ).not.toBeInTheDocument()
+    })
+
+    it("routes the open hits view hide action to onHideHits", async () => {
+        const props = renderRoster({ openedHitsPlayerId: hostId })
+        const user = userEvent.setup()
+
+        await user.click(
+            screen.getByRole("button", { name: "Hide hits for Mina" }),
+        )
+
+        expect(props.onHideHits).toHaveBeenCalledOnce()
+        expect(props.onShowHits).not.toHaveBeenCalled()
+        expect(props.onKick).not.toHaveBeenCalled()
     })
 })

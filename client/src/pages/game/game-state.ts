@@ -35,6 +35,6 @@ export function deriveGameRoomState(
         canStart: isCreator && isOpen && hasEnoughPlayers,
         canStop: isCreator && !isOpen && hasEnoughPlayers,
         leaveRequiresConfirmation: isParticipant && !isOpen,
-        canAddLocalPlayer: isCreator && isOpen && game.mode === GameMode.Local,
+        canAddLocalPlayer: isOpen && game.mode === GameMode.Local,
     }
 }

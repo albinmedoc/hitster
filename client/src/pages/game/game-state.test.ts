@@ -104,9 +104,11 @@ describe("deriveGameRoomState", () => {
 
     it.each([
         [GameMode.Local, GameState.Open, creatorId, true],
+        [GameMode.Local, GameState.Open, guestId, true],
+        [GameMode.Local, GameState.Open, outsiderId, true],
+        [GameMode.Local, GameState.Open, null, true],
         [GameMode.Public, GameState.Open, creatorId, false],
         [GameMode.Local, GameState.Guessing, creatorId, false],
-        [GameMode.Local, GameState.Open, guestId, false],
     ])(
         "derives local-player addition for %s %s games",
         (mode, state, userId, canAddLocalPlayer) => {
