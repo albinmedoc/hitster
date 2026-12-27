@@ -52,6 +52,7 @@ import { deriveGameRoomState } from "./game/game-state"
 import { HitPlayer } from "./game/hit-player"
 import LeaveGameQuestion from "./game/leave-game-question"
 import PlayerRoster from "./game/player-roster"
+import RoundPanel from "./game/round-panel"
 import GameSettings from "./game/settings"
 import SlotSelector from "./game/slot-selector"
 
@@ -386,6 +387,16 @@ export default function Game() {
         user,
     ])
 
+    const turnPlayer = game.players.find((player) => player.turn_player)
+    const roundStatus =
+        game.state === GameState.Open
+            ? t("roundStatusOpen")
+            : game.state === GameState.Guessing
+              ? t("roundStatusGuessing", { player: turnPlayer?.name })
+              : game.state === GameState.Intercepting
+                ? t("roundStatusIntercepting", { player: turnPlayer?.name })
+                : t("roundStatusConfirming", { player: turnPlayer?.name })
+
     return (
         <>
             <Helmet>
@@ -455,195 +466,211 @@ export default function Game() {
                         />
                     ) : null}
 
-                    <section
-                        className="game-round"
-                        aria-labelledby="game-round-title"
-                    >
-                        <span className="game-section__eyebrow">
-                            {t("activeRound")}
-                        </span>
-                        <h2 id="game-round-title">{t("hitHeading")}</h2>
-                        <p>
-                            {game.state === GameState.Open ? (
-                                t("hitNoGameRunning")
-                            ) : game.hit === null ? (
-                                t("hitUnknown")
-                            ) : game.hit?.belongs_to === "" ? (
-                                <Trans
-                                    i18nKey="hitRevealed"
-                                    values={{
-                                        title: game.hit.title,
-                                        artist: game.hit.artist,
-                                        year: game.hit.year,
-                                        player: titleCase(
-                                            game.last_scored?.name ??
-                                                t("noone"),
-                                        ),
-                                    }}
-                                    components={[
-                                        <b />,
-                                        <Link
-                                            to={`/hits/${game.hit.id}`}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                        >
-                                            <b />
-                                        </Link>,
-                                        <b />,
-                                        <b />,
-                                    ]}
-                                    shouldUnescape={true}
-                                    tOptions={{
-                                        interpolation: { escapeValue: true },
-                                    }}
-                                />
-                            ) : (
-                                <Trans
-                                    i18nKey="hitRevealedBelonging"
-                                    values={{
-                                        title: game.hit.title,
-                                        artist: game.hit.artist,
-                                        year: game.hit.year,
-                                        belongs_to: game.hit.belongs_to,
-                                        player: titleCase(
-                                            game.last_scored?.name ??
-                                                t("noone"),
-                                        ),
-                                    }}
-                                    components={[
-                                        <b />,
-                                        <Link
-                                            to={`/hits/${game.hit.id}`}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                        >
-                                            <b />
-                                        </Link>,
-                                        <b />,
-                                        <b />,
-                                        <b />,
-                                    ]}
-                                    shouldUnescape={true}
-                                    tOptions={{
-                                        interpolation: { escapeValue: true },
-                                    }}
-                                />
-                            )}
-                        </p>
-                        {user?.permissions.write_issues &&
-                        game.state !== GameState.Open &&
-                        game.hit !== null ? (
+                    <RoundPanel
+                        status={roundStatus}
+                        playback={
                             <>
-                                <Button
-                                    className="me-2"
-                                    onClick={() =>
-                                        setShowReportIssueModal(true)
+                                <h3 className="now-playing__heading">
+                                    {t("hitHeading")}
+                                </h3>
+                                <p>
+                                    {game.state === GameState.Open ? (
+                                        t("hitNoGameRunning")
+                                    ) : game.hit === null ? (
+                                        t("hitUnknown")
+                                    ) : game.hit?.belongs_to === "" ? (
+                                        <Trans
+                                            i18nKey="hitRevealed"
+                                            values={{
+                                                title: game.hit.title,
+                                                artist: game.hit.artist,
+                                                year: game.hit.year,
+                                                player: titleCase(
+                                                    game.last_scored?.name ??
+                                                        t("noone"),
+                                                ),
+                                            }}
+                                            components={[
+                                                <b />,
+                                                <Link
+                                                    to={`/hits/${game.hit.id}`}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                >
+                                                    <b />
+                                                </Link>,
+                                                <b />,
+                                                <b />,
+                                            ]}
+                                            shouldUnescape={true}
+                                            tOptions={{
+                                                interpolation: {
+                                                    escapeValue: true,
+                                                },
+                                            }}
+                                        />
+                                    ) : (
+                                        <Trans
+                                            i18nKey="hitRevealedBelonging"
+                                            values={{
+                                                title: game.hit.title,
+                                                artist: game.hit.artist,
+                                                year: game.hit.year,
+                                                belongs_to: game.hit.belongs_to,
+                                                player: titleCase(
+                                                    game.last_scored?.name ??
+                                                        t("noone"),
+                                                ),
+                                            }}
+                                            components={[
+                                                <b />,
+                                                <Link
+                                                    to={`/hits/${game.hit.id}`}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                >
+                                                    <b />
+                                                </Link>,
+                                                <b />,
+                                                <b />,
+                                                <b />,
+                                            ]}
+                                            shouldUnescape={true}
+                                            tOptions={{
+                                                interpolation: {
+                                                    escapeValue: true,
+                                                },
+                                            }}
+                                        />
+                                    )}
+                                </p>
+                                <HitPlayer
+                                    src={hitSrc}
+                                    duration={
+                                        game.state === GameState.Confirming
+                                            ? 0
+                                            : game.hit_duration
                                     }
-                                >
-                                    {t("reportIssue")}
-                                </Button>
-                                <ReportHitIssueModal
-                                    show={showReportIssueModal}
-                                    hitId={game.hit.id}
-                                    onHide={() =>
-                                        setShowReportIssueModal(false)
-                                    }
+                                    shortcut={t("playOrStopHitShortcut")}
+                                    hit={game.hit}
                                 />
                             </>
-                        ) : (
-                            ""
-                        )}
-                        <HitPlayer
-                            src={hitSrc}
-                            duration={
-                                game.state === GameState.Confirming
-                                    ? 0
-                                    : game.hit_duration
-                            }
-                            shortcut={t("playOrStopHitShortcut")}
-                        />
-                        <Button
-                            className="me-2"
-                            disabled={!canSkip()}
-                            aria-keyshortcuts={
-                                canSkip() ? t("skipHitShortcut") : ""
-                            }
-                            aria-label={
-                                detect()?.name === "firefox"
-                                    ? canSkip()
-                                        ? `${t("skipHitShortcut")} ${t("skipHit")}`
-                                        : ""
-                                    : ""
-                            }
-                            onClick={skipHit}
-                        >
-                            {canSkip()
-                                ? t("skipHit")
-                                : game.players.find((p) => p.id === user?.id)
-                                        ?.state === PlayerState.Guessing
-                                  ? t("skipHitNotGuessing")
-                                  : game.players.find((p) => p.id === user?.id)
-                                          ?.tokens === 0
-                                    ? t("skipHitNoToken")
-                                    : t("cannotSkipHit")}
-                        </Button>
-                        {game.mode !== GameMode.Local ? (
-                            <Button
-                                className="me-2"
-                                disabled={
-                                    !canClaim(
-                                        game.players.find(
-                                            (p) => p.id === user?.id,
-                                        ),
-                                    )
-                                }
-                                onClick={async () =>
-                                    await gameService.claim(game.id, undefined)
-                                }
-                            >
-                                {canClaim(
-                                    game.players.find((p) => p.id === user?.id),
-                                )
-                                    ? t("claimHit")
-                                    : (game.players.find(
-                                            (p) => p.id === user?.id,
-                                        )?.tokens ?? 0) < 3
-                                      ? t("claimHitNoToken")
-                                      : t("cannotClaimHit")}
-                            </Button>
-                        ) : (
-                            <DropdownButton
-                                as={ButtonGroup}
-                                title={
-                                    game.players.every((p) => canClaim(p))
-                                        ? t("claimHit")
-                                        : t("cannotClaimHit")
-                                }
-                                className="me-2"
-                                disabled={game.players.every(
-                                    (p) => !canClaim(p),
-                                )}
-                            >
-                                {game.players.map((p) => (
-                                    <Dropdown.Item
-                                        as="button"
-                                        eventKey={p.id}
-                                        key={p.id}
-                                        disabled={!canClaim(p)}
+                        }
+                        timeline={<SlotSelector game={game} />}
+                        actions={
+                            <div className="round-actions">
+                                {user?.permissions.write_issues &&
+                                game.state !== GameState.Open &&
+                                game.hit !== null ? (
+                                    <>
+                                        <Button
+                                            onClick={() =>
+                                                setShowReportIssueModal(true)
+                                            }
+                                        >
+                                            {t("reportIssue")}
+                                        </Button>
+                                        <ReportHitIssueModal
+                                            show={showReportIssueModal}
+                                            hitId={game.hit.id}
+                                            onHide={() =>
+                                                setShowReportIssueModal(false)
+                                            }
+                                        />
+                                    </>
+                                ) : null}
+                                <Button
+                                    className="me-2"
+                                    disabled={!canSkip()}
+                                    aria-keyshortcuts={
+                                        canSkip() ? t("skipHitShortcut") : ""
+                                    }
+                                    aria-label={
+                                        detect()?.name === "firefox"
+                                            ? canSkip()
+                                                ? `${t("skipHitShortcut")} ${t("skipHit")}`
+                                                : ""
+                                            : ""
+                                    }
+                                    onClick={skipHit}
+                                >
+                                    {canSkip()
+                                        ? t("skipHit")
+                                        : game.players.find(
+                                                (p) => p.id === user?.id,
+                                            )?.state === PlayerState.Guessing
+                                          ? t("skipHitNotGuessing")
+                                          : game.players.find(
+                                                  (p) => p.id === user?.id,
+                                              )?.tokens === 0
+                                            ? t("skipHitNoToken")
+                                            : t("cannotSkipHit")}
+                                </Button>
+                                {game.mode !== GameMode.Local ? (
+                                    <Button
+                                        className="me-2"
+                                        disabled={
+                                            !canClaim(
+                                                game.players.find(
+                                                    (p) => p.id === user?.id,
+                                                ),
+                                            )
+                                        }
                                         onClick={async () =>
                                             await gameService.claim(
                                                 game.id,
-                                                p.id,
+                                                undefined,
                                             )
                                         }
                                     >
-                                        {p.name}
-                                    </Dropdown.Item>
-                                ))}
-                            </DropdownButton>
-                        )}
-                        <SlotSelector game={game} />
-                    </section>
+                                        {canClaim(
+                                            game.players.find(
+                                                (p) => p.id === user?.id,
+                                            ),
+                                        )
+                                            ? t("claimHit")
+                                            : (game.players.find(
+                                                    (p) => p.id === user?.id,
+                                                )?.tokens ?? 0) < 3
+                                              ? t("claimHitNoToken")
+                                              : t("cannotClaimHit")}
+                                    </Button>
+                                ) : (
+                                    <DropdownButton
+                                        as={ButtonGroup}
+                                        title={
+                                            game.players.every((p) =>
+                                                canClaim(p),
+                                            )
+                                                ? t("claimHit")
+                                                : t("cannotClaimHit")
+                                        }
+                                        className="me-2"
+                                        disabled={game.players.every(
+                                            (p) => !canClaim(p),
+                                        )}
+                                    >
+                                        {game.players.map((p) => (
+                                            <Dropdown.Item
+                                                as="button"
+                                                eventKey={p.id}
+                                                key={p.id}
+                                                disabled={!canClaim(p)}
+                                                onClick={async () =>
+                                                    await gameService.claim(
+                                                        game.id,
+                                                        p.id,
+                                                    )
+                                                }
+                                            >
+                                                {p.name}
+                                            </Dropdown.Item>
+                                        ))}
+                                    </DropdownButton>
+                                )}
+                            </div>
+                        }
+                    />
                     {gameEndedState !== null ? (
                         <GameEndScreen
                             game={gameEndedState}

@@ -118,6 +118,21 @@ describe("game room responsive scope", () => {
             /@media \(min-width: 62rem\)[\s\S]*?\.game-page__overview\s*\{[\s\S]*?grid-template-columns:/,
         )
     })
+
+    it("keeps the active round intrinsically mobile-safe with touch-sized controls", () => {
+        expect(stylesheet).toContain(".round-panel")
+        expect(stylesheet).toContain(".now-playing")
+        expect(stylesheet).toContain(".timeline-scroll")
+        expect(stylesheet).toContain(".timeline-slot__target")
+        expect(stylesheet).toContain(".round-action-bar")
+        expect(rule(".round-panel")).toContain("min-width: 0")
+        expect(rule(".now-playing")).toContain("min-width: 0")
+        expect(rule(".timeline-scroll")).toContain("overflow-x: auto")
+        expect(rule(".timeline-scroll")).toContain("max-width: 100%")
+        expect(rule(".timeline-slot")).toContain("position: relative")
+        expect(rule(".timeline-slot__target")).toContain("min-height: 48px")
+        expect(rule(".round-action-bar .btn")).toContain("min-height: 48px")
+    })
 })
 
 describe("modern button style scope", () => {

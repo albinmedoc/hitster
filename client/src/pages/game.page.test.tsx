@@ -1,5 +1,5 @@
 import { HelmetProvider } from "@dr.pogodin/react-helmet"
-import { act, render } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
@@ -19,6 +19,7 @@ const testState = vi.hoisted(() => ({
     join: vi.fn<() => Promise<void>>(),
     navigate: vi.fn(),
     showError: vi.fn(),
+    hitPlayerProps: null as Record<string, unknown> | null,
 }))
 
 vi.mock("@rwh/keystrokes", () => ({
@@ -68,11 +69,38 @@ vi.mock("./game/add-local-player", () => ({ default: () => null }))
 vi.mock("./game/end-screen", () => ({ default: () => null }))
 vi.mock("./game/game-actions", () => ({ default: () => null }))
 vi.mock("./game/game-header", () => ({ default: () => null }))
-vi.mock("./game/hit-player", () => ({ HitPlayer: () => null }))
+vi.mock("./game/hit-player", () => ({
+    HitPlayer: (props: Record<string, unknown>) => {
+        testState.hitPlayerProps = props
+        return <div>Playback card</div>
+    },
+}))
 vi.mock("./game/leave-game-question", () => ({ default: () => null }))
 vi.mock("./game/player-roster", () => ({ default: () => null }))
 vi.mock("./game/settings", () => ({ default: () => null }))
-vi.mock("./game/slot-selector", () => ({ default: () => null }))
+vi.mock("./game/round-panel", () => ({
+    default: ({
+        status,
+        playback,
+        timeline,
+        actions,
+    }: {
+        status: React.ReactNode
+        playback: React.ReactNode
+        timeline: React.ReactNode
+        actions: React.ReactNode
+    }) => (
+        <section aria-label="Active round panel">
+            <h2>{status}</h2>
+            {playback}
+            {timeline}
+            {actions}
+        </section>
+    ),
+}))
+vi.mock("./game/slot-selector", () => ({
+    default: () => <div>Timeline selector</div>,
+}))
 vi.mock("../modals/report-hit-issue", () => ({ default: () => null }))
 
 class MockEventSource extends EventTarget {
@@ -154,6 +182,7 @@ beforeEach(() => {
     testState.join.mockReset().mockResolvedValue(undefined)
     testState.user = user()
     testState.game = game(GameState.Open)
+    testState.hitPlayerProps = null
     vi.stubGlobal("EventSource", MockEventSource)
 })
 
@@ -183,5 +212,28 @@ describe("Game join keyboard shortcut", () => {
         pressJoinShortcut()
 
         expect(testState.join).not.toHaveBeenCalled()
+    })
+})
+
+describe("Game active round composition", () => {
+    it("composes playback, timeline, and contextual actions in the round panel", () => {
+        const runningGame = game(GameState.Guessing)
+        runningGame.players[0].state = PlayerState.Guessing
+        testState.user = { ...user(), id: hostId }
+        testState.game = runningGame
+
+        renderGame()
+
+        expect(
+            screen.getByRole("region", { name: "Active round panel" }),
+        ).toBeInTheDocument()
+        expect(
+            screen.getByRole("heading", {
+                name: "Host is placing the mystery song",
+            }),
+        ).toBeInTheDocument()
+        expect(screen.getByText("Playback card")).toBeInTheDocument()
+        expect(screen.getByText("Timeline selector")).toBeInTheDocument()
+        expect(testState.hitPlayerProps).toMatchObject({ hit: null })
     })
 })

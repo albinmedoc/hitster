@@ -1,0 +1,134 @@
+import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { Hit } from "../../entities"
+import { HitPlayer } from "./hit-player"
+
+const audio = vi.hoisted(() => ({
+    options: [] as Array<{
+        src: string[]
+        format: string
+        html5: boolean
+        volume: number
+    }>,
+    instances: [] as Array<{
+        play: ReturnType<typeof vi.fn>
+        pause: ReturnType<typeof vi.fn>
+        stop: ReturnType<typeof vi.fn>
+        once: ReturnType<typeof vi.fn>
+        volume: ReturnType<typeof vi.fn>
+    }>,
+}))
+
+vi.mock("howler", () => ({
+    Howl: class MockHowl {
+        play = vi.fn()
+        pause = vi.fn()
+        stop = vi.fn()
+        once = vi.fn()
+        volume = vi.fn()
+
+        constructor(options: {
+            src: string[]
+            format: string
+            html5: boolean
+            volume: number
+        }) {
+            audio.options.push(options)
+            audio.instances.push(this)
+        }
+    },
+}))
+
+vi.mock("@uidotdev/usehooks", () => ({
+    useLocalStorage: (key: string) => [key === "sfxVolume" ? "0" : "1.0"],
+}))
+vi.mock("@lomray/event-manager", () => ({
+    default: { publish: vi.fn() },
+}))
+vi.mock("../../hooks", () => ({ useModalShown: () => false }))
+vi.mock("detect-browser", () => ({ detect: () => ({ name: "chrome" }) }))
+
+const revealedHit: Hit = {
+    id: "00000000-0000-4000-8000-000000000010",
+    title: "Heroes",
+    artist: "David Bowie",
+    year: 1977,
+    belongs_to: "",
+    packs: [],
+}
+
+beforeEach(() => {
+    audio.options.length = 0
+    audio.instances.length = 0
+    Object.defineProperty(navigator, "userActivation", {
+        configurable: true,
+        value: { hasBeenActive: false },
+    })
+})
+
+describe("HitPlayer", () => {
+    it("plays and stops through the large playback control while preserving the play callback", async () => {
+        const onPlay = vi.fn()
+        const user = userEvent.setup()
+        render(
+            <HitPlayer
+                src="/api/games/party/hit?key=original"
+                duration={20}
+                autoplay={false}
+                onPlay={onPlay}
+            />,
+        )
+
+        const control = screen.getByRole("button", { name: "Play hit" })
+        await user.click(control)
+
+        await waitFor(() => expect(audio.instances).toHaveLength(1))
+        expect(audio.options[0]).toMatchObject({
+            format: "audio/mpeg",
+            html5: true,
+            volume: 1,
+        })
+        expect(audio.options[0].src[0]).toMatch(
+            /^\/api\/games\/party\/hit\?key=original&cacheBust=/,
+        )
+        expect(audio.instances[0].play).toHaveBeenCalledOnce()
+        expect(onPlay).toHaveBeenCalledOnce()
+        expect(
+            screen.getByRole("button", { name: "Stop hit" }),
+        ).toBeInTheDocument()
+
+        await user.click(screen.getByRole("button", { name: "Stop hit" }))
+
+        expect(audio.instances[0].pause).toHaveBeenCalledOnce()
+        expect(
+            screen.getByRole("button", { name: "Play hit" }),
+        ).toBeInTheDocument()
+    })
+
+    it("keeps mystery metadata hidden until a hit is revealed", () => {
+        const { rerender } = render(
+            <HitPlayer src="/hit" duration={20} autoplay={false} hit={null} />,
+        )
+
+        expect(screen.getByText("Mystery song")).toBeInTheDocument()
+        expect(
+            screen.getByText("Listen closely and place it on the timeline."),
+        ).toBeInTheDocument()
+        expect(screen.queryByText("Heroes")).toBeNull()
+
+        rerender(
+            <HitPlayer
+                src="/hit"
+                duration={0}
+                autoplay={false}
+                hit={revealedHit}
+            />,
+        )
+
+        expect(screen.getByText("Heroes")).toBeInTheDocument()
+        expect(screen.getByText("David Bowie")).toBeInTheDocument()
+        expect(screen.getByText("1977")).toBeInTheDocument()
+        expect(screen.queryByText("Mystery song")).toBeNull()
+    })
+})

@@ -15,6 +15,7 @@ and: and
 artist: Artist
 ascending: Ascending
 automatic: Automatic
+available: Available
 availableNow: Available now
 backToLobby: Back to lobby
 backToLobbyFromRoom: Back to lobby from room {{room}}
@@ -217,6 +218,8 @@ message: Message
 mode: Mode
 musicPartyEyebrow: Music, memories, and friendly competition
 musicVolume: Music volume
+mysterySong: Mystery song
+mysterySongHint: Listen closely and place it on the timeline.
 name: Name
 navigation: Navigation
 next: Next
@@ -227,6 +230,10 @@ noShortcut: Alt+Shift+N
 noone: noone
 nooneWins: Noone won this game.
 notLoggedIn: Not logged in
+nowPlaying: Now playing
+nowPlayingMystery: Hidden track
+nowPlayingRevealed: Song revealed
+occupiedBy: Occupied by {{player}}
 open: Open
 openGames: Open games
 otherClaimedHit: >-
@@ -261,6 +268,9 @@ playHit: Play hit
 playOrStopHit: Play or stop hit
 playOrStopHitShortcut: Alt+Shift+H
 playbackOffset: Playback offset
+playbackPlaying: Playing now
+playbackReady: Ready to play
+playbackUnavailable: Waiting for the next song
 playerCardLabel: Player {{player}}
 playerStatsNotification: '{{player}}: {{hits}} hits, {{tokens}} tokens'
 player_one: Player
@@ -290,6 +300,11 @@ repeatPassword: Repeat password
 reportIssue: Report issue
 roomRoster: Room roster
 roomStatus: Room status
+roundActions: Round actions
+roundStatusConfirming: Confirm {{player}}'s song knowledge
+roundStatusGuessing: '{{player}} is placing the mystery song'
+roundStatusIntercepting: Interception is open after {{player}}'s guess
+roundStatusOpen: Start the game to begin the next round
 running: Running
 save: Save
 search: Search
@@ -303,6 +318,7 @@ selectNoSlotShortcut: Alt+Shift+Backspace
 selectPreviousSlot: Select previous slot
 selectPreviousSlotShortcut: Alt+Shift+Up arrow
 selectSlotFirst: Select a slot first
+selected: Selected
 settings: Settings
 sfxVolume: SFX Volume
 showResults: Show result {{start}} to {{end}} out of {{total}}
@@ -334,6 +350,8 @@ submitGuess: Submit guess
 submitGuessShortcut: Alt+Shift+Return
 submitIssue: Submit issue
 submitting: Submitting...
+timeline: Timeline
+timelineUnavailable: No timeline available yet.
 title: Title
 token_one: Token
 token_other: Tokens
@@ -344,6 +362,7 @@ viewGame: View game
 viewHits: View hits
 viewHitsForPlayer: View hits for {{player}}
 volume: Volume
+waitingForMove: Waiting for the next move
 waitingForPlayerHeading_one: You are waiting for <0>{{player}}</0> to make their move
 waitingForPlayerHeading_other: You are waiting for <0>{{player}}</0> to make their move
 waitingText: 'These are the possible slots:'

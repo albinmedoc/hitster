@@ -15,6 +15,7 @@ and: und
 artist: Interpret
 ascending: Aufsteigend
 automatic: Automatisch
+available: Verfügbar
 availableNow: Jetzt verfügbar
 backToLobby: Zurück zur Lobby
 backToLobbyFromRoom: Zurück zur Lobby aus Raum {{room}}
@@ -223,6 +224,8 @@ message: Nachricht
 mode: Modus
 musicPartyEyebrow: Musik, Erinnerungen und freundlicher Wettbewerb
 musicVolume: Musiklautstärke
+mysterySong: Unbekannter Song
+mysterySongHint: Hör genau hin und ordne ihn in die Zeitleiste ein.
 name: Name
 navigation: Navigation
 next: Nächste
@@ -233,6 +236,10 @@ noShortcut: Alt+Umschalt+N
 noone: niemand
 nooneWins: Niemand hat dieses Spiel gewonnen.
 notLoggedIn: Nicht angemeldet
+nowPlaying: Läuft gerade
+nowPlayingMystery: Verdeckter Song
+nowPlayingRevealed: Song aufgedeckt
+occupiedBy: Belegt von {{player}}
 open: geöffnet
 openGames: Offene Spiele
 otherClaimedHit: >-
@@ -267,6 +274,9 @@ playHit: Hit abspielen
 playOrStopHit: Hit abspielen oder stoppen
 playOrStopHitShortcut: Alt+Umschalt+H
 playbackOffset: Abspielbeginn
+playbackPlaying: Wird gerade abgespielt
+playbackReady: Bereit zum Abspielen
+playbackUnavailable: Der nächste Song wird vorbereitet
 playerCardLabel: Spieler {{player}}
 playerStatsNotification: '{{player}}: {{hits}} Hits, {{tokens}} Chips'
 player_one: Spieler
@@ -296,6 +306,11 @@ repeatPassword: Passwort wiederholen
 reportIssue: Problem melden
 roomRoster: Spielerliste
 roomStatus: Raumstatus
+roundActions: Rundenaktionen
+roundStatusConfirming: Bestätigt das Songwissen von {{player}}
+roundStatusGuessing: '{{player}} ordnet den unbekannten Song ein'
+roundStatusIntercepting: Nach {{player}}s Vermutung kann widersprochen werden
+roundStatusOpen: Starte das Spiel für die nächste Runde
 running: läuft
 save: Speichern
 search: Suche
@@ -309,6 +324,7 @@ selectNoSlotShortcut: Alt+Umschalt+Rücktaste
 selectPreviousSlot: Vorherigen Slot auswählen
 selectPreviousSlotShortcut: Alt+Umschalt+Pfeil nach oben
 selectSlotFirst: Wähle erst eine Möglichkeit
+selected: Ausgewählt
 settings: Einstellungen
 sfxVolume: Lautstärke der Sound Effekte
 showResults: Zeige Ergebnis {{start}} bis {{end}} von {{total}}
@@ -340,6 +356,8 @@ submitGuess: Vermutung abschicken
 submitGuessShortcut: Alt+Umschalt+Enter
 submitIssue: Problem senden
 submitting: Wird gesendet...
+timeline: Zeitleiste
+timelineUnavailable: Noch keine Zeitleiste verfügbar.
 title: Titel
 token_one: Chip
 token_other: Chips
@@ -350,6 +368,7 @@ viewGame: Spiel ansehen
 viewHits: Hits ansehen
 viewHitsForPlayer: Hits für {{player}} ansehen
 volume: Lautstärke
+waitingForMove: Warten auf den nächsten Zug
 waitingForPlayerHeading_one: Du wartest noch auf <0>{{player}}</0>
 waitingForPlayerHeading_other: Du wartest noch auf <0>{{player}}</0>
 waitingText: 'Dies sind die Möglichkeiten:'

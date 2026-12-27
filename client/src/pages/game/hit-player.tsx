@@ -17,6 +17,7 @@ import {
 import Button from "react-bootstrap/Button"
 import { useTranslation } from "react-i18next"
 import { useEffectEvent } from "use-effect-event"
+import type { Hit } from "../../entities"
 import { Events, Sfx } from "../../events"
 import { useModalShown } from "../../hooks"
 
@@ -31,6 +32,7 @@ export type HitPlayerProps = {
     onPlay?: () => void
     autoplay?: boolean
     shortcut?: string
+    hit?: Hit | null
 }
 
 export type HitPlayerRef = {
@@ -45,7 +47,7 @@ function withCacheBust(src: string): string {
 
 export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
     function HitPlayer(
-        { src, duration, onPlay, autoplay, shortcut }: HitPlayerProps,
+        { src, duration, onPlay, autoplay, shortcut, hit }: HitPlayerProps,
         ref,
     ) {
         const player = useRef<Howl | null>(null)
@@ -179,9 +181,36 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
         /* eslint-enable react-hooks/exhaustive-deps */
 
         return (
-            <>
+            <article className="now-playing">
+                <div className="now-playing__art" aria-hidden="true">
+                    {hit ? "♪" : "?"}
+                </div>
+                <div className="now-playing__copy">
+                    <span className="now-playing__eyebrow">
+                        {hit ? t("nowPlayingRevealed") : t("nowPlayingMystery")}
+                    </span>
+                    {hit ? (
+                        <>
+                            <h3>{hit.title}</h3>
+                            <p className="now-playing__artist">{hit.artist}</p>
+                            <p className="now-playing__year">{hit.year}</p>
+                        </>
+                    ) : (
+                        <>
+                            <h3>{t("mysterySong")}</h3>
+                            <p>{t("mysterySongHint")}</p>
+                        </>
+                    )}
+                    <p className="now-playing__state" aria-live="polite">
+                        {src === ""
+                            ? t("playbackUnavailable")
+                            : playing
+                              ? t("playbackPlaying")
+                              : t("playbackReady")}
+                    </p>
+                </div>
                 <Button
-                    className="me-2"
+                    className="now-playing__control"
                     disabled={src === ""}
                     aria-keyshortcuts={shortcut !== undefined ? shortcut : ""}
                     aria-label={
@@ -205,7 +234,7 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
                           ? t("stopHit")
                           : t("playHit")}
                 </Button>
-            </>
+            </article>
         )
     },
 )
