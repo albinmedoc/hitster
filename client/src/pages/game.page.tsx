@@ -83,12 +83,13 @@ export default function Game() {
         if (game.players.some((p) => p.id === user?.id))
             if (game.state === "Open") await gameService.leave(game.id)
             else setShowLeaveGameQuestion(true)
-        else await gameService.join(game.id)
+        else if (roomState.canJoin) await gameService.join(game.id)
     }, [
         game.id,
         game.players,
         game.state,
         gameService,
+        roomState.canJoin,
         setShowLeaveGameQuestion,
         user,
     ])
@@ -325,13 +326,13 @@ export default function Game() {
         const handleJoinGame = {
             onPressed: (e: BrowserKeyComboEvent) => {
                 e.finalKeyEvent.preventDefault()
-                joinOrLeaveGame()
+                void joinOrLeaveGame()
             },
         }
         const handleLeaveGame = {
             onPressed: (e: BrowserKeyComboEvent) => {
                 e.finalKeyEvent.preventDefault()
-                joinOrLeaveGame()
+                void joinOrLeaveGame()
             },
         }
         const handleStartOrStopGame = {
@@ -356,7 +357,8 @@ export default function Game() {
         if (!modalShown) {
             if (game.players.some((p) => p.id === user?.id))
                 bindKeyCombo("alt + shift + q", handleLeaveGame)
-            else bindKeyCombo("alt + shift + j", handleJoinGame)
+            else if (roomState.canJoin)
+                bindKeyCombo("alt + shift + j", handleJoinGame)
 
             bindKeyCombo("alt + shift + s", handleStartOrStopGame)
             bindKeyCombo("alt + shift + i", handleSkipHit)
@@ -377,6 +379,7 @@ export default function Game() {
         game.players,
         joinOrLeaveGame,
         modalShown,
+        roomState.canJoin,
         setShowSettings,
         skipHit,
         startOrStopGame,
