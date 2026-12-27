@@ -32,26 +32,74 @@ function contrast(foreground: string, background: string) {
     return (lighter + 0.05) / (darker + 0.05)
 }
 
+function composite(foreground: string, background: string, alpha: number) {
+    const channels = hexToRgb(foreground).map((channel, index) =>
+        Math.round(channel * alpha + hexToRgb(background)[index] * (1 - alpha)),
+    )
+    return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`
+}
+
 function lightThemeToken(name: string) {
     const lightTheme = stylesheet.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? ""
     return lightTheme.match(new RegExp(`${name}:\\s*(#[0-9a-f]{6})`, "i"))?.[1]
 }
 
-describe("light theme accessibility tokens", () => {
-    it("keeps coral text and focus indicators at WCAG contrast", () => {
-        const canvas = lightThemeToken("--hitster-canvas")!
-        const surface = lightThemeToken("--hitster-surface")!
-        const coral = lightThemeToken("--hitster-coral")!
-        const focus = lightThemeToken("--hitster-gold")!
+function rule(selector: string) {
+    const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    return stylesheet.match(new RegExp(`${escapedSelector}\\s*\\{([\\s\\S]*?)\\}`))?.[1] ?? ""
+}
 
-        expect(contrast(coral, surface)).toBeGreaterThanOrEqual(4.5)
-        expect(contrast(coral, canvas)).toBeGreaterThanOrEqual(4.5)
-        expect(contrast(focus, surface)).toBeGreaterThanOrEqual(3)
-        expect(contrast(focus, canvas)).toBeGreaterThanOrEqual(3)
-        expect(stylesheet).toContain("color: var(--hitster-coral)")
-        expect(stylesheet).toContain(
-            "outline: 3px solid var(--hitster-gold)",
+describe("light theme accessibility tokens", () => {
+    it("keeps warm badge text readable over its composited tint", () => {
+        const warmBadgeRule = rule(".status-badge--warm")
+        const textToken = warmBadgeRule.match(/color:\s*var\((--[\w-]+)\)/)?.[1]
+        const tint = warmBadgeRule.match(
+            /background:\s*color-mix\(in srgb, var\((--[\w-]+)\) (\d+)%, transparent\)/,
         )
+        const text = lightThemeToken(textToken!)!
+        const tintColor = lightThemeToken(tint?.[1] ?? "")!
+        const tintAlpha = Number(tint?.[2]) / 100
+
+        expect(textToken).toBeDefined()
+        expect(tint).toBeDefined()
+        for (const base of [
+            lightThemeToken("--hitster-surface")!,
+            lightThemeToken("--hitster-canvas")!,
+        ]) {
+            expect(contrast(text, composite(tintColor, base, tintAlpha))).toBeGreaterThanOrEqual(
+                4.5,
+            )
+        }
+    })
+
+    it("keeps a two-tone focus indicator visible on surfaces and navigation", () => {
+        const focusRule = rule(":focus-visible")
+        const outlineToken = focusRule.match(
+            /outline:\s*\d+px solid var\((--[\w-]+)\)/,
+        )?.[1]
+        const outerRingToken = focusRule.match(
+            /box-shadow:\s*0 0 0 \d+px var\((--[\w-]+)\)/,
+        )?.[1]
+        const ringTokens = [outlineToken, outerRingToken].filter(
+            (token): token is string => token !== undefined,
+        )
+        const navigationColors = rule(".app-navigation").match(
+            /background:\s*linear-gradient\([^;]+\)/,
+        )?.[0].match(/#[0-9a-f]{6}/gi)
+        const backgrounds = [
+            lightThemeToken("--hitster-surface")!,
+            lightThemeToken("--hitster-canvas")!,
+            ...(navigationColors ?? []),
+        ]
+
+        for (const background of backgrounds) {
+            const strongestRingContrast = Math.max(
+                ...ringTokens.map((token) => contrast(lightThemeToken(token)!, background)),
+            )
+            expect(strongestRingContrast).toBeGreaterThanOrEqual(3)
+        }
+        expect(navigationColors).toHaveLength(3)
+        expect(new Set(ringTokens).size).toBe(2)
     })
 })
 

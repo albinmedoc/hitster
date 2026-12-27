@@ -20,7 +20,10 @@
     --hitster-primary-rgb: 91, 63, 214;
     --hitster-primary-hover: #4a31bd;
     --hitster-coral: #b84a3e;
+    --hitster-warm-text: #a83b31;
     --hitster-gold: #9b6b00;
+    --hitster-focus-light: #fff8f1;
+    --hitster-focus-dark: #2b2130;
     --hitster-success: #247a5a;
     --hitster-shadow: 0 18px 45px rgb(69 45 63 / 10%);
     --bs-primary: var(--hitster-primary);
@@ -46,6 +49,7 @@
     --hitster-primary-rgb: 156, 136, 255;
     --hitster-primary-hover: #b7a8ff;
     --hitster-coral: #ff8a7d;
+    --hitster-warm-text: #ff8a7d;
     --hitster-gold: #f3c568;
     --hitster-success: #67d0a6;
     --hitster-shadow: 0 18px 50px rgb(0 0 0 / 28%);
@@ -82,8 +86,9 @@ body {
 }
 
 :focus-visible {
-    outline: 3px solid var(--hitster-gold);
-    outline-offset: 3px;
+    outline: 2px solid var(--hitster-focus-light);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--hitster-focus-dark);
 }
 
 .app-navigation .btn,
@@ -479,7 +484,7 @@ body {
 }
 
 .status-badge--warm {
-    color: var(--hitster-coral);
+    color: var(--hitster-warm-text);
     background: color-mix(in srgb, var(--hitster-coral) 13%, transparent);
 }
 
