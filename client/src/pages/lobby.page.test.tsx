@@ -1,9 +1,10 @@
 import { HelmetProvider } from "@dr.pogodin/react-helmet"
 import EventManager from "@lomray/event-manager"
-import { act, render, screen, within } from "@testing-library/react"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import i18n from "i18next"
 import { MemoryRouter } from "react-router"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
     GameMode,
     GameState,
@@ -17,6 +18,16 @@ import Lobby, { LobbyView } from "./lobby.page"
 const routerMocks = vi.hoisted(() => ({
     loadedGames: [] as Game[],
     navigate: vi.fn(),
+    bindings: new Map<string, { onPressed: (event: unknown) => void }>(),
+    create: vi.fn(),
+}))
+
+vi.mock("@rwh/keystrokes", () => ({
+    bindKeyCombo: (
+        combo: string,
+        handler: { onPressed: (event: unknown) => void },
+    ) => routerMocks.bindings.set(combo, handler),
+    unbindKeyCombo: (combo: string) => routerMocks.bindings.delete(combo),
 }))
 
 vi.mock("react-router", async (importOriginal) => ({
@@ -26,11 +37,13 @@ vi.mock("react-router", async (importOriginal) => ({
 }))
 
 vi.mock("../context", () => ({
-    useContext: () => ({ user: null, showError: vi.fn() }),
+    useContext: () => ({ user: {}, showError: vi.fn() }),
 }))
 
-vi.mock("../hooks", () => ({
-    useModalShown: () => false,
+vi.mock("../services/games.service", () => ({
+    default: class MockGameService {
+        create = routerMocks.create
+    },
 }))
 
 class MockEventSource extends EventTarget {
@@ -110,10 +123,27 @@ function room(id: string) {
     return screen.getByText(id).closest("article")!
 }
 
+function pressShortcut(combo: string) {
+    const binding = routerMocks.bindings.get(combo)
+    if (!binding) return
+
+    act(() => {
+        binding.onPressed({
+            finalKeyEvent: { preventDefault: vi.fn() },
+        })
+    })
+}
+
+afterEach(async () => {
+    await i18n.changeLanguage("en")
+})
+
 beforeEach(() => {
     MockEventSource.instances = []
     routerMocks.loadedGames = []
     routerMocks.navigate.mockReset()
+    routerMocks.bindings.clear()
+    routerMocks.create.mockReset().mockResolvedValue(game("created-room"))
     vi.stubGlobal("EventSource", MockEventSource)
 })
 
@@ -137,8 +167,12 @@ describe("LobbyView", () => {
         const runningGame = { ...game("beta"), state: GameState.Guessing }
         renderLobby([game("alpha"), runningGame])
 
-        expect(screen.getByRole("article", { name: "alpha" })).toBeInTheDocument()
-        expect(screen.getByRole("article", { name: "beta" })).toBeInTheDocument()
+        expect(
+            screen.getByRole("article", { name: "alpha" }),
+        ).toBeInTheDocument()
+        expect(
+            screen.getByRole("article", { name: "beta" }),
+        ).toBeInTheDocument()
         expect(
             screen.getByRole("link", { name: "Join game alpha" }),
         ).toHaveAttribute("href", "/game/alpha")
@@ -168,6 +202,21 @@ describe("LobbyView", () => {
         expect(onCreateGame).toHaveBeenCalledWith(GameMode.Private)
     })
 
+    it("localizes the create dialog close control", async () => {
+        await i18n.changeLanguage("de")
+        const user = userEvent.setup()
+        renderLobby([])
+
+        await user.click(
+            screen.getByRole("button", { name: "Spiel erstellen" }),
+        )
+
+        expect(
+            screen.getByRole("button", { name: "Schließen" }),
+        ).toBeInTheDocument()
+        await i18n.changeLanguage("en")
+    })
+
     it("distinguishes loading from an empty lobby", () => {
         const { rerender } = render(
             <MemoryRouter>
@@ -187,6 +236,41 @@ describe("LobbyView", () => {
 })
 
 describe("Lobby live updates", () => {
+    it("keeps one private-game shortcut active inside the create dialog", async () => {
+        renderLiveLobby([])
+        const user = userEvent.setup()
+
+        await user.click(
+            screen.getByRole("button", { name: "Create new game" }),
+        )
+        await act(() => new Promise((resolve) => setTimeout(resolve, 75)))
+
+        pressShortcut("alt + shift + r")
+
+        await waitFor(() => expect(routerMocks.create).toHaveBeenCalledOnce())
+        expect(routerMocks.create).toHaveBeenCalledWith(GameMode.Private)
+    })
+
+    it("suppresses create shortcuts while an unrelated overlay is open", async () => {
+        renderLiveLobby([])
+        const user = userEvent.setup()
+        await user.click(
+            screen.getByRole("button", { name: "Create new game" }),
+        )
+
+        const offcanvas = document.createElement("div")
+        offcanvas.className = "offcanvas show"
+        document.body.append(offcanvas)
+        await waitFor(() =>
+            expect(routerMocks.bindings.has("alt + shift + r")).toBe(false),
+        )
+
+        pressShortcut("alt + shift + r")
+
+        expect(routerMocks.create).not.toHaveBeenCalled()
+        offcanvas.remove()
+    })
+
     it("opens one event source for each initially loaded game", () => {
         renderLiveLobby([game("alpha"), game("beta")])
 
@@ -246,10 +330,7 @@ describe("Lobby live updates", () => {
 
     it("applies join, leave, and state events only to their matching room", () => {
         renderLiveLobby([game("alpha"), game("beta")])
-        const joined = player(
-            "00000000-0000-4000-8000-000000000001",
-            "Mina",
-        )
+        const joined = player("00000000-0000-4000-8000-000000000001", "Mina")
 
         act(() => sourceFor("alpha")!.emit("join", { players: [joined] }))
 

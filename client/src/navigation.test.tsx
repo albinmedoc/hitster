@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import i18n from "i18next"
 import { MemoryRouter } from "react-router"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 import type { User } from "./entities"
 import Navigation from "./navigation"
 
@@ -28,6 +29,10 @@ function renderNavigation(user: User) {
         </MemoryRouter>,
     )
 }
+
+afterEach(async () => {
+    await i18n.changeLanguage("en")
+})
 
 describe("Navigation", () => {
     it("opens an accessible mobile menu for a virtual player", async () => {
@@ -62,5 +67,18 @@ describe("Navigation", () => {
         expect(
             screen.queryByRole("link", { name: "Register" }),
         ).not.toBeInTheDocument()
+    })
+
+    it("localizes the mobile menu close control", async () => {
+        await i18n.changeLanguage("de")
+        const user = userEvent.setup()
+        renderNavigation(makeUser(true))
+
+        await user.click(screen.getByRole("button", { name: "Hauptmenü" }))
+
+        expect(
+            screen.getByRole("button", { name: "Schließen" }),
+        ).toBeInTheDocument()
+        await i18n.changeLanguage("en")
     })
 })

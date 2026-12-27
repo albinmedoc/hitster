@@ -6,14 +6,7 @@ import {
     unbindKeyCombo,
 } from "@rwh/keystrokes"
 import { detect } from "detect-browser"
-import {
-    useCallback,
-    useEffect,
-    useId,
-    useMemo,
-    useRef,
-    useState,
-} from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import Button from "react-bootstrap/Button"
 import Modal from "react-bootstrap/Modal"
 import Spinner from "react-bootstrap/Spinner"
@@ -85,16 +78,23 @@ export function LobbyView({
     canCreate,
     games,
     onCreateGame,
+    onCreateDialogVisibilityChange,
 }: {
     canCreate: boolean
     games: Game[] | undefined
     onCreateGame: (mode: GameMode) => void
+    onCreateDialogVisibilityChange?: (shown: boolean) => void
 }) {
     const { t } = useTranslation()
     const [showCreate, setShowCreate] = useState(false)
 
+    const setCreateDialogShown = (shown: boolean) => {
+        setShowCreate(shown)
+        onCreateDialogVisibilityChange?.(shown)
+    }
+
     const chooseMode = (mode: GameMode) => {
-        setShowCreate(false)
+        setCreateDialogShown(false)
         onCreateGame(mode)
     }
 
@@ -109,7 +109,7 @@ export function LobbyView({
                         <Button
                             size="lg"
                             disabled={!canCreate}
-                            onClick={() => setShowCreate(true)}
+                            onClick={() => setCreateDialogShown(true)}
                         >
                             <BsPlusLg aria-hidden="true" />
                             {t("createNewGame")}
@@ -132,7 +132,7 @@ export function LobbyView({
                         <Button
                             variant="outline-primary"
                             disabled={!canCreate}
-                            onClick={() => setShowCreate(true)}
+                            onClick={() => setCreateDialogShown(true)}
                         >
                             {t("createFirstGame")}
                         </Button>
@@ -160,13 +160,14 @@ export function LobbyView({
             )}
 
             <Modal
+                id="create-game-modal"
                 show={showCreate}
-                onHide={() => setShowCreate(false)}
+                onHide={() => setCreateDialogShown(false)}
                 centered
                 aria-labelledby="create-game-title"
                 contentClassName="create-game-modal"
             >
-                <Modal.Header closeButton>
+                <Modal.Header closeButton closeLabel={t("close")}>
                     <Modal.Title id="create-game-title">
                         {t("chooseGame")}
                     </Modal.Title>
@@ -233,7 +234,10 @@ export default function Lobby() {
     const loadedGames = useLoaderData() as Game[]
     const navigate = useNavigate()
     const { t } = useTranslation()
-    const modalShown = useModalShown()
+    const [createDialogShown, setCreateDialogShown] = useState(false)
+    const modalShown = useModalShown(
+        createDialogShown ? "#create-game-modal" : undefined,
+    )
     const [games, setGames] = useState<Game[] | undefined>(loadedGames)
     const [previousLoadedGames, setPreviousLoadedGames] = useState(loadedGames)
     const events = useRef<Map<string, EventSource>>(new Map())
@@ -400,6 +404,7 @@ export default function Lobby() {
                 games={games}
                 canCreate={user !== null}
                 onCreateGame={(mode) => void createGame(mode)}
+                onCreateDialogVisibilityChange={setCreateDialogShown}
             />
         </>
     )

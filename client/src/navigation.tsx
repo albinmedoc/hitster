@@ -205,7 +205,7 @@ export default function Navigation({ user }: { user: User | null }) {
                 className="app-menu"
                 aria-labelledby="app-menu-title"
             >
-                <Offcanvas.Header closeButton>
+                <Offcanvas.Header closeButton closeLabel={t("close")}>
                     <Offcanvas.Title id="app-menu-title">
                         {t("mainMenu")}
                     </Offcanvas.Title>

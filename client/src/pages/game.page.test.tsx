@@ -1,5 +1,5 @@
 import { HelmetProvider } from "@dr.pogodin/react-helmet"
-import { act, render, screen } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter } from "react-router"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
@@ -41,10 +41,6 @@ vi.mock("../context", () => ({
         user: testState.user,
         showError: testState.showError,
     }),
-}))
-
-vi.mock("../hooks", () => ({
-    useModalShown: () => false,
 }))
 
 vi.mock("../services/games.service", () => ({
@@ -203,6 +199,29 @@ describe("Game join keyboard shortcut", () => {
 
         expect(testState.join).toHaveBeenCalledOnce()
         expect(testState.join).toHaveBeenCalledWith("party-room")
+    })
+
+    it("suppresses and restores the join shortcut with an offcanvas overlay", async () => {
+        renderGame()
+        pressJoinShortcut()
+        expect(testState.join).toHaveBeenCalledOnce()
+
+        const offcanvas = document.createElement("div")
+        offcanvas.className = "offcanvas show"
+        document.body.append(offcanvas)
+        await waitFor(() =>
+            expect(testState.bindings.has("alt + shift + j")).toBe(false),
+        )
+
+        pressJoinShortcut()
+        expect(testState.join).toHaveBeenCalledOnce()
+
+        offcanvas.remove()
+        await waitFor(() =>
+            expect(testState.bindings.has("alt + shift + j")).toBe(true),
+        )
+        pressJoinShortcut()
+        expect(testState.join).toHaveBeenCalledTimes(2)
     })
 
     it("does not join when the viewer is unauthenticated", () => {
