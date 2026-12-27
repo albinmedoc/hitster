@@ -1,0 +1,160 @@
+import Button from "react-bootstrap/Button"
+import { useTranslation } from "react-i18next"
+import {
+    BsBoxArrowInRight,
+    BsBoxArrowRight,
+    BsGear,
+    BsPersonPlus,
+    BsPlayFill,
+    BsStopFill,
+} from "react-icons/bs"
+import { GameMode, GameState } from "../../entities"
+import type { GameRoomState } from "./game-state"
+
+interface GameActionsProps {
+    mode: GameMode
+    state: GameState
+    playerCount: number
+    roomState: GameRoomState
+    onJoinOrLeave: () => void
+    onStartOrStop: () => void
+    onOpenSettings: () => void
+    onAddLocalPlayer: () => void
+}
+
+export default function GameActions({
+    mode,
+    state,
+    playerCount,
+    roomState,
+    onJoinOrLeave,
+    onStartOrStop,
+    onOpenSettings,
+    onAddLocalPlayer,
+}: GameActionsProps) {
+    const { t } = useTranslation()
+    const isOpen = state === GameState.Open
+    const startStopReason =
+        playerCount < 2 ? t("startGameNotEnoughPlayers") : null
+    const addPlayerReason =
+        mode !== GameMode.Local
+            ? t("addPlayerNotLocalGameShort")
+            : !isOpen
+              ? t("addPlayerNotWaitingShort")
+              : null
+
+    return (
+        <section className="game-actions" aria-labelledby="game-actions-title">
+            <div className="game-actions__heading">
+                <span className="game-section__eyebrow">
+                    {t("yourControls")}
+                </span>
+                <h2 id="game-actions-title">{t("gameActionsHeading")}</h2>
+            </div>
+            <div className="game-actions__buttons">
+                {roomState.isParticipant ? (
+                    <Button
+                        variant="outline-primary"
+                        onClick={onJoinOrLeave}
+                        aria-keyshortcuts={t("leaveGameShortcut")}
+                    >
+                        <BsBoxArrowRight aria-hidden="true" />
+                        {t("leaveGame")}
+                    </Button>
+                ) : (
+                    <Button
+                        disabled={!roomState.canJoin}
+                        onClick={onJoinOrLeave}
+                        aria-keyshortcuts={
+                            roomState.canJoin
+                                ? t("joinGameShortcut")
+                                : undefined
+                        }
+                    >
+                        <BsBoxArrowInRight aria-hidden="true" />
+                        {t("joinGame")}
+                    </Button>
+                )}
+
+                {roomState.isCreator ? (
+                    <div className="game-action-group">
+                        <Button
+                            variant={isOpen ? "primary" : "danger"}
+                            disabled={
+                                isOpen
+                                    ? !roomState.canStart
+                                    : !roomState.canStop
+                            }
+                            onClick={onStartOrStop}
+                            aria-keyshortcuts={
+                                isOpen
+                                    ? roomState.canStart
+                                        ? t("startGameShortcut")
+                                        : undefined
+                                    : roomState.canStop
+                                      ? t("stopGameShortcut")
+                                      : undefined
+                            }
+                            aria-describedby={
+                                startStopReason
+                                    ? "start-stop-requirement"
+                                    : undefined
+                            }
+                        >
+                            {isOpen ? (
+                                <BsPlayFill aria-hidden="true" />
+                            ) : (
+                                <BsStopFill aria-hidden="true" />
+                            )}
+                            {isOpen ? t("startGame") : t("stopGame")}
+                        </Button>
+                        {startStopReason ? (
+                            <small id="start-stop-requirement">
+                                {startStopReason}
+                            </small>
+                        ) : null}
+                    </div>
+                ) : null}
+
+                <Button
+                    variant="outline-primary"
+                    aria-expanded={false}
+                    aria-keyshortcuts={t("gameSettingsShortcut")}
+                    onClick={onOpenSettings}
+                >
+                    <BsGear aria-hidden="true" />
+                    {t("gameSettings")}
+                </Button>
+
+                {roomState.isCreator ? (
+                    <div className="game-action-group">
+                        <Button
+                            variant="outline-primary"
+                            disabled={!roomState.canAddLocalPlayer}
+                            aria-expanded={false}
+                            aria-describedby={
+                                addPlayerReason
+                                    ? "add-player-requirement"
+                                    : undefined
+                            }
+                            onClick={onAddLocalPlayer}
+                        >
+                            <BsPersonPlus aria-hidden="true" />
+                            {t("addPlayer")}
+                        </Button>
+                        {addPlayerReason ? (
+                            <small id="add-player-requirement">
+                                {addPlayerReason}
+                            </small>
+                        ) : null}
+                    </div>
+                ) : null}
+            </div>
+            {roomState.leaveRequiresConfirmation ? (
+                <p className="game-actions__note">
+                    {t("leaveGameConfirmationHint")}
+                </p>
+            ) : null}
+        </section>
+    )
+}

@@ -3,9 +3,12 @@ Private: privat
 Public: öffentlich
 account: Konto
 action: Aktion
+activeRound: Aktuelle Runde
 addPlayer: Lokalen Spieler hinzufügen
 addPlayerNotLocalGame: Du kannst lokale Spieler nur in einem lokalen Spiel hinzufügen
+addPlayerNotLocalGameShort: Lokale Spieler sind nur in lokalen Spielen verfügbar.
 addPlayerNotWaiting: Du kannst lokale Spieler nur hinzufügen, während das Spiel gestoppt ist
+addPlayerNotWaitingShort: Lokale Spieler können nur hinzugefügt werden, solange das Spiel offen ist.
 afterYear: nach {{year}}
 allRightsReserved: Alle Rechte vorbehalten
 and: und
@@ -13,6 +16,8 @@ artist: Interpret
 ascending: Aufsteigend
 automatic: Automatisch
 availableNow: Jetzt verfügbar
+backToLobby: Zurück zur Lobby
+backToLobbyFromRoom: Zurück zur Lobby aus Raum {{room}}
 beforeYear: vor {{year}}
 belongsTo: Zugehörig zu
 betweenYears: von {{year1}} bis {{year2}}
@@ -41,6 +46,7 @@ createPack: Pack erstellen
 createdAt: Erstellt
 creator: Ersteller
 current: (aktuell)
+currentTurn: Am Zug
 custom: Benutzerdefiniert
 dark: Dunkel
 delete: Löschen
@@ -96,11 +102,17 @@ finalScore: 'Hier sind die finalen Ergebnisse:'
 first: Erste
 game: Spiel
 gameActions: 'Spielaktionen:'
+gameActionsHeading: Raumaktionen
 gameAlreadyRunning: Das Spiel läuft bereits
 gameEnded: Das Spiel ist vorbei!
 gameId: Spiel ID
 gameLobby: Spielelobby
 gameNotStarted: Das Spiel hat noch nicht begonnen.
+gameRoom: Spielraum
+gameRoomHostContext: Du bist der Gastgeber
+gameRoomIdentity: Spielraum {{room}}
+gameRoomParticipantContext: Du spielst in diesem Raum
+gameRoomSpectatorContext: Du siehst diesem Raum zu
 gameSettings: Spieleinstellungen
 gameSettingsHitDuration: Wie viele Sekunden eines Hits werden zu jeder Spielrunde abgespielt?
 gameSettingsHitGoal: Wie viele Hits muss ein Spieler erraten, um das Spiel zu gewinnen?
@@ -135,6 +147,7 @@ hitUnknown: Der Hit ist derzeit unbekannt, du musst wohl warten, bis er aufgedec
 hit_one: Hit
 hit_other: Hits
 hitsForPlayer: Hits für {{player}}
+host: Gastgeber
 howToPlay: Wie wird gespielt?
 issue: >-
     Für Lob, Kritik oder Fehlermeldungen, eröffne bitte ein <0>Issue auf
@@ -148,11 +161,13 @@ joinGameShortcut: Alt+Umschalt+J
 keyboardShortcut_one: Tastenkombination
 keyboardShortcut_other: Tastenkombinationen
 kick: Kicken
+kickPlayer: '{{player}} kicken'
 knownAs: Du bist derzeit bekannt als {{username}}
 language: Sprache
 last: Letzte
 lastModified: Zuletzt geändert
 leaveGame: Spiel verlassen
+leaveGameConfirmationHint: Vor dem Verlassen wirst du um Bestätigung gebeten.
 leaveGameQuestion: Möchtest du das Spiel wirklich verlassen, während es noch läuft?
 leaveGameShortcut: Alt+Umschalt+Q
 light: Hell
@@ -252,6 +267,7 @@ playHit: Hit abspielen
 playOrStopHit: Hit abspielen oder stoppen
 playOrStopHitShortcut: Alt+Umschalt+H
 playbackOffset: Abspielbeginn
+playerCardLabel: Spieler {{player}}
 playerStatsNotification: '{{player}}: {{hits}} Hits, {{tokens}} Chips'
 player_one: Spieler
 player_other: Spieler
@@ -278,6 +294,8 @@ reorderInstructions: >-
     Escape, um abzubrechen.
 repeatPassword: Passwort wiederholen
 reportIssue: Problem melden
+roomRoster: Spielerliste
+roomStatus: Raumstatus
 running: läuft
 save: Speichern
 search: Suche
@@ -329,6 +347,8 @@ type: Typ
 username: Benutzername
 version: 'Version: {{version}}'
 viewGame: Spiel ansehen
+viewHits: Hits ansehen
+viewHitsForPlayer: Hits für {{player}} ansehen
 volume: Lautstärke
 waitingForPlayerHeading_one: Du wartest noch auf <0>{{player}}</0>
 waitingForPlayerHeading_other: Du wartest noch auf <0>{{player}}</0>
@@ -363,5 +383,6 @@ youSkippedHitBelonging: >-
     <1>{{artist}}</1> aus dem Jahr <2>{{year}}</2>. Der Hit ist bekannt aus
     <3>{{belongs_to}}</3>.
 youWin: Gratulation, du hast das Spiel gewonnen!
+yourControls: Deine Steuerung
 youtubeUrl: YouTube URL
 youtubeUrlInvalid: YouTube-URL ungültig

@@ -582,6 +582,249 @@ body {
     font-size: 1.5rem;
 }
 
+.game-page {
+    display: grid;
+    gap: 1.25rem;
+}
+
+.game-header,
+.game-actions,
+.player-roster,
+.game-round {
+    min-width: 0;
+    border: 1px solid var(--hitster-border);
+    border-radius: 1.25rem;
+    background: var(--hitster-surface);
+    box-shadow: 0 10px 28px rgb(69 45 63 / 7%);
+}
+
+.game-header {
+    display: grid;
+    gap: 1rem;
+    padding: 1.15rem;
+    background:
+        linear-gradient(
+            135deg,
+            rgb(var(--hitster-primary-rgb) / 11%),
+            transparent 65%
+        ),
+        var(--hitster-surface);
+}
+
+.game-header__back {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    justify-self: start;
+    color: var(--hitster-primary);
+    font-weight: 800;
+    text-decoration: none;
+}
+
+.game-header__eyebrow,
+.game-section__eyebrow {
+    color: var(--hitster-coral);
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+}
+
+.game-header h1 {
+    overflow-wrap: anywhere;
+    margin: 0.3rem 0 0;
+    font-size: clamp(1.75rem, 8vw, 3.25rem);
+    line-height: 1;
+    letter-spacing: -0.045em;
+}
+
+.game-header p {
+    margin: 0.65rem 0 0;
+    color: var(--hitster-muted);
+}
+
+.game-header__badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.game-page__overview {
+    display: grid;
+    gap: 1rem;
+}
+
+.game-actions,
+.player-roster,
+.game-round {
+    padding: 1.15rem;
+}
+
+.game-actions__heading h2,
+.player-roster__heading h2,
+.game-round h2 {
+    margin: 0.25rem 0 0;
+    font-size: clamp(1.35rem, 6vw, 1.9rem);
+}
+
+.game-actions__buttons {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+.game-actions__buttons .btn {
+    min-height: 44px;
+}
+
+.player-card__actions .btn {
+    min-height: 44px;
+}
+
+.game-actions__buttons .btn,
+.player-card__actions .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    border-radius: 0.85rem;
+    font-weight: 800;
+}
+
+.game-action-group {
+    display: grid;
+    gap: 0.35rem;
+}
+
+.game-action-group .btn {
+    width: 100%;
+}
+
+.game-action-group small,
+.game-actions__note {
+    color: var(--hitster-muted);
+    line-height: 1.35;
+}
+
+.game-actions__note {
+    margin: 1rem 0 0;
+    font-size: 0.85rem;
+}
+
+.player-roster__heading {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.player-roster__count {
+    min-width: 2rem;
+    height: 2rem;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+    color: var(--hitster-primary);
+    background: rgb(var(--hitster-primary-rgb) / 12%);
+    font-weight: 800;
+}
+
+.player-roster__list {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+.player-card {
+    min-width: 0;
+    display: grid;
+    gap: 0.85rem;
+    padding: 1rem;
+    border: 1px solid var(--hitster-border);
+    border-radius: 1rem;
+    background: var(--hitster-surface-soft);
+}
+
+.player-card__identity {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.player-card__color {
+    width: 0.85rem;
+    height: 2.75rem;
+    flex: 0 0 auto;
+    border-radius: 999px;
+    background: var(--player-color);
+}
+
+.player-card h3 {
+    overflow-wrap: anywhere;
+    margin: 0;
+    font-size: 1.1rem;
+}
+
+.player-card__context {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.75rem;
+    color: var(--hitster-muted);
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.player-card__context span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.player-card__stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin: 0;
+}
+
+.player-card__stats div {
+    padding: 0.65rem;
+    border-radius: 0.75rem;
+    background: var(--hitster-surface);
+}
+
+.player-card__stats dt {
+    color: var(--hitster-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.player-card__stats dd {
+    margin: 0.15rem 0 0;
+    font-weight: 800;
+}
+
+.player-card__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.player-card__actions .btn:only-child {
+    grid-column: 1 / -1;
+}
+
+.game-round > p {
+    color: var(--hitster-muted);
+}
+
+.game-round > .btn,
+.game-round > .btn-group {
+    margin-bottom: 0.75rem;
+}
+
 .offscreen {
     position: absolute;
     width: 1px;
@@ -624,6 +867,39 @@ body {
 @media (min-width: 62rem) {
     .room-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .game-header {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        padding: 1.5rem 1.75rem;
+    }
+
+    .game-header__back {
+        align-self: start;
+    }
+
+    .game-header__badges {
+        justify-content: flex-end;
+    }
+
+    .game-page__overview {
+        grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.55fr);
+        align-items: start;
+    }
+
+    .game-actions {
+        position: sticky;
+        top: 5.5rem;
+    }
+
+    .player-card {
+        grid-template-columns: minmax(0, 1.25fr) minmax(11rem, 0.8fr) auto;
+        align-items: center;
+    }
+
+    .player-card__actions {
+        min-width: 13rem;
     }
 }
 

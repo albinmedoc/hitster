@@ -13,11 +13,7 @@ function relativeLuminance(hex: string) {
             ? normalized / 12.92
             : ((normalized + 0.055) / 1.055) ** 2.4
     })
-    return (
-        0.2126 * channels[0] +
-        0.7152 * channels[1] +
-        0.0722 * channels[2]
-    )
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
 }
 
 function contrast(foreground: string, background: string) {
@@ -46,7 +42,11 @@ function lightThemeToken(name: string) {
 
 function rule(selector: string) {
     const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-    return stylesheet.match(new RegExp(`${escapedSelector}\\s*\\{([\\s\\S]*?)\\}`))?.[1] ?? ""
+    return (
+        stylesheet.match(
+            new RegExp(`${escapedSelector}\\s*\\{([\\s\\S]*?)\\}`),
+        )?.[1] ?? ""
+    )
 }
 
 describe("light theme accessibility tokens", () => {
@@ -66,9 +66,9 @@ describe("light theme accessibility tokens", () => {
             lightThemeToken("--hitster-surface")!,
             lightThemeToken("--hitster-canvas")!,
         ]) {
-            expect(contrast(text, composite(tintColor, base, tintAlpha))).toBeGreaterThanOrEqual(
-                4.5,
-            )
+            expect(
+                contrast(text, composite(tintColor, base, tintAlpha)),
+            ).toBeGreaterThanOrEqual(4.5)
         }
     })
 
@@ -83,9 +83,9 @@ describe("light theme accessibility tokens", () => {
         const ringTokens = [outlineToken, outerRingToken].filter(
             (token): token is string => token !== undefined,
         )
-        const navigationColors = rule(".app-navigation").match(
-            /background:\s*linear-gradient\([^;]+\)/,
-        )?.[0].match(/#[0-9a-f]{6}/gi)
+        const navigationColors = rule(".app-navigation")
+            .match(/background:\s*linear-gradient\([^;]+\)/)?.[0]
+            .match(/#[0-9a-f]{6}/gi)
         const backgrounds = [
             lightThemeToken("--hitster-surface")!,
             lightThemeToken("--hitster-canvas")!,
@@ -94,12 +94,29 @@ describe("light theme accessibility tokens", () => {
 
         for (const background of backgrounds) {
             const strongestRingContrast = Math.max(
-                ...ringTokens.map((token) => contrast(lightThemeToken(token)!, background)),
+                ...ringTokens.map((token) =>
+                    contrast(lightThemeToken(token)!, background),
+                ),
             )
             expect(strongestRingContrast).toBeGreaterThanOrEqual(3)
         }
         expect(navigationColors).toHaveLength(3)
         expect(new Set(ringTokens).size).toBe(2)
+    })
+})
+
+describe("game room responsive scope", () => {
+    it("keeps game room layout and touch targets scoped to the game page", () => {
+        expect(stylesheet).toContain(".game-page__overview")
+        expect(stylesheet).toContain(".game-actions__buttons .btn")
+        expect(stylesheet).toContain(".player-card__actions .btn")
+        expect(rule(".game-actions__buttons .btn")).toContain(
+            "min-height: 44px",
+        )
+        expect(rule(".player-card__actions .btn")).toContain("min-height: 44px")
+        expect(stylesheet).toMatch(
+            /@media \(min-width: 62rem\)[\s\S]*?\.game-page__overview\s*\{[\s\S]*?grid-template-columns:/,
+        )
     })
 })
 
