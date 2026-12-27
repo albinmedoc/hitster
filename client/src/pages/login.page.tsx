@@ -23,7 +23,7 @@ export default function Login() {
                 <title>{t("login")} - Hitster</title>
             </Helmet>
             <PageShell>
-                <main className="support-page">
+                <div className="support-page">
                     <PageHeader title={t("login")} />
                     <div className="form-shell">
             <Error
@@ -63,7 +63,7 @@ export default function Login() {
                 </Button>
             </Form>
                     </div>
-                </main>
+                </div>
             </PageShell>
         </>
     )

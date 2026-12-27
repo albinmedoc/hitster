@@ -56,7 +56,41 @@ describe("WelcomeModal", () => {
         expect(onHide).toHaveBeenCalledTimes(1)
     })
 
-    it("keeps the detailed guide reachable", async () => {
+    it("closes from the header and resets to step one when reopened", async () => {
+        const user = userEvent.setup()
+        const onHide = vi.fn()
+        const { rerender } = render(<WelcomeModal show onHide={onHide} />)
+
+        await screen.findByText("Listen to a mystery song")
+        await user.click(screen.getByRole("button", { name: "Next" }))
+        expect(screen.getByText("Step 2 of 3")).toBeInTheDocument()
+
+        await user.click(screen.getByRole("button", { name: "Close" }))
+        expect(onHide).toHaveBeenCalledTimes(1)
+
+        rerender(<WelcomeModal show={false} onHide={onHide} />)
+        rerender(<WelcomeModal show onHide={onHide} />)
+
+        expect(await screen.findByText("Step 1 of 3")).toBeInTheDocument()
+        expect(screen.getByText("Listen to a mystery song")).toBeInTheDocument()
+    })
+
+    it("uses the same reset close path when the modal requests dismissal", async () => {
+        const user = userEvent.setup()
+        const onHide = vi.fn()
+        const { rerender } = render(<WelcomeModal show onHide={onHide} />)
+
+        await screen.findByText("Listen to a mystery song")
+        await user.click(screen.getByRole("button", { name: "Next" }))
+        await user.keyboard("{Escape}")
+
+        expect(onHide).toHaveBeenCalledTimes(1)
+        rerender(<WelcomeModal show={false} onHide={onHide} />)
+        rerender(<WelcomeModal show onHide={onHide} />)
+        expect(await screen.findByText("Step 1 of 3")).toBeInTheDocument()
+    })
+
+    it("keeps the detailed guide and advanced rules reachable", async () => {
         const user = userEvent.setup()
         render(<WelcomeModal show onHide={vi.fn()} />)
 
@@ -65,5 +99,10 @@ describe("WelcomeModal", () => {
 
         expect(screen.getByText("Features")).toBeInTheDocument()
         expect(screen.getByText("How to play the game")).toBeInTheDocument()
+
+        await user.click(screen.getByRole("tab", { name: "Advanced" }))
+        expect(
+            screen.getByText(/list of advanced features and settings/),
+        ).toBeInTheDocument()
     })
 })

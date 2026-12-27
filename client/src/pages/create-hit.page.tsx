@@ -40,7 +40,7 @@ export default function CreateHit() {
         <Navigate to="/hits" />
     ) : (
         <PageShell>
-            <main className="support-page">
+            <div className="support-page">
             <Helmet>
                 <title>{t("createHit") + " - Hitster"}</title>
             </Helmet>
@@ -200,7 +200,7 @@ export default function CreateHit() {
                     {t("save")}
                 </Button>
             </Form>
-            </main>
+            </div>
         </PageShell>
     )
 }

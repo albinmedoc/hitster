@@ -2,8 +2,19 @@ import { HelmetProvider } from "@dr.pogodin/react-helmet"
 import { render, screen } from "@testing-library/react"
 import type { FormHTMLAttributes } from "react"
 import { MemoryRouter } from "react-router"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import browserSource from "./browser.page.tsx?raw"
+import createHitSource from "./create-hit.page.tsx?raw"
+import errorPageSource from "./error-page.tsx?raw"
+import ErrorPage from "./error-page"
+import hitSource from "./hit.page.tsx?raw"
 import Login from "./login.page"
+import loginSource from "./login.page.tsx?raw"
+import registrationSource from "./registration.page.tsx?raw"
+
+const routeError = vi.hoisted(() => ({
+    current: undefined as unknown,
+}))
 
 vi.mock("react-router", async (importOriginal) => ({
     ...(await importOriginal<typeof import("react-router")>()),
@@ -11,14 +22,38 @@ vi.mock("react-router", async (importOriginal) => ({
         <form {...props}>{children}</form>
     ),
     useActionData: () => undefined,
+    useRouteError: () => routeError.current,
 }))
 
-describe("supporting form pages", () => {
-    it("places login in the responsive page and form shells", () => {
+afterEach(() => {
+    vi.restoreAllMocks()
+})
+
+describe("supporting page semantic wrappers", () => {
+    const supportingRoutes = {
+        Browser: browserSource,
+        Hit: hitSource,
+        CreateHit: createHitSource,
+        Login: loginSource,
+        Registration: registrationSource,
+        ErrorPage: errorPageSource,
+    }
+
+    it.each(Object.entries(supportingRoutes))(
+        "%s uses the support-page class without declaring another main landmark",
+        (_, source) => {
+            expect(source).toMatch(/<(?:div|section) className="support-page">/)
+            expect(source).not.toMatch(/<main[^>]*className="support-page"/)
+        },
+    )
+
+    it("keeps Login inside the layout main without nesting another main", () => {
         const { container } = render(
             <HelmetProvider>
                 <MemoryRouter>
-                    <Login />
+                    <main id="main-content">
+                        <Login />
+                    </main>
                 </MemoryRouter>
             </HelmetProvider>,
         )
@@ -30,5 +65,42 @@ describe("supporting form pages", () => {
         expect(container.querySelector(".form-shell")).toContainElement(
             screen.getByRole("button", { name: "Login" }),
         )
+        expect(container.querySelectorAll("main")).toHaveLength(1)
+    })
+
+    it("keeps ErrorPage valid when rendered inside the layout main", () => {
+        routeError.current = {
+            status: 500,
+            statusText: "Server failure",
+            data: null,
+            internal: false,
+        }
+        vi.spyOn(console, "error").mockImplementation(() => undefined)
+
+        const { container } = render(
+            <main id="main-content">
+                <ErrorPage />
+            </main>,
+        )
+
+        expect(screen.getByRole("heading", { name: "Oops!" })).toBeInTheDocument()
+        expect(screen.getByRole("alert")).toHaveTextContent("Server failure")
+        expect(container.querySelectorAll("main")).toHaveLength(1)
+    })
+
+    it("keeps ErrorPage meaningful as a standalone route error element", () => {
+        routeError.current = {
+            status: 404,
+            statusText: "Not found",
+            data: null,
+            internal: false,
+        }
+        vi.spyOn(console, "error").mockImplementation(() => undefined)
+
+        const { container } = render(<ErrorPage />)
+
+        expect(screen.getByRole("heading", { name: "Oops!" })).toBeInTheDocument()
+        expect(screen.getByRole("alert")).toHaveTextContent("Not found")
+        expect(container.querySelectorAll("main")).toHaveLength(0)
     })
 })

@@ -146,7 +146,7 @@ export default function Hit() {
 
     return (
         <PageShell>
-            <main className="support-page">
+            <div className="support-page">
             <Helmet>
                 <title>{`${hit.artist}: ${hit.title} - Hitster`}</title>
             </Helmet>
@@ -530,7 +530,7 @@ export default function Hit() {
             ) : (
                 ""
             )}
-            </main>
+            </div>
         </PageShell>
     )
 }

@@ -411,7 +411,7 @@ export default function Browser() {
 
     return (
         <PageShell>
-            <main className="support-page">
+            <div className="support-page">
             <Helmet>
                 <title>{t("browseHits")} - Hitster</title>
             </Helmet>
@@ -913,7 +913,7 @@ export default function Browser() {
                     </Pagination>
                 </Col>
             </Row>
-            </main>
+            </div>
         </PageShell>
     )
 }

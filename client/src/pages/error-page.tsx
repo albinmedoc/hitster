@@ -8,7 +8,7 @@ export default function ErrorPage() {
 
     return (
         <PageShell>
-            <main className="support-page">
+            <div className="support-page">
                 {isRouteErrorResponse(error) ? (
                     <>
                         <PageHeader title="Oops!" />
@@ -22,7 +22,7 @@ export default function ErrorPage() {
                 ) : (
                     <PageHeader title="Oops" />
                 )}
-            </main>
+            </div>
         </PageShell>
     )
 }

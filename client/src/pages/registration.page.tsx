@@ -47,7 +47,7 @@ export default function Registration() {
                 <title>{t("register")} - Hitster</title>
             </Helmet>
             <PageShell>
-                <main className="support-page">
+                <div className="support-page">
                     <PageHeader title={t("register")} />
                     <div className="form-shell">
             {response && response.success === true ? (
@@ -118,7 +118,7 @@ export default function Registration() {
                 </>
             )}
                     </div>
-                </main>
+                </div>
             </PageShell>
         </>
     )
