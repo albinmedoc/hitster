@@ -24,6 +24,11 @@ export default defineConfig(async () => {
     }
 
     return {
+        test: {
+            environment: "jsdom",
+            setupFiles: "./src/test/setup.ts",
+            css: true,
+        },
         plugins: [
             ViteYaml(),
             react(),

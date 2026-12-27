@@ -35,6 +35,8 @@ export default [
         languageOptions: {
             globals: {
                 ...globals.browser,
+                ...globals.node,
+                ...globals.vitest,
             },
 
             parser: tsParser,

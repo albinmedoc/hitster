@@ -1,6 +1,7 @@
 Local: lokal
 Private: privat
 Public: öffentlich
+account: Konto
 action: Aktion
 addPlayer: Lokalen Spieler hinzufügen
 addPlayerNotLocalGame: Du kannst lokale Spieler nur in einem lokalen Spiel hinzufügen
@@ -11,6 +12,7 @@ and: und
 artist: Interpret
 ascending: Aufsteigend
 automatic: Automatisch
+availableNow: Jetzt verfügbar
 beforeYear: vor {{year}}
 belongsTo: Zugehörig zu
 betweenYears: von {{year1}} bis {{year2}}
@@ -20,6 +22,8 @@ cannotClaimHit: Du kannst dir derzeit keinen Hit nehmen
 cannotSkipHit: Du kannst derzeit keinen Hit überspringen
 cannotSubmitGuess: Du kannst derzeit keine Vermutung abgeben
 changelog: Änderungsverlauf
+chooseGame: Wähle dein Spiel
+chooseGameDescription: Wähle die passende Variante für deine Gruppe.
 claimHit: Nimm dir einen Hit, indem du drei Chips bezahlst
 claimHitNoToken: Du musst drei Chips bezahlen können, um dir einen Hit nehmen zu können
 close: Schließen
@@ -30,6 +34,7 @@ confirmHeading: >-
 confirmNo: Titel und Interpret des Hits wurde nicht richtig erraten
 confirmText: Hat <0>{{player}}</0> den Titel und Interpreten korrekt erraten?
 confirmYes: Titel und Interpret des Hits wurde richtig erraten
+createFirstGame: Erstes Spiel erstellen
 createHit: Hit erstellen
 createNewGame: Spiel erstellen
 createPack: Pack erstellen
@@ -49,18 +54,20 @@ deletePackQuestion: Möchtest du das Pack wirklich löschen?
 descending: Absteigend
 dontIntercept: Keine Vermutung äußern
 downloadStarted: Download wurde gestartet.
-downloaded_one: "{{hits}} verfügbar"
-downloaded_other: "{{hits}} verfügbar"
-downloading_one: "{{hits}} wird heruntergeladen"
-downloading_other: "{{hits}} werden heruntergeladen"
-dragCanceled: "{{draggable}} Bewegung beendet"
-dragEndNotOverDroppable: "{{draggable}} Bewegung beendet"
-dragEndOverDroppable: "{{draggable}} wurde an die Position von {{droppable}} bewegt"
-dragNotOverDroppable: "{{draggable}} kann hier nicht hinbewegt werden"
-dragOverDroppable: "{{draggable}} über {{droppable}} bewegt"
+downloaded_one: '{{hits}} verfügbar'
+downloaded_other: '{{hits}} verfügbar'
+downloading_one: '{{hits}} wird heruntergeladen'
+downloading_other: '{{hits}} werden heruntergeladen'
+dragCanceled: '{{draggable}} Bewegung beendet'
+dragEndNotOverDroppable: '{{draggable}} Bewegung beendet'
+dragEndOverDroppable: '{{draggable}} wurde an die Position von {{droppable}} bewegt'
+dragNotOverDroppable: '{{draggable}} kann hier nicht hinbewegt werden'
+dragOverDroppable: '{{draggable}} über {{droppable}} bewegt'
 dragStart: Bewege {{draggable}}
 edit: Bearbeiten
 editPack: Pack bearbeiten
+emptyLobbyDescription: Erstelle einen Raum und lade alle zum gemeinsamen Raten ein.
+emptyLobbyTitle: Noch keine offenen Spiele
 error: Fehler
 exportHits: Hits exportieren
 features: Funktionen
@@ -85,10 +92,10 @@ featuresList: >
     <0>entscheide dich für ein helles oder dunkles Farbschema, oder passe dich
     automatisch deinem verwendeten Gerät an</0>
 filtered: Gefiltert
-finalScore: "Hier sind die finalen Ergebnisse:"
+finalScore: 'Hier sind die finalen Ergebnisse:'
 first: Erste
 game: Spiel
-gameActions: "Spielaktionen:"
+gameActions: 'Spielaktionen:'
 gameAlreadyRunning: Das Spiel läuft bereits
 gameEnded: Das Spiel ist vorbei!
 gameId: Spiel ID
@@ -98,13 +105,13 @@ gameSettings: Spieleinstellungen
 gameSettingsHitDuration: Wie viele Sekunden eines Hits werden zu jeder Spielrunde abgespielt?
 gameSettingsHitGoal: Wie viele Hits muss ein Spieler erraten, um das Spiel zu gewinnen?
 gameSettingsNotCreator: Nur der Ersteller des Spiels kann es bearbeiten
-gameSettingsPacks: "Wähle alle die Packs aus, welche in diesem Spiel genutzt werden sollen:"
+gameSettingsPacks: 'Wähle alle die Packs aus, welche in diesem Spiel genutzt werden sollen:'
 gameSettingsShortcut: Alt+Umschalt+E
 gameSettingsStartTokens: Wie viele Chips bekommt jeder Spieler zu Beginn des Spiels?
 game_one: Spiel
 goal: Ziel
-guess: "{{player}} vermutet: {{guess}}"
-guessNothing: "{{player}} behauptet nichts Gegenteiliges"
+guess: '{{player}} vermutet: {{guess}}'
+guessNothing: '{{player}} behauptet nichts Gegenteiliges'
 guessText: Wo, glaubst du, gehört dieser Hit hin?
 hasIssues: Nur Hits mit Problemen
 hitCreated: Der Hit wurde erfolgreich erstellt.
@@ -119,11 +126,11 @@ hitRevealedBelonging: >-
     <0>{{player}}</0> hat Recht! Das ist <1>{{title}}</1> von <2>{{artist}}</2>
     aus dem Jahr <3>{{year}}</3>. Der Hit ist bekannt aus <4>{{belongs_to}}</4>.
     Du kannst dir den Hit jetzt in voller Länge anhören.
-hitStatusFinishedMessage_one: "{{hits}} ist nun verfügbar."
-hitStatusFinishedMessage_other: "{{hits}} sind nun verfügbar."
-hitStatusFinishedTitle: "Hit-Status: abgeschlossen"
-hitStatusProcessingMessage: "{{downloading}}, {{processing}}, {{downloaded}}"
-hitStatusProcessingTitle: "Hit-Status: in Arbeit"
+hitStatusFinishedMessage_one: '{{hits}} ist nun verfügbar.'
+hitStatusFinishedMessage_other: '{{hits}} sind nun verfügbar.'
+hitStatusFinishedTitle: 'Hit-Status: abgeschlossen'
+hitStatusProcessingMessage: '{{downloading}}, {{processing}}, {{downloaded}}'
+hitStatusProcessingTitle: 'Hit-Status: in Arbeit'
 hitUnknown: Der Hit ist derzeit unbekannt, du musst wohl warten, bis er aufgedeckt wird.
 hit_one: Hit
 hit_other: Hits
@@ -150,7 +157,13 @@ leaveGameQuestion: Möchtest du das Spiel wirklich verlassen, während es noch l
 leaveGameShortcut: Alt+Umschalt+Q
 light: Hell
 loading: Lädt, bitte warten...
+loadingGames: Spiele werden geladen…
+lobbyDescription: >-
+    Tritt einem offenen Raum bei oder starte eine neue Zeitreise für deine
+    Gruppe.
+lobbyHeading: Finde deinen nächsten Musikabend
 localGame: Lokales Spiel
+localGameDescription: Reicht ein Gerät für einen gemeinsamen Musikabend herum.
 localGameShortcut: Alt+Umschalt+L
 loggedInAs: Angemeldet als {{username}}
 login: Anmelden
@@ -193,11 +206,12 @@ manualBasic: >
 manualBasicTitle: Einfach
 message: Nachricht
 mode: Modus
+musicPartyEyebrow: Musik, Erinnerungen und freundlicher Wettbewerb
 musicVolume: Musiklautstärke
 name: Name
 navigation: Navigation
 next: Nächste
-"no": Nein
+'no': Nein
 noHitAvailable: Kein Hit verfügbar
 noIssues: Keine Probleme gemeldet.
 noShortcut: Alt+Umschalt+N
@@ -205,6 +219,7 @@ noone: niemand
 nooneWins: Niemand hat dieses Spiel gewonnen.
 notLoggedIn: Nicht angemeldet
 open: geöffnet
+openGames: Offene Spiele
 otherClaimedHit: >-
     <0>{{player}}</0> hat sich einen Hit genommen. Das war <1>{{title}}</1> von
     <2>{{artist}}</2> aus dem Jahr <3>{{year}}</3>.
@@ -214,8 +229,8 @@ otherClaimedHitBelonging: >-
     <4>{{belongs_to}}</4>.
 otherGuessHeading: Du rätst jetzt für <0>{{player}}</0>
 otherInterceptHeading: Du kannst jetzt für <0>{{player}}</0> eine andere Vermutung äußern
-otherJoinedGame: "{{player}} ist dem Spiel beigetreten"
-otherLeftGame: "{{player}} hat das Spiel verlassen"
+otherJoinedGame: '{{player}} ist dem Spiel beigetreten'
+otherLeftGame: '{{player}} hat das Spiel verlassen'
 otherReceivedToken: >-
     {{player}} hat einen Token erhalten, da der Künstler und Titel dieses Hits
     genannt wurde
@@ -226,7 +241,7 @@ otherSkippedHitBelonging: >-
     <0>{{player}}</0> hat diesen Hit übersprungen. Das war <1>{{title}}</1> von
     <2>{{artist}}</2> aus dem Jahr <3>{{year}}</3>. Der Hit ist bekannt aus
     <4>{{belongs_to}}</4>.
-otherWins: "{{player}} hat dieses Spiel gewonnen!"
+otherWins: '{{player}} hat dieses Spiel gewonnen!'
 ownedBy: >-
     Diese inoffizielle Version basiert auf dem originalen Hitster-Kartenspiel,
     welches <0>Koninklijke Jumbo B.V.</0> gehört.
@@ -237,15 +252,18 @@ playHit: Hit abspielen
 playOrStopHit: Hit abspielen oder stoppen
 playOrStopHitShortcut: Alt+Umschalt+H
 playbackOffset: Abspielbeginn
-playerStatsNotification: "{{player}}: {{hits}} Hits, {{tokens}} Chips"
+playerStatsNotification: '{{player}}: {{hits}} Hits, {{tokens}} Chips'
 player_one: Spieler
 player_other: Spieler
+playingAs: Du spielst als
 previous: Vorherige
 privateGame: Privates Spiel
+privateGameDescription: Teile den Raumcode mit den Freunden, die du einladen möchtest.
 privateGameShortcut: Alt+Umschalt+R
-processing_one: "{{hits}} wird verarbeitet"
-processing_other: "{{hits}} werden verarbeitet"
+processing_one: '{{hits}} wird verarbeitet'
+processing_other: '{{hits}} werden verarbeitet'
 publicGame: Öffentliches Spiel
+publicGameDescription: Jeder kann diesen Raum finden und beitreten.
 publicGameShortcut: Alt+Umschalt+U
 randomPacksLabel: Wähle zufällige Packs aus
 register: Registrieren
@@ -295,7 +313,7 @@ statusHeading: Hitster ist derzeit nicht verfügbar
 statusPreparingText: >-
     Hitster bereitet gerade die Hits vor. Du wirst automatisch weitergeleitet,
     sobald der Vorgang abgeschlossen ist.
-statusProgressLabel: "{{downloaded}} von {{all}} Hits abgeschlossen"
+statusProgressLabel: '{{downloaded}} von {{all}} Hits abgeschlossen'
 statusTitle: Status
 stopGame: Spiel stoppen
 stopGameShortcut: Alt+Umschalt+S
@@ -309,18 +327,19 @@ token_one: Chip
 token_other: Chips
 type: Typ
 username: Benutzername
-version: "Version: {{version}}"
+version: 'Version: {{version}}'
+viewGame: Spiel ansehen
 volume: Lautstärke
 waitingForPlayerHeading_one: Du wartest noch auf <0>{{player}}</0>
 waitingForPlayerHeading_other: Du wartest noch auf <0>{{player}}</0>
-waitingText: "Dies sind die Möglichkeiten:"
+waitingText: 'Dies sind die Möglichkeiten:'
 welcome: Willkommen
 welcomeText: >-
     Willkommen zum inoffiziellen Hitster Online-Kartenspiel! Hier gilt es zu
     raten, wann ein bestimmter Song veröffentlicht wurde, aber keine Angst, es
     ist nicht so schwer wie es sich anhört. Aber lies doch einfach weiter.
 year: Jahr
-"yes": Ja
+'yes': Ja
 yesShortcut: Alt+Umschalt+Y
 youClaimedHit: >-
     Du hast dir einen Hit genommen. Das war <0>{{title}}</0> von
