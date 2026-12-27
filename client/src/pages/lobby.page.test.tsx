@@ -128,10 +128,23 @@ describe("LobbyView", () => {
         expect(screen.getByText("0 Players")).toBeInTheDocument()
         expect(screen.getByText("Public game")).toBeInTheDocument()
         expect(screen.getByText("Open")).toBeInTheDocument()
-        expect(screen.getByRole("link", { name: "Join game" })).toHaveAttribute(
-            "href",
-            "/game/party-room",
-        )
+        expect(
+            screen.getByRole("link", { name: "Join game party-room" }),
+        ).toHaveAttribute("href", "/game/party-room")
+    })
+
+    it("gives each room landmark and action a room-specific name", () => {
+        const runningGame = { ...game("beta"), state: GameState.Guessing }
+        renderLobby([game("alpha"), runningGame])
+
+        expect(screen.getByRole("article", { name: "alpha" })).toBeInTheDocument()
+        expect(screen.getByRole("article", { name: "beta" })).toBeInTheDocument()
+        expect(
+            screen.getByRole("link", { name: "Join game alpha" }),
+        ).toHaveAttribute("href", "/game/alpha")
+        expect(
+            screen.getByRole("link", { name: "View game beta" }),
+        ).toHaveAttribute("href", "/game/beta")
     })
 
     it("offers described game types and creates the selected mode", async () => {
@@ -181,6 +194,38 @@ describe("Lobby live updates", () => {
             "/api/games/alpha/events",
             "/api/games/beta/events",
         ])
+    })
+
+    it("reconciles rooms and subscriptions when loader data changes", () => {
+        const { rerender } = renderLiveLobby([game("alpha")])
+        const alphaSource = sourceFor("alpha")!
+
+        routerMocks.loadedGames = [game("beta")]
+        rerender(
+            <HelmetProvider>
+                <MemoryRouter>
+                    <Lobby />
+                </MemoryRouter>
+            </HelmetProvider>,
+        )
+
+        expect(screen.queryByText("alpha")).not.toBeInTheDocument()
+        expect(screen.getByText("beta")).toBeInTheDocument()
+        expect(alphaSource.close).toHaveBeenCalledOnce()
+        expect(
+            MockEventSource.instances.filter(
+                ({ url }) => url === "/api/games/beta/events",
+            ),
+        ).toHaveLength(1)
+
+        act(() => {
+            EventManager.publish(Events.gameCreated, { game: game("alpha") })
+        })
+        const alphaSources = MockEventSource.instances.filter(
+            ({ url }) => url === "/api/games/alpha/events",
+        )
+        expect(alphaSources).toHaveLength(2)
+        expect(alphaSources[1]).not.toBe(alphaSource)
     })
 
     it("adds a created game and subscribes to its ID only once", () => {

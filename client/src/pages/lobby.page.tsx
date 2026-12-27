@@ -6,7 +6,14 @@ import {
     unbindKeyCombo,
 } from "@rwh/keystrokes"
 import { detect } from "detect-browser"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+    useCallback,
+    useEffect,
+    useId,
+    useMemo,
+    useRef,
+    useState,
+} from "react"
 import Button from "react-bootstrap/Button"
 import Modal from "react-bootstrap/Modal"
 import Spinner from "react-bootstrap/Spinner"
@@ -29,6 +36,50 @@ import FA from "../focus-anchor"
 import { useModalShown } from "../hooks"
 import GameService from "../services/games.service"
 import { removeGame } from "./lobby-state"
+
+function RoomCard({ game }: { game: Game }) {
+    const { t } = useTranslation()
+    const headingId = useId()
+    const isOpen = game.state === GameState.Open
+    const action = isOpen ? t("joinGame") : t("viewGame")
+
+    return (
+        <article className="room-card" aria-labelledby={headingId}>
+            <div className="room-card__topline">
+                <span className="room-card__id-label">{t("gameId")}</span>
+                <StatusBadge tone={isOpen ? "success" : "warm"}>
+                    {isOpen ? t("open") : t("running")}
+                </StatusBadge>
+            </div>
+            <h3 id={headingId} title={game.id}>
+                {game.id}
+            </h3>
+            <dl className="room-card__details">
+                <div>
+                    <dt>
+                        <BsPeople aria-hidden="true" />
+                        {t("player", { count: 2 })}
+                    </dt>
+                    <dd>
+                        {game.players.length}{" "}
+                        {t("player", { count: game.players.length })}
+                    </dd>
+                </div>
+                <div>
+                    <dt>{t("mode")}</dt>
+                    <dd>{t(`${game.mode.toLowerCase()}Game`)}</dd>
+                </div>
+            </dl>
+            <Link
+                className="btn btn-primary room-card__action"
+                to={`/game/${game.id}`}
+                aria-label={`${action} ${game.id}`}
+            >
+                {action}
+            </Link>
+        </article>
+    )
+}
 
 export function LobbyView({
     canCreate,
@@ -101,52 +152,9 @@ export function LobbyView({
                         </span>
                     </div>
                     <div className="room-grid">
-                        {games.map((game) => {
-                            const isOpen = game.state === GameState.Open
-                            return (
-                                <article className="room-card" key={game.id}>
-                                    <div className="room-card__topline">
-                                        <span className="room-card__id-label">
-                                            {t("gameId")}
-                                        </span>
-                                        <StatusBadge
-                                            tone={isOpen ? "success" : "warm"}
-                                        >
-                                            {isOpen ? t("open") : t("running")}
-                                        </StatusBadge>
-                                    </div>
-                                    <h3 title={game.id}>{game.id}</h3>
-                                    <dl className="room-card__details">
-                                        <div>
-                                            <dt>
-                                                <BsPeople aria-hidden="true" />
-                                                {t("player", { count: 2 })}
-                                            </dt>
-                                            <dd>
-                                                {game.players.length}{" "}
-                                                {t("player", {
-                                                    count: game.players.length,
-                                                })}
-                                            </dd>
-                                        </div>
-                                        <div>
-                                            <dt>{t("mode")}</dt>
-                                            <dd>
-                                                {t(
-                                                    `${game.mode.toLowerCase()}Game`,
-                                                )}
-                                            </dd>
-                                        </div>
-                                    </dl>
-                                    <Link
-                                        className="btn btn-primary room-card__action"
-                                        to={`/game/${game.id}`}
-                                    >
-                                        {isOpen ? t("joinGame") : t("viewGame")}
-                                    </Link>
-                                </article>
-                            )
-                        })}
+                        {games.map((game) => (
+                            <RoomCard key={game.id} game={game} />
+                        ))}
                     </div>
                 </section>
             )}
@@ -227,7 +235,13 @@ export default function Lobby() {
     const { t } = useTranslation()
     const modalShown = useModalShown()
     const [games, setGames] = useState<Game[] | undefined>(loadedGames)
+    const [previousLoadedGames, setPreviousLoadedGames] = useState(loadedGames)
     const events = useRef<Map<string, EventSource>>(new Map())
+
+    if (loadedGames !== previousLoadedGames) {
+        setPreviousLoadedGames(loadedGames)
+        setGames(loadedGames)
+    }
 
     const createGame = useCallback(
         async (mode: GameMode) => {
@@ -295,6 +309,14 @@ export default function Lobby() {
     )
 
     useEffect(() => {
+        const loadedGameIds = new Set(loadedGames.map((game) => game.id))
+
+        events.current.forEach((eventSource, gameId) => {
+            if (!loadedGameIds.has(gameId)) {
+                eventSource.close()
+                events.current.delete(gameId)
+            }
+        })
         loadedGames.forEach((game) => subscribeToGame(game.id))
     }, [loadedGames, subscribeToGame])
 
