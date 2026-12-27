@@ -14,10 +14,12 @@ import { useContext } from "../../context"
 import type { Game, Slot } from "../../entities"
 import { GameMode, GameState, Player, PlayerState } from "../../entities"
 import { Events, NotificationData, SlotSelectedData } from "../../events"
+import { useModalShown } from "../../hooks"
 import GameService from "../../services/games.service"
 
 export default function SlotSelector({ game }: { game: Game }) {
     const { user } = useContext()
+    const modalShown = useModalShown()
     const [selectedKeySlot, setSelectedKeySlot] = useState("0")
     const { t } = useTranslation()
     const guessedSlotIds = useMemo(
@@ -314,26 +316,29 @@ export default function SlotSelector({ game }: { game: Game }) {
             },
         }))
 
-        if (game.state !== GameState.Open) {
-            for (let i = 0; i < 10; i++) {
-                bindKeyCombo(
-                    "alt + shift + @Digit" + (i !== 9 ? i + 1 : 0).toString(),
-                    handleReadPlayerStats[i],
-                )
+        if (!modalShown) {
+            if (game.state !== GameState.Open) {
+                for (let i = 0; i < 10; i++) {
+                    bindKeyCombo(
+                        "alt + shift + @Digit" +
+                            (i !== 9 ? i + 1 : 0).toString(),
+                        handleReadPlayerStats[i],
+                    )
+                }
             }
-        }
 
-        if (
-            game.state !== GameState.Confirming &&
-            game.state !== GameState.Open
-        ) {
-            bindKeyCombo("alt + shift + ArrowUp", handlePreviousSlot)
-            bindKeyCombo("alt + shift + ArrowDown", handleNextSlot)
-            bindKeyCombo("alt + shift + Backspace", handleResetSlot)
-            bindKeyCombo("alt + shift + Enter", handleGuess)
+            if (
+                game.state !== GameState.Confirming &&
+                game.state !== GameState.Open
+            ) {
+                bindKeyCombo("alt + shift + ArrowUp", handlePreviousSlot)
+                bindKeyCombo("alt + shift + ArrowDown", handleNextSlot)
+                bindKeyCombo("alt + shift + Backspace", handleResetSlot)
+                bindKeyCombo("alt + shift + Enter", handleGuess)
+            }
+            bindKeyCombo("alt + shift + y", handleConfirmYes)
+            bindKeyCombo("alt + shift + n", handleConfirmNo)
         }
-        bindKeyCombo("alt + shift + y", handleConfirmYes)
-        bindKeyCombo("alt + shift + n", handleConfirmNo)
 
         return () => {
             unbindKeyCombo("alt + shift + ArrowUp", handlePreviousSlot)
@@ -356,6 +361,7 @@ export default function SlotSelector({ game }: { game: Game }) {
         game.players,
         game.state,
         guess,
+        modalShown,
         selectedKeySlot,
         t,
     ])

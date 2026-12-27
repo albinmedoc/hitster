@@ -19,6 +19,7 @@ type TestKeyEvent = {
 
 const state = vi.hoisted(() => ({
     user: null as User | null,
+    modalShown: false,
     bindings: new Map<string, { onPressed: (event: TestKeyEvent) => void }>(),
     guess: vi.fn(),
     confirm: vi.fn(),
@@ -32,6 +33,9 @@ vi.mock("@rwh/keystrokes", () => ({
     unbindKeyCombo: (combo: string) => state.bindings.delete(combo),
 }))
 vi.mock("../../context", () => ({ useContext: () => ({ user: state.user }) }))
+vi.mock("../../hooks", () => ({
+    useModalShown: () => state.modalShown,
+}))
 vi.mock("../../services/games.service", () => ({
     default: class MockGameService {
         guess = state.guess
@@ -105,6 +109,7 @@ function press(combo: string) {
 
 beforeEach(() => {
     state.user = user()
+    state.modalShown = false
     state.bindings.clear()
     state.guess.mockReset().mockResolvedValue(undefined)
     state.confirm.mockReset().mockResolvedValue(undefined)
@@ -112,6 +117,59 @@ beforeEach(() => {
 })
 
 describe("SlotSelector timeline", () => {
+    it("removes every timeline, confirmation, and player-stat shortcut while an overlay is visible", () => {
+        const timelineShortcuts = [
+            "alt + shift + ArrowUp",
+            "alt + shift + ArrowDown",
+            "alt + shift + Backspace",
+            "alt + shift + Enter",
+        ]
+        const confirmationShortcuts = [
+            "alt + shift + y",
+            "alt + shift + n",
+        ]
+        const playerStatShortcuts = Array.from(
+            { length: 10 },
+            (_, i) =>
+                "alt + shift + @Digit" + (i !== 9 ? i + 1 : 0).toString(),
+        )
+        const allShortcuts = [
+            ...timelineShortcuts,
+            ...confirmationShortcuts,
+            ...playerStatShortcuts,
+        ]
+        const currentGame = game()
+        const { rerender } = render(<SlotSelector game={currentGame} />)
+
+        expect([...state.bindings.keys()].sort()).toEqual(
+            [...allShortcuts].sort(),
+        )
+
+        state.modalShown = true
+        rerender(<SlotSelector game={currentGame} />)
+
+        expect(
+            timelineShortcuts.filter((shortcut) => state.bindings.has(shortcut)),
+        ).toEqual([])
+        expect(
+            confirmationShortcuts.filter((shortcut) =>
+                state.bindings.has(shortcut),
+            ),
+        ).toEqual([])
+        expect(
+            playerStatShortcuts.filter((shortcut) =>
+                state.bindings.has(shortcut),
+            ),
+        ).toEqual([])
+
+        state.modalShown = false
+        rerender(<SlotSelector game={currentGame} />)
+
+        expect([...state.bindings.keys()].sort()).toEqual(
+            [...allShortcuts].sort(),
+        )
+    })
+
     it("keeps occupied slots disabled and identifies their player without relying on color", () => {
         const occupied = player({
             id: beaId,
