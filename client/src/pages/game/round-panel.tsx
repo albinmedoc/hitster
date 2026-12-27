@@ -22,7 +22,11 @@ export default function RoundPanel({
                 <span className="game-section__eyebrow">
                     {t("currentTurn")}
                 </span>
-                <h2 id="round-panel-title">{status}</h2>
+                <h2 id="round-panel-title">
+                    <span role="status" aria-live="polite" aria-atomic="true">
+                        {status}
+                    </span>
+                </h2>
             </header>
             <div
                 className="round-panel__playback"

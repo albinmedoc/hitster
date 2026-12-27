@@ -56,6 +56,7 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
             sfxTimer: null,
             stopTimer: null,
         } satisfies HitPlayerTimers)
+        const playbackGeneration = useRef(0)
         const { t } = useTranslation()
         const [volume] = useLocalStorage("musicVolume", "1.0")
         const [sfxVolume] = useLocalStorage("sfxVolume", "1.0")
@@ -64,8 +65,14 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
         const play = useEffectEvent(() => {
             if (timers.current.stopTimer) {
                 clearTimeout(timers.current.stopTimer)
+                timers.current.stopTimer = null
+            }
+            if (timers.current.sfxTimer) {
+                clearTimeout(timers.current.sfxTimer)
+                timers.current.sfxTimer = null
             }
             player.current?.stop()
+            const generation = ++playbackGeneration.current
             const plr = new Howl({
                 src: [withCacheBust(src)],
                 format: "audio/mpeg",
@@ -73,26 +80,48 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
                 volume: parseFloat(volume),
             })
             plr.once("end", () => {
+                if (
+                    playbackGeneration.current !== generation ||
+                    player.current !== plr
+                )
+                    return
                 setPlaying(false)
             })
             player.current = plr
             if (parseFloat(sfxVolume) > 0) {
-                timers.current.sfxTimer = setTimeout(() => {
+                const sfxTimer = setTimeout(() => {
+                    if (
+                        playbackGeneration.current !== generation ||
+                        player.current !== plr
+                    )
+                        return
                     plr.play()
-                    timers.current.sfxTimer = null
+                    if (timers.current.sfxTimer === sfxTimer)
+                        timers.current.sfxTimer = null
                 }, 250)
+                timers.current.sfxTimer = sfxTimer
                 EventManager.publish(Events.playSfx, { sfx: Sfx.playHit })
             } else {
                 plr.play()
             }
-            if (duration > 0)
-                timers.current.stopTimer = setTimeout(() => {
+            if (duration > 0) {
+                const stopTimer = setTimeout(() => {
+                    if (
+                        playbackGeneration.current !== generation ||
+                        player.current !== plr
+                    )
+                        return
+                    if (timers.current.stopTimer === stopTimer)
+                        timers.current.stopTimer = null
                     setPlaying(false)
                 }, duration * 1000)
+                timers.current.stopTimer = stopTimer
+            }
             if (onPlay !== undefined) onPlay()
         })
 
         const stop = () => {
+            playbackGeneration.current += 1
             setPlaying(false)
         }
 
@@ -104,6 +133,10 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
                     stop: stop,
                 }) satisfies HitPlayerRef,
         )
+
+        useEffect(() => {
+            playbackGeneration.current += 1
+        }, [src])
 
         useEffect(() => {
             if (
@@ -121,6 +154,7 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
             if (playing === true) {
                 play()
             } else {
+                playbackGeneration.current += 1
                 if (timers.current.stopTimer) {
                     clearTimeout(timers.current.stopTimer)
                     timers.current.stopTimer = null
@@ -141,7 +175,7 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
             const handlePlayOrStopHit = {
                 onPressed: (e: BrowserKeyComboEvent) => {
                     e.finalKeyEvent.preventDefault()
-                    if (playing) setPlaying(false)
+                    if (playing) stop()
                     else setPlaying(true)
                 },
             }
@@ -165,6 +199,7 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
 
         useEffect(() => {
             return () => {
+                playbackGeneration.current += 1
                 if (timers.current.stopTimer) {
                     clearTimeout(timers.current.stopTimer)
                     timers.current.stopTimer = null
@@ -222,7 +257,7 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
                     }
                     onClick={() => {
                         if (playing === true) {
-                            setPlaying(false)
+                            stop()
                         } else {
                             setPlaying(true)
                         }

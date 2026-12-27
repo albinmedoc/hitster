@@ -1,5 +1,5 @@
 import EventManager from "@lomray/event-manager"
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
@@ -130,6 +130,38 @@ describe("SlotSelector timeline", () => {
         expect(screen.getByText("Occupied by Bea")).toBeInTheDocument()
     })
 
+    it("keeps occupied choices unchecked when the user selects one radio in the timeline group", async () => {
+        const occupied = player({
+            id: beaId,
+            name: "Bea",
+            state: PlayerState.Waiting,
+            turn_player: false,
+            slots: [],
+            guess: { id: 2, from_year: 1980, to_year: 2000 },
+        })
+        const userActions = userEvent.setup()
+        render(<SlotSelector game={game({ players: [player(), occupied] })} />)
+
+        const group = screen.getByRole("radiogroup", { name: "Timeline" })
+        const occupiedSlot = screen.getByRole("radio", {
+            name: /between 1980 and 2000.*Occupied by Bea/,
+        })
+        const availableSlot = screen.getByRole("radio", { name: /before 1980/ })
+
+        await userActions.click(availableSlot)
+
+        expect(availableSlot).toBeChecked()
+        expect(occupiedSlot).not.toBeChecked()
+        expect(occupiedSlot).toBeDisabled()
+        expect(group).toContainElement(availableSlot)
+        expect(group).toContainElement(occupiedSlot)
+        expect(
+            within(group).getAllByRole("radio", { checked: true }),
+        ).toHaveLength(1)
+        expect(availableSlot).toHaveAttribute("name", "timeline-slot")
+        expect(occupiedSlot).toHaveAttribute("name", "timeline-slot")
+    })
+
     it("selects a timeline gap and submits the exact public guess payload", async () => {
         const currentGame = game()
         const userActions = userEvent.setup()
@@ -173,11 +205,48 @@ describe("SlotSelector timeline", () => {
         expect(
             screen.getByRole("radio", { name: "Don't intercept" }),
         ).toBeChecked()
+        const group = screen.getByRole("radiogroup", { name: "Timeline" })
+        const optOut = screen.getByRole("radio", { name: "Don't intercept" })
+        expect(group).toContainElement(optOut)
+        expect(optOut).toHaveAttribute("name", "timeline-slot")
         await userActions.click(
             screen.getByRole("button", { name: "Submit guess" }),
         )
 
         expect(state.guess).toHaveBeenCalledWith("party-room", null, beaId)
+    })
+
+    it("allows an intercepting player to submit the shortcut opt-out", async () => {
+        const interceptor = player({
+            id: beaId,
+            name: "Bea",
+            state: PlayerState.Intercepting,
+            creator: false,
+            turn_player: false,
+            slots: [],
+        })
+        state.user = user(beaId)
+        render(
+            <SlotSelector
+                game={game({
+                    state: GameState.Intercepting,
+                    players: [
+                        player({ state: PlayerState.Waiting }),
+                        interceptor,
+                    ],
+                })}
+            />,
+        )
+
+        press("alt + shift + Enter")
+
+        await waitFor(() =>
+            expect(state.guess).toHaveBeenCalledWith(
+                "party-room",
+                null,
+                undefined,
+            ),
+        )
     })
 
     it("sends confirmation yes and no without changing their meaning", async () => {
@@ -197,6 +266,34 @@ describe("SlotSelector timeline", () => {
 
         expect(state.confirm).toHaveBeenNthCalledWith(1, "party-room", false)
         expect(state.confirm).toHaveBeenNthCalledWith(2, "party-room", true)
+    })
+
+    it("ignores timeline selection and submit shortcuts for a waiting player", () => {
+        const waitingPlayer = player({
+            id: beaId,
+            name: "Bea",
+            state: PlayerState.Waiting,
+            creator: false,
+            turn_player: false,
+            slots: [],
+        })
+        const currentGame = game({
+            players: [player(), waitingPlayer],
+        })
+        state.user = user(beaId)
+        render(<SlotSelector game={currentGame} />)
+
+        press("alt + shift + ArrowDown")
+        press("alt + shift + Enter")
+
+        expect(
+            screen.getByRole("radio", { name: /before 1980/ }),
+        ).not.toBeChecked()
+        expect(EventManager.publish).not.toHaveBeenCalledWith(
+            Events.slotSelected,
+            expect.objectContaining({ unavailable: false }),
+        )
+        expect(state.guess).not.toHaveBeenCalled()
     })
 
     it("preserves keyboard next, reset, and submit behavior and publications", async () => {

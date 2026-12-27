@@ -1,10 +1,11 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Hit } from "../../entities"
 import { HitPlayer } from "./hit-player"
 
 const audio = vi.hoisted(() => ({
+    sfxVolume: "0",
     options: [] as Array<{
         src: string[]
         format: string
@@ -41,7 +42,9 @@ vi.mock("howler", () => ({
 }))
 
 vi.mock("@uidotdev/usehooks", () => ({
-    useLocalStorage: (key: string) => [key === "sfxVolume" ? "0" : "1.0"],
+    useLocalStorage: (key: string) => [
+        key === "sfxVolume" ? audio.sfxVolume : "1.0",
+    ],
 }))
 vi.mock("@lomray/event-manager", () => ({
     default: { publish: vi.fn() },
@@ -59,6 +62,8 @@ const revealedHit: Hit = {
 }
 
 beforeEach(() => {
+    vi.useRealTimers()
+    audio.sfxVolume = "0"
     audio.options.length = 0
     audio.instances.length = 0
     Object.defineProperty(navigator, "userActivation", {
@@ -68,6 +73,26 @@ beforeEach(() => {
 })
 
 describe("HitPlayer", () => {
+    it("never plays a replaced source when its delayed start becomes stale", () => {
+        vi.useFakeTimers()
+        audio.sfxVolume = "1.0"
+        Object.defineProperty(navigator, "userActivation", {
+            configurable: true,
+            value: { hasBeenActive: true },
+        })
+        const { rerender } = render(<HitPlayer src="/hit-a" duration={20} />)
+
+        expect(audio.instances).toHaveLength(1)
+
+        rerender(<HitPlayer src="/hit-b" duration={20} />)
+        expect(audio.instances).toHaveLength(2)
+
+        act(() => vi.advanceTimersByTime(250))
+
+        expect(audio.instances[0].play).not.toHaveBeenCalled()
+        expect(audio.instances[1].play).toHaveBeenCalledOnce()
+    })
+
     it("plays and stops through the large playback control while preserving the play callback", async () => {
         const onPlay = vi.fn()
         const user = userEvent.setup()
