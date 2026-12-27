@@ -302,7 +302,12 @@ export default function Lobby() {
         const unsubscribeGameCreated = EventManager.subscribe(
             Events.gameCreated,
             (event: GameCreatedData) => {
-                setGames((current) => [...(current ?? []), event.game])
+                setGames((current) => {
+                    const games = current ?? []
+                    return games.some((game) => game.id === event.game.id)
+                        ? games
+                        : [...games, event.game]
+                })
                 subscribeToGame(event.game.id)
             },
         )

@@ -86,13 +86,20 @@ body {
     outline-offset: 3px;
 }
 
-.btn {
+.app-navigation .btn,
+.app-menu .btn,
+.page-header__actions .btn,
+.empty-state .btn,
+.room-card__action.btn,
+.game-mode-option.btn {
     --bs-btn-border-radius: 0.85rem;
     min-height: 44px;
     font-weight: 700;
 }
 
-.btn-primary {
+.app-menu .btn-primary,
+.page-header__actions .btn-primary,
+.room-card__action.btn-primary {
     --bs-btn-bg: var(--hitster-primary);
     --bs-btn-border-color: var(--hitster-primary);
     --bs-btn-hover-bg: var(--hitster-primary-hover);
@@ -101,7 +108,9 @@ body {
     --bs-btn-active-border-color: var(--hitster-primary-hover);
 }
 
-.btn-outline-primary {
+.app-menu .btn-outline-primary,
+.empty-state .btn-outline-primary,
+.game-mode-option.btn-outline-primary {
     --bs-btn-color: var(--hitster-primary);
     --bs-btn-border-color: var(--hitster-primary);
     --bs-btn-hover-bg: var(--hitster-primary);
