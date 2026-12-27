@@ -4,6 +4,8 @@ import Button from "react-bootstrap/Button"
 import BsForm from "react-bootstrap/Form"
 import { useTranslation } from "react-i18next"
 import { Form, useActionData } from "react-router"
+import PageHeader from "../components/page-header"
+import PageShell from "../components/page-shell"
 import { useContext } from "../context"
 import Error from "../error"
 
@@ -44,6 +46,10 @@ export default function Registration() {
             <Helmet>
                 <title>{t("register")} - Hitster</title>
             </Helmet>
+            <PageShell>
+                <main className="support-page">
+                    <PageHeader title={t("register")} />
+                    <div className="form-shell">
             {response && response.success === true ? (
                 <p>{t("registrationSuccessful")}</p>
             ) : (
@@ -111,6 +117,9 @@ export default function Registration() {
                     </Form>
                 </>
             )}
+                    </div>
+                </main>
+            </PageShell>
         </>
     )
 }

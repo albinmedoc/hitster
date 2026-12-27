@@ -135,6 +135,20 @@ describe("game room responsive scope", () => {
     })
 })
 
+describe("supporting screen responsive scope", () => {
+    it("keeps forms, tables, media, and modal content intrinsically contained", () => {
+        expect(rule(".support-page")).toContain("min-width: 0")
+        expect(rule(".form-shell")).toContain("max-width: 42rem")
+        expect(rule(".responsive-table")).toContain("overflow-x: auto")
+        expect(rule(".support-page__media")).toContain("aspect-ratio: 16 / 9")
+        expect(rule(".modal-scroll-safe")).toContain("max-height:")
+        expect(rule(".welcome-actions .btn")).toContain("min-height: 44px")
+        expect(stylesheet).toMatch(
+            /@media \(max-width: 35\.999rem\)[\s\S]*?\.modal-scroll-safe/,
+        )
+    })
+})
+
 describe("modern button style scope", () => {
     it("does not override Bootstrap buttons globally", () => {
         expect(stylesheet).not.toMatch(

@@ -61,7 +61,14 @@ export default function ReportHitIssueModal({
         !submitting
 
     return (
-        <Modal show={show} onHide={onHide}>
+        <Modal
+            show={show}
+            onHide={onHide}
+            fullscreen="sm-down"
+            centered
+            dialogClassName="modal-support"
+            contentClassName="modal-scroll-safe"
+        >
             <Modal.Header closeButton closeLabel={t("close")}>
                 <Modal.Title>{t("reportIssue")}</Modal.Title>
             </Modal.Header>

@@ -29,6 +29,8 @@ import Table from "react-bootstrap/Table"
 import { useTranslation } from "react-i18next"
 import { Link, useLoaderData, useSearchParams } from "react-router"
 import { useImmer } from "use-immer"
+import PageHeader from "../components/page-header"
+import PageShell from "../components/page-shell"
 import { useContext } from "../context"
 import {
     HitQueryPart,
@@ -408,16 +410,17 @@ export default function Browser() {
     }, [canReadIssues])
 
     return (
-        <>
+        <PageShell>
+            <main className="support-page">
             <Helmet>
                 <title>{t("browseHits")} - Hitster</title>
             </Helmet>
             <FA>
-                <h2>{t("browseHits")}</h2>
+                <PageHeader title={t("browseHits")} />
             </FA>
             <Row>
                 <Col>
-                    <search>
+                    <search className="form-shell">
                         <h3>{t("search")}</h3>
                         <Form onSubmit={(e) => e.preventDefault()}>
                             <Form.Group className="mb-2">
@@ -763,7 +766,8 @@ export default function Browser() {
                     ) : (
                         ""
                     )}
-                    <Table responsive>
+                    <div className="responsive-table">
+                    <Table>
                         <thead>
                             <tr>
                                 <th>{t("title")}</th>
@@ -819,7 +823,8 @@ export default function Browser() {
                             ))}
                         </tbody>
                     </Table>
-                    <Pagination>
+                    </div>
+                    <Pagination className="support-page__toolbar">
                         <Pagination.Item
                             key="page-first"
                             disabled={page === 1}
@@ -908,6 +913,7 @@ export default function Browser() {
                     </Pagination>
                 </Col>
             </Row>
-        </>
+            </main>
+        </PageShell>
     )
 }

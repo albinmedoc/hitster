@@ -8,6 +8,8 @@ import Form from "react-bootstrap/Form"
 import { useTranslation } from "react-i18next"
 import { Navigate, useLoaderData } from "react-router"
 import { useImmer } from "use-immer"
+import PageHeader from "../components/page-header"
+import PageShell from "../components/page-shell"
 import { useContext } from "../context"
 import { FullHit, Pack } from "../entities"
 import { Events } from "../events"
@@ -37,14 +39,15 @@ export default function CreateHit() {
     return !user?.permissions.write_hits ? (
         <Navigate to="/hits" />
     ) : (
-        <>
+        <PageShell>
+            <main className="support-page">
             <Helmet>
                 <title>{t("createHit") + " - Hitster"}</title>
             </Helmet>
             <FA ref={head}>
-                <h2>{t("createHit")}</h2>
+                <PageHeader title={t("createHit")} />
             </FA>
-            <Form onSubmit={(e) => e.preventDefault()}>
+            <Form className="form-shell" onSubmit={(e) => e.preventDefault()}>
                 <Form.Group className="mb-2">
                     <Form.Label>{t("title")}</Form.Label>
                     <Form.Control
@@ -197,6 +200,7 @@ export default function CreateHit() {
                     {t("save")}
                 </Button>
             </Form>
-        </>
+            </main>
+        </PageShell>
     )
 }

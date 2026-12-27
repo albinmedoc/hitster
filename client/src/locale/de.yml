@@ -17,6 +17,7 @@ ascending: Aufsteigend
 automatic: Automatisch
 available: Verfügbar
 availableNow: Jetzt verfügbar
+back: Zurück
 backToLobby: Zurück zur Lobby
 backToLobbyFromRoom: Zurück zur Lobby aus Raum {{room}}
 beforeYear: vor {{year}}
@@ -328,6 +329,7 @@ selected: Ausgewählt
 settings: Einstellungen
 sfxVolume: Lautstärke der Sound Effekte
 showResults: Zeige Ergebnis {{start}} bis {{end}} von {{total}}
+skip: Überspringen
 skipHit: Überspringe diesen Hit, indem du einen Chip bezahlst
 skipHitNoToken: Du musst einen Chip bezahlen können, um einen Hit zu überspringen
 skipHitNotGuessing: Nur der Zugspieler kann einen Hit überspringen
@@ -341,6 +343,7 @@ speakPlayerInfoShortcut: Alt+Umschalt+{{player}}
 startGame: Spiel starten
 startGameNotEnoughPlayers: Ein Spiel benötigt mindestens zwei Mitspieler
 startGameShortcut: Alt+Umschalt+S
+startPlaying: Spielen
 startTokens: Start-Chips
 state: Status
 statusHeading: Hitster ist derzeit nicht verfügbar
@@ -373,10 +376,18 @@ waitingForPlayerHeading_one: Du wartest noch auf <0>{{player}}</0>
 waitingForPlayerHeading_other: Du wartest noch auf <0>{{player}}</0>
 waitingText: 'Dies sind die Möglichkeiten:'
 welcome: Willkommen
+welcomeDetailedGuide: Ausführliche Anleitung
+welcomeListenText: Höre zu, ohne Titel, Interpret oder Erscheinungsjahr zu sehen.
+welcomeListenTitle: Höre einen unbekannten Song
+welcomeStep: Schritt {{current}} von {{total}}
 welcomeText: >-
     Willkommen zum inoffiziellen Hitster Online-Kartenspiel! Hier gilt es zu
     raten, wann ein bestimmter Song veröffentlicht wurde, aber keine Angst, es
     ist nicht so schwer wie es sich anhört. Aber lies doch einfach weiter.
+welcomeTimelineText: Entscheide, wo der Song zwischen deinen bekannten Hits hingehört.
+welcomeTimelineTitle: Ordne ihn in die Zeitleiste ein
+welcomeWinText: Erreiche mit deiner Zeitleiste das Spielziel vor allen anderen.
+welcomeWinTitle: Wer zuerst das Ziel erreicht, gewinnt
 year: Jahr
 'yes': Ja
 yesShortcut: Alt+Umschalt+Y

@@ -17,6 +17,7 @@ ascending: Ascending
 automatic: Automatic
 available: Available
 availableNow: Available now
+back: Back
 backToLobby: Back to lobby
 backToLobbyFromRoom: Back to lobby from room {{room}}
 beforeYear: before {{year}}
@@ -322,6 +323,7 @@ selected: Selected
 settings: Settings
 sfxVolume: SFX Volume
 showResults: Show result {{start}} to {{end}} out of {{total}}
+skip: Skip
 skipHit: Skip this hit by paying one token
 skipHitNoToken: You need to pay a token to skip a hit
 skipHitNotGuessing: Only the guessing player can skip a hit
@@ -335,6 +337,7 @@ speakPlayerInfoShortcut: Alt+Shift+{{player}}
 startGame: Start game
 startGameNotEnoughPlayers: At least two players must be part of a game
 startGameShortcut: Alt+Shift+S
+startPlaying: Start playing
 startTokens: Start tokens
 state: State
 statusHeading: Hitster is currently unavailable
@@ -367,10 +370,18 @@ waitingForPlayerHeading_one: You are waiting for <0>{{player}}</0> to make their
 waitingForPlayerHeading_other: You are waiting for <0>{{player}}</0> to make their move
 waitingText: 'These are the possible slots:'
 welcome: Welcome
+welcomeDetailedGuide: Detailed guide
+welcomeListenText: Listen without seeing the title, artist, or release year.
+welcomeListenTitle: Listen to a mystery song
+welcomeStep: Step {{current}} of {{total}}
 welcomeText: >-
     Welcome to the unofficial Hitster online card game! Here you will try to
     guess when a certain song was released, but don't worry, its not as hard as
     it sounds. Read on to find out what its all about.
+welcomeTimelineText: Decide where the song belongs among the hits you already know.
+welcomeTimelineTitle: Place it on the timeline
+welcomeWinText: Build your timeline to the game goal before everyone else.
+welcomeWinTitle: First to the goal wins
 year: Year
 'yes': 'Yes'
 yesShortcut: Alt+Shift+Y

@@ -12,7 +12,14 @@ export default function ShortcutsModal({
     const { t } = useTranslation()
 
     return (
-        <Modal show={show} onHide={onHide}>
+        <Modal
+            show={show}
+            onHide={onHide}
+            fullscreen="sm-down"
+            centered
+            dialogClassName="modal-support"
+            contentClassName="modal-scroll-safe"
+        >
             <Modal.Header closeButton closeLabel={t("close")}>
                 <Modal.Title>{t("keyboardShortcut", { count: 2 })}</Modal.Title>
             </Modal.Header>

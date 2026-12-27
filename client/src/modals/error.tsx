@@ -11,7 +11,14 @@ export default function ErrorModal({
     const { t } = useTranslation()
 
     return (
-        <Modal show={error !== undefined} onHide={onHide}>
+        <Modal
+            show={error !== undefined}
+            onHide={onHide}
+            fullscreen="sm-down"
+            centered
+            dialogClassName="modal-support"
+            contentClassName="modal-scroll-safe"
+        >
             <Modal.Header closeButton closeLabel={t("close")}>
                 <Modal.Title>{t("error")}</Modal.Title>
             </Modal.Header>

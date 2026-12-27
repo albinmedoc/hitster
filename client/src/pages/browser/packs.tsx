@@ -209,7 +209,14 @@ export default function PacksModal({
     }, [allPacksSelected, packs.length, selectedPacks.length, show])
 
     return (
-        <Modal show={show} onHide={() => onHide(selectedPacks)}>
+        <Modal
+            show={show}
+            onHide={() => onHide(selectedPacks)}
+            fullscreen="sm-down"
+            centered
+            dialogClassName="modal-support"
+            contentClassName="modal-scroll-safe"
+        >
             <Modal.Header closeButton closeLabel={t("close")} />
             <Modal.Body>
                 {selected && user?.permissions.write_packs ? (

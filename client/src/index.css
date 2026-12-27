@@ -1209,6 +1209,185 @@ body {
     }
 }
 
+.support-page {
+    min-width: 0;
+    width: 100%;
+    display: grid;
+    gap: 1.25rem;
+}
+
+.form-shell {
+    min-width: 0;
+    width: 100%;
+    max-width: 42rem;
+    padding: clamp(1rem, 4vw, 1.5rem);
+    border: 1px solid var(--hitster-border);
+    border-radius: 1.25rem;
+    background: var(--hitster-surface);
+    box-shadow: var(--hitster-shadow);
+}
+
+.form-shell form,
+.form-shell altcha-widget {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.form-shell .form-label,
+.form-shell .btn {
+    min-height: 44px;
+}
+
+.support-page__toolbar {
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.responsive-table {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+.support-page__media {
+    width: 100%;
+    max-width: 52rem;
+    aspect-ratio: 16 / 9;
+}
+
+.support-page__media iframe {
+    width: 100%;
+    height: 100%;
+}
+
+.modal-scroll-safe {
+    max-height: min(90dvh, 52rem);
+    overflow: hidden;
+    border-color: var(--hitster-border);
+    background: var(--hitster-surface);
+}
+
+.modal-scroll-safe .modal-body {
+    min-width: 0;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}
+
+.modal-support .btn,
+.modal-support .form-control,
+.modal-support .form-check-label {
+    min-height: 44px;
+}
+
+.welcome-modal {
+    max-width: 46rem;
+}
+
+.welcome-modal__body {
+    display: grid;
+    gap: 1rem;
+}
+
+.welcome-quick {
+    min-height: 12rem;
+    display: grid;
+    align-content: center;
+    gap: 0.75rem;
+    padding: clamp(1rem, 5vw, 2rem);
+    border-radius: 1.25rem;
+    background:
+        linear-gradient(
+            135deg,
+            rgb(var(--hitster-primary-rgb) / 14%),
+            transparent
+        ),
+        var(--hitster-surface-soft);
+}
+
+.welcome-quick h2,
+.welcome-quick p {
+    margin: 0;
+}
+
+.welcome-progress {
+    color: var(--hitster-coral);
+    font-weight: 800;
+}
+
+.welcome-progress__track {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.4rem;
+}
+
+.welcome-progress__track span {
+    height: 0.35rem;
+    border-radius: 999px;
+    background: var(--hitster-border);
+}
+
+.welcome-progress__track .is-active {
+    background: var(--hitster-primary);
+}
+
+.welcome-details {
+    border: 1px solid var(--hitster-border);
+    border-radius: 1rem;
+}
+
+.welcome-details summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    padding: 0.75rem 1rem;
+    color: var(--hitster-primary);
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.welcome-details__content {
+    min-width: 0;
+    padding: 0 1rem 1rem;
+}
+
+.welcome-actions {
+    position: sticky;
+    bottom: 0;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    background: var(--hitster-surface);
+}
+
+.welcome-actions .btn {
+    min-height: 44px;
+}
+
+.welcome-actions__steps {
+    display: flex;
+    gap: 0.5rem;
+}
+
+@media (max-width: 35.999rem) {
+    .modal-scroll-safe {
+        max-height: 100dvh;
+        border: 0;
+        border-radius: 0;
+    }
+
+    .support-page__toolbar > * {
+        max-width: 100%;
+    }
+
+    .welcome-actions {
+        padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
