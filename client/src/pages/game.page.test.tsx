@@ -1,5 +1,6 @@
 import { HelmetProvider } from "@dr.pogodin/react-helmet"
 import { act, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
@@ -16,7 +17,7 @@ const testState = vi.hoisted(() => ({
     game: null as GameEntity | null,
     user: null as User | null,
     bindings: new Map<string, { onPressed: (event: unknown) => void }>(),
-    join: vi.fn<() => Promise<void>>(),
+    join: vi.fn<(gameId: string, playerName: string) => Promise<void>>(),
     navigate: vi.fn(),
     showError: vi.fn(),
     hitPlayerProps: null as Record<string, unknown> | null,
@@ -63,7 +64,7 @@ vi.mock("../focus-anchor", () => ({
 }))
 vi.mock("./game/add-local-player", () => ({ default: () => null }))
 vi.mock("./game/end-screen", () => ({ default: () => null }))
-vi.mock("./game/game-actions", () => ({ default: () => null }))
+
 vi.mock("./game/game-header", () => ({ default: () => null }))
 vi.mock("./game/hit-player", () => ({
     HitPlayer: (props: Record<string, unknown>) => {
@@ -192,19 +193,34 @@ describe("Game join keyboard shortcut", () => {
         expect(testState.join).not.toHaveBeenCalled()
     })
 
-    it("joins once when an authenticated nonparticipant views an open game", () => {
+    it("asks for a name before joining an open room with the shortcut", async () => {
+        const user = userEvent.setup()
         renderGame()
 
         pressJoinShortcut()
 
+        expect(testState.join).not.toHaveBeenCalled()
+        expect(screen.getByRole("dialog", { name: "Join game" })).toBeVisible()
+        const name = screen.getByRole("textbox", { name: "Your name" })
+        await waitFor(() => expect(name).toHaveFocus())
+        await user.type(name, "  Astrid  ")
+        await user.keyboard("{Enter}")
         expect(testState.join).toHaveBeenCalledOnce()
-        expect(testState.join).toHaveBeenCalledWith("party-room")
+        expect(testState.join).toHaveBeenCalledWith("party-room", "Astrid")
+    })
+
+    it("opens the name dialog with the room's join button and cancels without joining", async () => {
+        const user = userEvent.setup()
+        renderGame()
+
+        await user.click(screen.getByRole("button", { name: "Join game" }))
+        expect(screen.getByRole("dialog", { name: "Join game" })).toBeVisible()
+        await user.click(screen.getByRole("button", { name: "Close" }))
+        expect(testState.join).not.toHaveBeenCalled()
     })
 
     it("suppresses and restores the join shortcut with an offcanvas overlay", async () => {
         renderGame()
-        pressJoinShortcut()
-        expect(testState.join).toHaveBeenCalledOnce()
 
         const offcanvas = document.createElement("div")
         offcanvas.className = "offcanvas show"
@@ -214,14 +230,15 @@ describe("Game join keyboard shortcut", () => {
         )
 
         pressJoinShortcut()
-        expect(testState.join).toHaveBeenCalledOnce()
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 
         offcanvas.remove()
         await waitFor(() =>
             expect(testState.bindings.has("alt + shift + j")).toBe(true),
         )
         pressJoinShortcut()
-        expect(testState.join).toHaveBeenCalledTimes(2)
+        expect(screen.getByRole("dialog", { name: "Join game" })).toBeVisible()
+        expect(testState.join).not.toHaveBeenCalled()
     })
 
     it("does not join when the viewer is unauthenticated", () => {

@@ -52,7 +52,6 @@ currentTurn: Current turn
 custom: Custom
 dark: Dark
 delete: Delete
-deleteAccount: Delete account
 deleteHit: Delete hit
 deleteHitQuestion: Do you really want to delete this hit?
 deleteIssue: Delete issue
@@ -177,8 +176,7 @@ lobbyHeading: Find your next music night
 localGame: Local game
 localGameDescription: Pass one device around for an in-person music night.
 localGameShortcut: Alt+Shift+L
-loggedInAs: Logged in as {{username}}
-login: Login
+login: Administrator login
 logout: Logout
 mainMenu: Main menu
 manualAdvanced: >
@@ -276,7 +274,6 @@ playerCardLabel: Player {{player}}
 playerStatsNotification: '{{player}}: {{hits}} hits, {{tokens}} tokens'
 player_one: Player
 player_other: Players
-playingAs: Playing as
 previous: Previous
 privateGame: Private game
 privateGameDescription: Share the room code with friends you want to invite.
@@ -287,8 +284,6 @@ publicGame: Public game
 publicGameDescription: Anyone can discover and join this room.
 publicGameShortcut: Alt+Shift+U
 randomPacksLabel: Select random packs
-register: Register
-registrationSuccessful: You've been registered and logged in successfully.
 rememberHits: Remember hits across games?
 reorderHintARIA: Select the items in focus mode to reorder
 reorderHintVisual: Drag and drop to reorder
@@ -297,8 +292,10 @@ reorderInstructions: >-
     the up and down arrow keys to move the item up or down respectively. Press
     space or enter again to drop the item in its new position, or press escape
     to cancel.
-repeatPassword: Repeat password
 reportIssue: Report issue
+roomPlayerName: Your name
+roomPlayerNameHint: Choose the name other players will see in this room (up to {{max}} characters).
+roomPlayerNameSubmitFailed: Could not continue. Try again.
 roomRoster: Room roster
 roomStatus: Room status
 roundActions: Round actions

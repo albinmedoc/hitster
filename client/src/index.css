@@ -1284,6 +1284,11 @@ body {
     min-height: 44px;
 }
 
+.player-name-modal .btn-close {
+    min-width: 44px;
+    min-height: 44px;
+}
+
 .welcome-modal {
     max-width: 46rem;
 }

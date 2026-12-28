@@ -52,7 +52,6 @@ currentTurn: Am Zug
 custom: Benutzerdefiniert
 dark: Dunkel
 delete: Löschen
-deleteAccount: Benutzerkonto löschen
 deleteHit: Hit löschen
 deleteHitQuestion: Möchtest du den Hit wirklich löschen?
 deleteIssue: Problem löschen
@@ -182,8 +181,7 @@ lobbyHeading: Finde deinen nächsten Musikabend
 localGame: Lokales Spiel
 localGameDescription: Reicht ein Gerät für einen gemeinsamen Musikabend herum.
 localGameShortcut: Alt+Umschalt+L
-loggedInAs: Angemeldet als {{username}}
-login: Anmelden
+login: Anmeldung für die Administration
 logout: Abmelden
 mainMenu: Hauptmenü
 manualAdvanced: >
@@ -282,7 +280,6 @@ playerCardLabel: Spieler {{player}}
 playerStatsNotification: '{{player}}: {{hits}} Hits, {{tokens}} Chips'
 player_one: Spieler
 player_other: Spieler
-playingAs: Du spielst als
 previous: Vorherige
 privateGame: Privates Spiel
 privateGameDescription: Teile den Raumcode mit den Freunden, die du einladen möchtest.
@@ -293,8 +290,6 @@ publicGame: Öffentliches Spiel
 publicGameDescription: Jeder kann diesen Raum finden und beitreten.
 publicGameShortcut: Alt+Umschalt+U
 randomPacksLabel: Wähle zufällige Packs aus
-register: Registrieren
-registrationSuccessful: Du wurdest erfolgreich registriert und angemeldet.
 rememberHits: Hits zwischen Spielen speichern?
 reorderHintARIA: Wähle die Einträge im Fokusmodus aus, um sie zu sortieren
 reorderHintVisual: Mit der Maus ziehen zum sortieren
@@ -303,8 +298,10 @@ reorderInstructions: >-
     anschließend die Pfeiltaste hoch/runter, um den Eintrag hoch oder runter zu
     bewegen. Drücke die Leertaste oder Enter, um den Eintrag zu platzieren, oder
     Escape, um abzubrechen.
-repeatPassword: Passwort wiederholen
 reportIssue: Problem melden
+roomPlayerName: Dein Name
+roomPlayerNameHint: Wähle den Namen, den andere in diesem Raum sehen (bis zu {{max}} Zeichen).
+roomPlayerNameSubmitFailed: Der Vorgang konnte nicht abgeschlossen werden. Versuche es erneut.
 roomRoster: Spielerliste
 roomStatus: Raumstatus
 roundActions: Rundenaktionen

@@ -20,8 +20,6 @@ import LobbyLoader from "./pages/lobby.loader"
 import Lobby from "./pages/lobby.page"
 import LoginAction from "./pages/login.action"
 import Login from "./pages/login.page"
-import RegistrationAction from "./pages/registration.action"
-import Registration from "./pages/registration.page"
 
 const router = createBrowserRouter([
     {
@@ -37,11 +35,6 @@ const router = createBrowserRouter([
                 element: <Browser />,
                 path: "/hits",
                 loader: BrowserLoader,
-            },
-            {
-                element: <Registration />,
-                path: "/register",
-                action: RegistrationAction,
             },
             {
                 element: <Login />,

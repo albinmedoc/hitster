@@ -181,7 +181,7 @@ describe("LobbyView", () => {
         ).toHaveAttribute("href", "/game/beta")
     })
 
-    it("offers described game types and creates the selected mode", async () => {
+    it("offers described game types and asks for the creator's name", async () => {
         const onCreateGame = renderLobby([])
         const user = userEvent.setup()
 
@@ -199,7 +199,36 @@ describe("LobbyView", () => {
         expect(screen.getByText(/Pass one device around/)).toBeInTheDocument()
 
         await user.click(screen.getByRole("button", { name: "Private game" }))
-        expect(onCreateGame).toHaveBeenCalledWith(GameMode.Private)
+        expect(onCreateGame).not.toHaveBeenCalled()
+        const dialog = screen.getByRole("dialog", { name: "Create new game" })
+        expect(
+            within(dialog).getByRole("button", { name: "Create new game" }),
+        ).toBeDisabled()
+        await user.type(
+            within(dialog).getByRole("textbox", { name: "Your name" }),
+            "  Björk  ",
+        )
+        await user.keyboard("{Enter}")
+        expect(onCreateGame).toHaveBeenCalledWith(GameMode.Private, "Björk")
+    })
+
+    it("returns focus to Create new game when Escape cancels the private room name", async () => {
+        const onCreateGame = renderLobby([])
+        const user = userEvent.setup()
+        const opener = screen.getByRole("button", { name: "Create new game" })
+
+        await user.click(opener)
+        await user.click(screen.getByRole("button", { name: "Private game" }))
+        const dialog = screen.getByRole("dialog", { name: "Create new game" })
+        expect(
+            within(dialog).getByRole("textbox", { name: "Your name" }),
+        ).toHaveFocus()
+
+        await user.keyboard("{Escape}")
+
+        expect(dialog).not.toBeInTheDocument()
+        expect(onCreateGame).not.toHaveBeenCalled()
+        await waitFor(() => expect(opener).toHaveFocus())
     })
 
     it("localizes the create dialog close control", async () => {
@@ -247,8 +276,35 @@ describe("Lobby live updates", () => {
 
         pressShortcut("alt + shift + r")
 
+        expect(routerMocks.create).not.toHaveBeenCalled()
+        const dialog = screen.getByRole("dialog", { name: "Create new game" })
+        pressShortcut("alt + shift + l")
+        await user.type(
+            within(dialog).getByRole("textbox", { name: "Your name" }),
+            "Mina",
+        )
+        await user.keyboard("{Enter}")
         await waitFor(() => expect(routerMocks.create).toHaveBeenCalledOnce())
-        expect(routerMocks.create).toHaveBeenCalledWith(GameMode.Private)
+        expect(routerMocks.create).toHaveBeenCalledWith(
+            GameMode.Private,
+            "Mina",
+        )
+    })
+
+    it("opens the name dialog from a lobby shortcut without creating until submit", async () => {
+        renderLiveLobby([])
+        const user = userEvent.setup()
+        pressShortcut("alt + shift + l")
+
+        const dialog = screen.getByRole("dialog", { name: "Create new game" })
+        expect(routerMocks.create).not.toHaveBeenCalled()
+        await user.type(
+            within(dialog).getByRole("textbox", { name: "Your name" }),
+            "Host",
+        )
+        await user.keyboard("{Enter}")
+        expect(routerMocks.create).toHaveBeenCalledWith(GameMode.Local, "Host")
+        expect(routerMocks.navigate).toHaveBeenCalledWith("/game/created-room")
     })
 
     it("suppresses create shortcuts while an unrelated overlay is open", async () => {

@@ -22,13 +22,6 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 #[derive(Deserialize, Serialize, JsonSchema)]
-pub struct UserRegistrationPayload {
-    pub username: String,
-    pub password: String,
-    pub altcha_token: String,
-}
-
-#[derive(Deserialize, Serialize, JsonSchema)]
 pub struct UserLoginPayload {
     pub username: String,
     pub password: String,

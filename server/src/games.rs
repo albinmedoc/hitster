@@ -36,12 +36,20 @@ pub struct GameSettingsPayload {
 
 #[derive(Deserialize, Serialize, JsonSchema, Clone, Eq, PartialEq, Debug)]
 pub struct CreateGamePayload {
+    /// the creator's display name for this game
+    pub player_name: String,
     /// game settings
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<GameSettingsPayload>,
     /// game mode
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<GameMode>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct JoinGamePayload {
+    /// the player's display name for this game
+    pub player_name: String,
 }
 
 impl From<Json<GameSettingsPayload>> for GameSettingsPayload {
@@ -263,11 +271,11 @@ impl Default for Player {
     }
 }
 
-impl From<&User> for Player {
-    fn from(u: &User) -> Self {
+impl Player {
+    pub fn from_session(user: &User, name: &str) -> Self {
         Self {
-            id: u.id,
-            name: u.name.clone(),
+            id: user.id,
+            name: name.into(),
             r#virtual: false,
             ..Default::default()
         }

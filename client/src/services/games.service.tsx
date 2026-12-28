@@ -18,7 +18,7 @@ export default class GameService {
         if (res.status == 200) return Game.parse(await res.json())
     }
 
-    async create(mode: GameMode): Promise<Game> {
+    async create(mode: GameMode, playerName: string): Promise<Game> {
         const res = await fetchAuth("/api/games", {
             method: "POST",
             credentials: "include",
@@ -26,7 +26,8 @@ export default class GameService {
                 "Content-Type": "application/json",
             },
             body: JSON.stringify({
-                mode: mode,
+                mode,
+                player_name: playerName,
             }),
         })
 
@@ -34,10 +35,12 @@ export default class GameService {
         throw { message: (await res.json()).message, status: res.status }
     }
 
-    async join(game_id: string) {
+    async join(game_id: string, playerName: string) {
         const res = await fetchAuth(`/api/games/${game_id}/join`, {
             method: "PATCH",
             credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ player_name: playerName }),
         })
 
         if (res.status == 200) return

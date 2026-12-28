@@ -43,6 +43,13 @@ impl OpenApiResponderInner for JoinGameError {
     fn responses(_generator: &mut OpenApiGenerator) -> Result<Responses, OpenApiError> {
         let mut responses = Map::new();
         responses.insert(
+            "400".to_string(),
+            RefOr::Object(OpenApiResponse {
+                description: "The player name is missing or invalid.".to_string(),
+                ..Default::default()
+            }),
+        );
+        responses.insert(
             "401".to_string(),
             RefOr::Object(OpenApiResponse {
                 description: "\
@@ -1203,87 +1210,6 @@ impl std::fmt::Display for UserLoginError {
 impl std::error::Error for UserLoginError {}
 
 impl<'r> Responder<'r, 'static> for UserLoginError {
-    fn respond_to(self, _: &'r Request<'_>) -> response::Result<'static> {
-        // Convert object to json
-        let body = serde_json::to_string(&self).unwrap();
-        Response::build()
-            .sized_body(body.len(), std::io::Cursor::new(body))
-            .header(ContentType::JSON)
-            .status(Status::new(self.http_status_code))
-            .ok()
-    }
-}
-
-#[derive(Debug, Serialize, JsonSchema)]
-pub struct RegisterUserError {
-    pub message: String,
-    #[serde(skip)]
-    pub http_status_code: u16,
-}
-
-impl OpenApiResponderInner for RegisterUserError {
-    fn responses(_generator: &mut OpenApiGenerator) -> Result<Responses, OpenApiError> {
-        let mut responses = Map::new();
-        responses.insert(
-            "403".to_string(),
-            RefOr::Object(OpenApiResponse {
-                description: "\
-                # [403 Forbidden](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/403)\n\
-                Captcha not solved correctly.\
-                "
-                .to_string(),
-                ..Default::default()
-            }),
-        );
-        responses.insert(
-            "405".to_string(),
-            RefOr::Object(OpenApiResponse {
-                description: "\
-                # [405 Method Not Allowed](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/405)\n\
-                A user is already authenticated and registered.\
-                "
-                .to_string(),
-                ..Default::default()
-            }),
-        );
-        responses.insert(
-            "409".to_string(),
-            RefOr::Object(OpenApiResponse {
-                description: "\
-                # [409 Conflict](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/409)\n\
-                Username is already in use.\
-                "
-                .to_string(),
-                ..Default::default()
-            }),
-        );
-        responses.insert(
-            "500".to_string(),
-            RefOr::Object(OpenApiResponse {
-                description: "\
-                # [500 Internal Server Error](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500)\n\
-                error while creating a database entry.\
-                "
-                .to_string(),
-                ..Default::default()
-            }),
-        );
-        Ok(Responses {
-            responses,
-            ..Default::default()
-        })
-    }
-}
-
-impl std::fmt::Display for RegisterUserError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "Register user error `{}`", self.message,)
-    }
-}
-
-impl std::error::Error for RegisterUserError {}
-
-impl<'r> Responder<'r, 'static> for RegisterUserError {
     fn respond_to(self, _: &'r Request<'_>) -> response::Result<'static> {
         // Convert object to json
         let body = serde_json::to_string(&self).unwrap();

@@ -2,7 +2,7 @@ mod games;
 mod hits;
 mod users;
 
-pub use games::GameService;
+pub use games::{GameService, JoiningPlayer};
 pub use hits::HitService;
 use parking_lot::{MappedMutexGuard, Mutex, MutexGuard};
 use std::{default::Default, sync::Arc};

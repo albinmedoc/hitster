@@ -1,4 +1,6 @@
 mod games;
+#[cfg(test)]
+mod guest_onboarding_tests;
 mod hits;
 mod merge_db;
 mod responses;
@@ -139,8 +141,6 @@ fn rocket_from_config(figment: Figment) -> Rocket<Build> {
                 users_routes::get_all,
                 users_routes::login,
                 users_routes::logout,
-                users_routes::register,
-                //users_routes::get_user,
                 games_routes::claim_hit,
                 games_routes::confirm_slot,
                 games_routes::create_game,
@@ -150,6 +150,7 @@ fn rocket_from_config(figment: Figment) -> Rocket<Build> {
                 games_routes::guess_slot,
                 games_routes::hit,
                 games_routes::join_game,
+                games_routes::join_local_player,
                 games_routes::leave_game,
                 games_routes::skip_hit,
                 games_routes::start_game,

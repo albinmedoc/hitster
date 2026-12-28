@@ -1,19 +1,16 @@
 use crate::{
     HitsterConfig,
-    responses::{GetUserError, MessageResponse, RegisterUserError, UserLoginError, UsersResponse},
-    routes::captcha::verify_captcha,
+    responses::{GetUserError, MessageResponse, UserLoginError, UsersResponse},
     services::ServiceStore,
-    users::{
-        UserAuthenticator, UserCookie, UserLoginPayload, UserPayload, UserRegistrationPayload,
-    },
+    users::{UserAuthenticator, UserCookie, UserLoginPayload, UserPayload},
 };
 use argon2::{
     Argon2,
-    password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng},
+    password_hash::{PasswordHash, PasswordVerifier},
 };
 use hitster_core::{Permissions, Token, User};
 use petname::{Generator, Petnames};
-use rand::{SeedableRng, Rng, rng};
+use rand::{Rng, SeedableRng, rng};
 use rand_chacha::ChaCha8Rng;
 use rocket::{
     State,
@@ -329,7 +326,7 @@ pub fn get_all(serv: &State<ServiceStore>) -> Json<UsersResponse> {
 
 /// # Get all info about a certain user
 ///
-/// Retrieve all known info about a specific user. user_id must be identical to a user's id, either returned by POST /users, or by GET /users.
+/// Retrieve all known info about a specific user, identified by their ID from GET /users.
 /// The info here is currently identical with what you get with GET /users, but that might change later.
 
 #[openapi(tag = "Users")]
@@ -351,207 +348,58 @@ pub fn get(user_id: &str, serv: &State<ServiceStore>) -> Result<Json<UserPayload
     }
 }
 
-/// # User login
+/// # Administrator login
 ///
-/// The user will log in with the provided username and password
-/// If successful, two cookies will be created/refreshed:
-///
-/// * a private one that contains the token used to authenticate against the server
-///
-/// * a public one that contains user id, validity information and the user's permissions
+/// Sign in with an existing privileged account. The private cookie authenticates
+/// the session; the public cookie exposes identity and permissions to the UI.
 
 #[openapi(tag = "Users")]
 #[post("/users/login", format = "json", data = "<credentials>")]
 pub async fn login(
     credentials: Json<UserLoginPayload>,
-    user: Option<UserAuthenticator>,
     mut db: Connection<HitsterConfig>,
     cookies: &CookieJar<'_>,
     serv: &State<ServiceStore>,
 ) -> Result<Json<UserPayload>, UserLoginError> {
-    let u = serv
-        .user_service()
-        .lock()
-        .get_by_username(credentials.username.as_str());
-
-    if let Some(mut u) = u {
-        let password_hash = PasswordHash::new(&u.password).unwrap();
-        if Argon2::default()
-            .verify_password(credentials.password.as_bytes(), &password_hash)
-            .is_ok()
-            && !u.r#virtual
-        {
-            let t = Token {
-                token: generate_token(),
-                expiration_time: OffsetDateTime::now_utc() + Duration::hours(1),
-                refresh_time: OffsetDateTime::now_utc() + Duration::days(7),
-            };
-
-            set_cookies(&u, &t, cookies);
-
-            if let Some(cu) = user {
-                serv.user_service().lock().remove(cu.0.id);
-            }
-
-            u.tokens.push(t);
-
-            u.tokens = u
-                .tokens
-                .into_iter()
-                .filter(|t| t.refresh_time >= OffsetDateTime::now_utc())
-                .collect::<_>();
-
-            let _ = sqlx::query("UPDATE users SET tokens = ? WHERE id = ?")
-                .bind(serde_json::to_string(&u.tokens).unwrap())
-                .bind(u.id.to_string())
-                .execute(&mut **db)
-                .await;
-
-            serv.user_service().lock().add(u.clone());
-
-            return Ok(Json((&u).into()));
-        } else {
-            return Err(UserLoginError {
-                message: "incorrect user credentials".into(),
-                http_status_code: 401,
-            });
-        }
-    }
-
-    let name = credentials.username.as_str();
-
-    if let Some(mut u) = sqlx::query_as::<_, User>("SELECT * FROM users WHERE name = ?")
-        .bind(name)
+    // Use the database, not the session cache, so CLI permission changes apply
+    // to the next login. Reporting issues is also available to guests.
+    let privileged = Permissions::all() - Permissions::default();
+    let mut user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE name = ?")
+        .bind(&credentials.username)
         .fetch_optional(&mut **db)
         .await
         .unwrap()
-    {
-        let password_hash = PasswordHash::new(&u.password).unwrap();
-        if Argon2::default()
-            .verify_password(credentials.password.as_bytes(), &password_hash)
-            .is_ok()
-        {
-            let t = Token {
-                token: generate_token(),
-                expiration_time: OffsetDateTime::now_utc() + Duration::hours(1),
-                refresh_time: OffsetDateTime::now_utc() + Duration::days(7),
-            };
-
-            set_cookies(&u, &t, cookies);
-
-            u.tokens.push(t);
-
-            u.tokens = u
-                .tokens
-                .into_iter()
-                .filter(|t| t.refresh_time >= OffsetDateTime::now_utc())
-                .collect::<_>();
-
-            let _ = sqlx::query("UPDATE users SET tokens = ? WHERE id = ?")
-                .bind(serde_json::to_string(&u.tokens).unwrap())
-                .bind(u.id.to_string())
-                .execute(&mut **db)
-                .await;
-
-            serv.user_service().lock().add(u.clone());
-
-            return Ok(Json((&u).into()));
-        } else {
-            return Err(UserLoginError {
-                message: "incorrect user credentials".into(),
-                http_status_code: 401,
-            });
-        }
-    }
-
-    Err(UserLoginError {
-        message: "incorrect user credentials".into(),
-        http_status_code: 401,
-    })
-}
-
-/// # Register a new user
-///
-/// Register a new user with a given username and password
-
-#[openapi(tag = "Users")]
-#[post("/users/register", format = "json", data = "<credentials>")]
-pub async fn register(
-    mut credentials: Json<UserRegistrationPayload>,
-    mut user: UserAuthenticator,
-    mut db: Connection<HitsterConfig>,
-    cookies: &CookieJar<'_>,
-    svc: &State<ServiceStore>,
-) -> Result<Json<MessageResponse>, RegisterUserError> {
-    if !verify_captcha(&credentials.altcha_token) {
-        return Err(RegisterUserError {
-            message: "altcha solution incorrect".into(),
-            http_status_code: 403,
-        });
-    }
-
-    let salt = SaltString::generate(&mut OsRng);
-    let argon2 = Argon2::default();
-    credentials.password = argon2
-        .hash_password(credentials.password.as_bytes(), &salt)
-        .unwrap()
-        .to_string();
-
-    let name = credentials.username.as_str();
-
-    if sqlx::query_as::<_, User>("SELECT * FROM users WHERE name = ?")
-        .bind(name)
-        .fetch_optional(&mut **db)
-        .await
-        .unwrap()
-        .is_some()
-    {
-        Err(RegisterUserError {
-            message: "username is already in use".into(),
-            http_status_code: 409,
+        .filter(|user| user.permissions.intersects(privileged))
+        .filter(|user| {
+            PasswordHash::new(&user.password).is_ok_and(|hash| {
+                Argon2::default()
+                    .verify_password(credentials.password.as_bytes(), &hash)
+                    .is_ok()
+            })
         })
-    } else if !user.0.r#virtual {
-        Err(RegisterUserError {
-            message: "A user is already authenticated and registered.".into(),
-            http_status_code: 405,
-        })
-    } else if sqlx::query(
-        "INSERT INTO users (id, name, password, tokens, permissions) VALUES (?, ?, ?, ?, ?)",
-    )
-    .bind(user.0.id.to_string())
-    .bind(credentials.username.as_str())
-    .bind(credentials.password.as_str())
-    .bind(serde_json::to_string(&user.0.tokens).unwrap())
-    .bind(Permissions::default().bits())
-    .execute(&mut **db)
-    .await
-    .is_ok()
-    {
-        user.0.name.clone_from(&credentials.username);
-        user.0.password.clone_from(&credentials.password);
-        user.0.r#virtual = false;
-        user.0.permissions = Permissions::default();
+        .ok_or_else(|| UserLoginError {
+            message: "incorrect user credentials".into(),
+            http_status_code: 401,
+        })?;
 
-        let token = cookies
-            .get_private("id")
-            .map(|c| c.value().to_string())
-            .and_then(|t| user.0.tokens.iter().find(|ti| ti.token == t))
-            .unwrap();
+    let now = OffsetDateTime::now_utc();
+    let token = Token {
+        token: generate_token(),
+        expiration_time: now + Duration::hours(1),
+        refresh_time: now + Duration::days(7),
+    };
+    user.tokens.retain(|t| t.refresh_time >= now);
+    user.tokens.push(token.clone());
 
-        set_cookies(&user.0, token, cookies);
+    let _ = sqlx::query("UPDATE users SET tokens = ? WHERE id = ?")
+        .bind(serde_json::to_string(&user.tokens).unwrap())
+        .bind(user.id.to_string())
+        .execute(&mut **db)
+        .await;
 
-        svc.user_service().lock().add(user.0);
-
-        Ok(Json(MessageResponse {
-            message: "user registered".into(),
-            r#type: "success".into(),
-        }))
-    } else {
-        Err(RegisterUserError {
-            message: "error while creating a database entry.".into(),
-            http_status_code: 500,
-        })
-    }
+    set_cookies(&user, &token, cookies);
+    serv.user_service().lock().add(user.clone());
+    Ok(Json((&user).into()))
 }
 
 /// # Logout user
