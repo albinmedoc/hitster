@@ -33,6 +33,7 @@ export type HitPlayerProps = {
     autoplay?: boolean
     shortcut?: string
     hit?: Hit | null
+    sampleTitle?: string
 }
 
 export type HitPlayerRef = {
@@ -47,7 +48,15 @@ function withCacheBust(src: string): string {
 
 export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
     function HitPlayer(
-        { src, duration, onPlay, autoplay, shortcut, hit }: HitPlayerProps,
+        {
+            src,
+            duration,
+            onPlay,
+            autoplay,
+            shortcut,
+            hit,
+            sampleTitle,
+        }: HitPlayerProps,
         ref,
     ) {
         const player = useRef<Howl | null>(null)
@@ -215,6 +224,26 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
 
         /* eslint-enable react-hooks/exhaustive-deps */
 
+        const toggle = () => {
+            if (playing) stop()
+            else setPlaying(true)
+        }
+
+        if (sampleTitle !== undefined) {
+            const label = playing ? t("stopHit") : t("playHit")
+            return (
+                <Button
+                    variant="outline-primary"
+                    className="won-hit__play"
+                    disabled={src === ""}
+                    aria-label={`${label}: ${sampleTitle}`}
+                    onClick={toggle}
+                >
+                    {label}
+                </Button>
+            )
+        }
+
         return (
             <article className="now-playing">
                 <div className="now-playing__art" aria-hidden="true">
@@ -255,13 +284,7 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
                             ? `${shortcut} ${playing ? t("stopHit") : t("playHit")}`
                             : ""
                     }
-                    onClick={() => {
-                        if (playing === true) {
-                            stop()
-                        } else {
-                            setPlaying(true)
-                        }
-                    }}
+                    onClick={toggle}
                 >
                     {src === ""
                         ? t("noHitAvailable")

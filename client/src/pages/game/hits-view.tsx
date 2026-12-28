@@ -1,88 +1,62 @@
-import { useEffect, useRef } from "react"
-import Modal from "react-bootstrap/Modal"
-import Table from "react-bootstrap/Table"
+import { useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router"
-import { Player } from "../../entities"
-import { HitPlayer, HitPlayerRef } from "./hit-player"
+import type { Player } from "../../entities"
+import { HitPlayer, type HitPlayerRef } from "./hit-player"
 
 export default function HitsView({
-    show,
-    onHide,
     player,
     gameId,
 }: {
-    show: boolean
-    onHide: () => void
     player: Player
     gameId: string
 }) {
-    const players = useRef<Array<HitPlayerRef | null>>([])
+    const players = useRef(new Map<string, HitPlayerRef>())
     const { t } = useTranslation()
 
-    useEffect(() => {
-        players.current = []
-    }, [player])
-
     return (
-        <Modal show={show} onHide={onHide}>
-            <Modal.Header closeButton closeLabel={t("close")}>
-                <Modal.Title>
-                    {t("hitsForPlayer", {
-                        player: player.name,
-                    })}
-                </Modal.Title>
-            </Modal.Header>
-            <Modal.Body>
-                <Table responsive>
-                    <thead>
-                        <tr>
-                            <th>{t("artist")}</th>
-                            <th>{t("title")}</th>
-                            <th>{t("year")}</th>
-                            <th>{t("belongsTo")}</th>
-                            <th>{t("playHit")}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {player.hits
-                            .toSorted((a, b) => a.year - b.year)
-                            .map((h, i) => (
-                                <tr key={`hit-${h.id}`}>
-                                    <td>{h.artist}</td>
-                                    <td>
-                                        <Link
-                                            to={"/hits/" + h.id}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                        >
-                                            {h.title}
-                                        </Link>
-                                    </td>
-                                    <td>{h.year}</td>
-                                    <td>{h.belongs_to}</td>
-                                    <td>
-                                        <HitPlayer
-                                            src={`/api/games/${gameId}/hit/${h.id}`}
-                                            autoplay={false}
-                                            duration={0}
-                                            ref={(e) => {
-                                                players.current[i] = e
-                                            }}
-                                            onPlay={() =>
-                                                players.current.forEach(
-                                                    (p, j) => {
-                                                        if (j !== i) p?.stop()
-                                                    },
-                                                )
-                                            }
-                                        />
-                                    </td>
-                                </tr>
-                            ))}
-                    </tbody>
-                </Table>
-            </Modal.Body>
-        </Modal>
+        <ol
+            className="won-hits"
+            id={`won-hits-${player.id}`}
+            aria-label={t("hitsForPlayer", { player: player.name })}
+        >
+            {player.hits
+                .toSorted((a, b) => a.year - b.year)
+                .map((hit) => (
+                    <li className="won-hit" key={hit.id}>
+                        <div className="won-hit__details">
+                            <strong>{hit.year}</strong>
+                            <Link
+                                to={`/hits/${hit.id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                {hit.title}
+                            </Link>
+                            <span>{hit.artist}</span>
+                            {hit.belongs_to && (
+                                <small>
+                                    {t("belongsTo")}: {hit.belongs_to}
+                                </small>
+                            )}
+                        </div>
+                        <HitPlayer
+                            src={`/api/games/${gameId}/hit/${hit.id}`}
+                            autoplay={false}
+                            duration={0}
+                            sampleTitle={hit.title}
+                            ref={(handle) => {
+                                if (handle) players.current.set(hit.id, handle)
+                                else players.current.delete(hit.id)
+                            }}
+                            onPlay={() => {
+                                for (const [id, sample] of players.current) {
+                                    if (id !== hit.id) sample.stop()
+                                }
+                            }}
+                        />
+                    </li>
+                ))}
+        </ol>
     )
 }

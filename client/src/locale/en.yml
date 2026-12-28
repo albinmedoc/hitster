@@ -272,6 +272,7 @@ playbackReady: Ready to play
 playbackUnavailable: Waiting for the next song
 playerCardLabel: Player {{player}}
 playerStatsNotification: '{{player}}: {{hits}} hits, {{tokens}} tokens'
+playersButton: Players ({{total}})
 player_one: Player
 player_other: Players
 previous: Previous
@@ -299,10 +300,10 @@ roomPlayerNameSubmitFailed: Could not continue. Try again.
 roomRoster: Room roster
 roomStatus: Room status
 roundActions: Round actions
-roundStatusConfirming: Confirm {{player}}'s song knowledge
+roundStatusConfirming: '{{confirmer}} is confirming whether {{player}} knew the song'
 roundStatusGuessing: '{{player}} is placing the mystery song'
 roundStatusIntercepting: Interception is open after {{player}}'s guess
-roundStatusOpen: Start the game to begin the next round
+roundStatusWaiting: Waiting for the next move on {{player}}'s turn
 running: Running
 save: Save
 search: Search

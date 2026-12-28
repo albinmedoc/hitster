@@ -32,7 +32,7 @@ export const useRevalidateOnInterval = ({
 }
 
 const visibleOverlaySelector =
-    ".modal.show, .modal.showing, .offcanvas.show, .offcanvas.showing"
+    '.modal[aria-modal="true"], .modal.show, .modal.showing, .offcanvas.show, .offcanvas.showing, .offcanvas.hiding'
 
 const hasVisibleOverlay = (ignoredSelector?: string): boolean =>
     Array.from(
@@ -54,7 +54,7 @@ export const useModalShown = (ignoredSelector?: string): boolean => {
         update()
         observer.observe(document.documentElement, {
             attributes: true,
-            attributeFilter: ["class"],
+            attributeFilter: ["class", "aria-modal"],
             childList: true,
             subtree: true,
         })

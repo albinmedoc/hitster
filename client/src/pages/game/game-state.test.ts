@@ -6,7 +6,7 @@ import {
     type Game,
     type Player,
 } from "../../entities"
-import { deriveGameRoomState } from "./game-state"
+import { deriveGameRoomState, deriveGameRoundState } from "./game-state"
 
 const creatorId = "00000000-0000-4000-8000-000000000001"
 const guestId = "00000000-0000-4000-8000-000000000002"
@@ -118,4 +118,83 @@ describe("deriveGameRoomState", () => {
             ).toBe(canAddLocalPlayer)
         },
     )
+})
+
+describe("deriveGameRoundState", () => {
+    it("keeps turn owner and action player separate during an intercept", () => {
+        const [turnPlayer, interceptor] = game().players
+        interceptor.state = PlayerState.Intercepting
+        const intercepting = game({
+            state: GameState.Intercepting,
+            players: [turnPlayer, interceptor],
+        })
+        expect(deriveGameRoundState(intercepting, guestId)).toMatchObject({
+            turnPlayer,
+            actionPlayer: interceptor,
+            action: PlayerState.Intercepting,
+            canUseTimeline: true,
+        })
+        expect(
+            deriveGameRoundState(intercepting, creatorId).actionPlayer,
+        ).toBeUndefined()
+    })
+
+    it("lets the local creator guess on a virtual turn", () => {
+        const [creator, guest] = game().players
+        const turnPlayer = {
+            ...guest,
+            state: PlayerState.Guessing,
+            turn_player: true,
+            virtual: true,
+        }
+        const guessing = game({
+            mode: GameMode.Local,
+            state: GameState.Guessing,
+            players: [{ ...creator, turn_player: false }, turnPlayer],
+        })
+        expect(deriveGameRoundState(guessing, creatorId)).toMatchObject({
+            turnPlayer,
+            actionPlayer: turnPlayer,
+            action: PlayerState.Guessing,
+            canUseTimeline: true,
+        })
+    })
+
+    it.each([null, outsiderId, guestId])(
+        "does not give a shared-device move to non-host viewer %s",
+        (viewerId) => {
+            const [creator, guest] = game().players
+            const guessing = game({
+                mode: GameMode.Local,
+                state: GameState.Guessing,
+                players: [creator, { ...guest, state: PlayerState.Guessing }],
+            })
+            expect(deriveGameRoundState(guessing, viewerId)).toMatchObject({
+                action: PlayerState.Waiting,
+                canUseTimeline: false,
+            })
+        },
+    )
+
+    it("gives local confirmation to the creator, not the player on turn", () => {
+        const [creator, guest] = game().players
+        const confirming = game({
+            mode: GameMode.Local,
+            state: GameState.Confirming,
+            players: [
+                {
+                    ...creator,
+                    state: PlayerState.Confirming,
+                    turn_player: false,
+                },
+                { ...guest, turn_player: true, virtual: true },
+            ],
+        })
+        expect(deriveGameRoundState(confirming, creatorId)).toMatchObject({
+            turnPlayer: confirming.players[1],
+            actionPlayer: confirming.players[0],
+            action: PlayerState.Confirming,
+            canUseTimeline: false,
+        })
+    })
 })

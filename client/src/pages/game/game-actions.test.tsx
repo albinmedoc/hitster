@@ -34,6 +34,8 @@ function renderActions(
         state: GameState.Open,
         playerCount: 2,
         roomState,
+        showPlayers: false,
+        onOpenPlayers: vi.fn(),
         onJoinOrLeave: vi.fn(),
         onStartOrStop: vi.fn(),
         onOpenSettings: vi.fn(),
@@ -58,6 +60,7 @@ describe("GameActions", () => {
         await user.click(join)
         expect(props.onJoinOrLeave).toHaveBeenCalledOnce()
         expect(screen.queryByRole("button", { name: "Start game" })).toBeNull()
+        expect(screen.queryByRole("button", { name: "Leave game" })).toBeNull()
     })
 
     it("offers leave and stop to a creator in a running room", () => {
@@ -107,12 +110,14 @@ describe("GameActions", () => {
         ).toBeInTheDocument()
     })
 
-    it("renders local-player controls for every viewer and explains unavailable states", () => {
+    it("keeps local-player controls in local games and explains why they are disabled during play", () => {
         const { rerender } = render(
             <GameActions
                 mode={GameMode.Local}
                 state={GameState.Open}
                 playerCount={2}
+                showPlayers={false}
+                onOpenPlayers={vi.fn()}
                 roomState={{
                     ...baseRoomState,
                     isParticipant: true,
@@ -134,6 +139,8 @@ describe("GameActions", () => {
                 mode={GameMode.Public}
                 state={GameState.Open}
                 playerCount={2}
+                showPlayers={false}
+                onOpenPlayers={vi.fn()}
                 roomState={{ ...baseRoomState, canJoin: false }}
                 onJoinOrLeave={vi.fn()}
                 onStartOrStop={vi.fn()}
@@ -142,19 +149,16 @@ describe("GameActions", () => {
             />,
         )
         expect(
-            screen.getByRole("button", { name: "Add local player" }),
-        ).toBeDisabled()
-        expect(
-            screen.getByText(
-                "Local players are only available in local games.",
-            ),
-        ).toBeInTheDocument()
+            screen.queryByRole("button", { name: "Add local player" }),
+        ).toBeNull()
 
         rerender(
             <GameActions
                 mode={GameMode.Local}
                 state={GameState.Guessing}
                 playerCount={2}
+                showPlayers={false}
+                onOpenPlayers={vi.fn()}
                 roomState={{
                     ...baseRoomState,
                     currentPlayerId: "host",
@@ -180,12 +184,33 @@ describe("GameActions", () => {
         ).toBeInTheDocument()
     })
 
-    it("keeps settings available for noncreators", () => {
+    it("keeps room settings out of noncreator controls", () => {
         renderActions(baseRoomState)
 
         expect(
-            screen.getByRole("button", { name: "Game settings" }),
-        ).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+E")
+            screen.queryByRole("button", { name: "Game settings" }),
+        ).not.toBeInTheDocument()
+    })
+
+    it("opens Players independently and uses a text-only leave button", async () => {
+        const onOpenPlayers = vi.fn()
+        const props = renderActions(
+            {
+                ...baseRoomState,
+                isParticipant: true,
+                canLeave: true,
+                canJoin: false,
+            },
+            { showPlayers: true, onOpenPlayers },
+        )
+        const trigger = screen.getByRole("button", { name: "Players (2)" })
+        expect(trigger).toHaveAttribute("aria-expanded", "true")
+        await userEvent.click(trigger)
+        expect(onOpenPlayers).toHaveBeenCalledOnce()
+        const leave = screen.getByRole("button", { name: "Leave game" })
+        expect(leave.querySelector("svg")).toBeNull()
+        await userEvent.click(leave)
+        expect(props.onJoinOrLeave).toHaveBeenCalledOnce()
     })
 
     it("routes start, settings, and add-local-player clicks only to their callbacks", async () => {

@@ -46,4 +46,16 @@ describe("useModalShown", () => {
         act(() => offcanvas.classList.remove("show"))
         await waitFor(() => expect(result.current).toBe(false))
     })
+
+    it("keeps Bootstrap modal focus ownership through transitions", async () => {
+        const modal = document.createElement("div")
+        modal.className = "modal fade"
+        document.body.append(modal)
+        const { result } = renderHook(() => useModalShown())
+        expect(result.current).toBe(false)
+        act(() => modal.setAttribute("aria-modal", "true"))
+        await waitFor(() => expect(result.current).toBe(true))
+        act(() => modal.remove())
+        await waitFor(() => expect(result.current).toBe(false))
+    })
 })

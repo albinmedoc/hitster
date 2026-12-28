@@ -1,5 +1,6 @@
 import { HelmetProvider } from "@dr.pogodin/react-helmet"
-import { act, render, screen, waitFor } from "@testing-library/react"
+import EventManager from "@lomray/event-manager"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -11,6 +12,7 @@ import {
     type Player,
     type User,
 } from "../entities"
+import { Events } from "../events"
 import Game from "./game.page"
 
 const testState = vi.hoisted(() => ({
@@ -18,6 +20,11 @@ const testState = vi.hoisted(() => ({
     user: null as User | null,
     bindings: new Map<string, { onPressed: (event: unknown) => void }>(),
     join: vi.fn<(gameId: string, playerName: string) => Promise<void>>(),
+    guess: vi.fn(),
+    skip: vi.fn(),
+    claim: vi.fn(),
+    kick: vi.fn(),
+    leave: vi.fn(),
     navigate: vi.fn(),
     showError: vi.fn(),
     hitPlayerProps: null as Record<string, unknown> | null,
@@ -47,12 +54,13 @@ vi.mock("../context", () => ({
 vi.mock("../services/games.service", () => ({
     default: class MockGameService {
         join = testState.join
-        leave = vi.fn()
+        guess = testState.guess
+        leave = testState.leave
         start = vi.fn()
         stop = vi.fn()
-        skip = vi.fn()
-        claim = vi.fn()
-        kickPlayer = vi.fn()
+        skip = testState.skip
+        claim = testState.claim
+        kickPlayer = testState.kick
     },
 }))
 
@@ -63,45 +71,43 @@ vi.mock("../focus-anchor", () => ({
     default: ({ children }: React.PropsWithChildren) => children,
 }))
 vi.mock("./game/add-local-player", () => ({ default: () => null }))
-vi.mock("./game/end-screen", () => ({ default: () => null }))
 
 vi.mock("./game/game-header", () => ({ default: () => null }))
 vi.mock("./game/hit-player", () => ({
     HitPlayer: (props: Record<string, unknown>) => {
+        if (props.autoplay === false)
+            return (
+                <button data-source={props.src as string}>Play sample</button>
+            )
         testState.hitPlayerProps = props
         return <div>Playback card</div>
     },
 }))
-vi.mock("./game/leave-game-question", () => ({ default: () => null }))
-vi.mock("./game/player-roster", () => ({ default: () => null }))
+
 vi.mock("./game/settings", () => ({ default: () => null }))
-vi.mock("./game/round-panel", () => ({
-    default: ({
-        status,
-        playback,
-        timeline,
-        actions,
-    }: {
-        status: React.ReactNode
-        playback: React.ReactNode
-        timeline: React.ReactNode
-        actions: React.ReactNode
-    }) => (
-        <section aria-label="Active round panel">
-            <h2>{status}</h2>
-            {playback}
-            {timeline}
-            {actions}
-        </section>
-    ),
-}))
-vi.mock("./game/slot-selector", () => ({
-    default: () => <div>Timeline selector</div>,
-}))
+
 vi.mock("../modals/report-hit-issue", () => ({ default: () => null }))
 
 class MockEventSource extends EventTarget {
+    static instances: MockEventSource[] = []
     close = vi.fn()
+
+    constructor(readonly url: string) {
+        super()
+        MockEventSource.instances.push(this)
+    }
+
+    changeState(state: GameState, players: Player[]) {
+        this.emit("change_state", { state, players })
+    }
+
+    emit(type: string, data: object) {
+        act(() => {
+            this.dispatchEvent(
+                new MessageEvent(type, { data: JSON.stringify(data) }),
+            )
+        })
+    }
 }
 
 const hostId = "00000000-0000-4000-8000-000000000001"
@@ -154,7 +160,7 @@ function user(): User {
 }
 
 function renderGame() {
-    render(
+    return render(
         <HelmetProvider>
             <MemoryRouter>
                 <Game />
@@ -164,7 +170,11 @@ function renderGame() {
 }
 
 function pressJoinShortcut() {
-    const binding = testState.bindings.get("alt + shift + j")
+    pressShortcut("alt + shift + j")
+}
+
+function pressShortcut(combo: string) {
+    const binding = testState.bindings.get(combo)
     if (!binding) return
 
     act(() => {
@@ -177,9 +187,13 @@ function pressJoinShortcut() {
 beforeEach(() => {
     testState.bindings.clear()
     testState.join.mockReset().mockResolvedValue(undefined)
+    testState.guess.mockReset().mockResolvedValue(undefined)
+    testState.skip.mockReset().mockResolvedValue(undefined)
+    testState.claim.mockReset().mockResolvedValue(undefined)
     testState.user = user()
     testState.game = game(GameState.Open)
     testState.hitPlayerProps = null
+    MockEventSource.instances = []
     vi.stubGlobal("EventSource", MockEventSource)
 })
 
@@ -261,7 +275,7 @@ describe("Game active round composition", () => {
         renderGame()
 
         expect(
-            screen.getByRole("region", { name: "Active round panel" }),
+            screen.getByRole("region", { name: "Active round" }),
         ).toBeInTheDocument()
         expect(
             screen.getByRole("heading", {
@@ -269,7 +283,584 @@ describe("Game active round composition", () => {
             }),
         ).toBeInTheDocument()
         expect(screen.getByText("Playback card")).toBeInTheDocument()
-        expect(screen.getByText("Timeline selector")).toBeInTheDocument()
+        expect(
+            screen.getByRole("radiogroup", { name: "Timeline" }),
+        ).toBeVisible()
         expect(testState.hitPlayerProps).toMatchObject({ hit: null })
+    })
+
+    it.each([
+        "waiting participant",
+        "signed-in spectator",
+        "anonymous spectator",
+    ])("shows the turn without an inactive timeline for a %s", (viewer) => {
+        const runningGame = game(GameState.Guessing)
+        runningGame.players[0].state = PlayerState.Guessing
+        runningGame.players[0].slots = [{ id: 1, from_year: 0, to_year: 1980 }]
+        if (viewer === "waiting participant") {
+            runningGame.players.push({
+                ...player(outsiderId),
+                name: "Guest",
+                creator: false,
+                turn_player: false,
+            })
+        }
+        if (viewer === "anonymous spectator") testState.user = null
+        testState.game = runningGame
+        renderGame()
+
+        expect(screen.getByRole("status")).toHaveTextContent(
+            "Host is placing the mystery song",
+        )
+        expect(screen.queryByRole("radio")).not.toBeInTheDocument()
+        expect(
+            screen.queryByRole("group", { name: "Timeline" }),
+        ).not.toBeInTheDocument()
+        expect(testState.bindings.has("alt + shift + Enter")).toBe(false)
+        expect(testState.bindings.has("alt + shift + @Digit1")).toBe(true)
+        expect(screen.getByText("Playback card")).toBeVisible()
+        expect(testState.hitPlayerProps).toMatchObject({ hit: null })
+    })
+
+    it("names the confirmer and preserves the reveal for a waiting player", async () => {
+        const confirming = game(GameState.Confirming)
+        confirming.players.push({
+            ...player(outsiderId),
+            name: "Guest",
+            state: PlayerState.Confirming,
+            creator: false,
+            turn_player: false,
+        })
+        confirming.hit = {
+            id: "00000000-0000-4000-8000-000000000003",
+            title: "Synthetic song",
+            artist: "Synthetic artist",
+            year: 2000,
+            belongs_to: "",
+            packs: [],
+        }
+        testState.user = { ...user(), id: hostId }
+        testState.game = confirming
+        renderGame()
+
+        expect(screen.getByRole("status")).toHaveTextContent(
+            "Guest is confirming whether Host knew the song",
+        )
+        expect(
+            screen.getByRole("link", { name: "Synthetic song" }),
+        ).toBeVisible()
+        expect(testState.hitPlayerProps).toMatchObject({
+            hit: confirming.hit,
+            duration: 0,
+        })
+        expect(
+            screen.queryByRole("button", { name: "Yes" }),
+        ).not.toBeInTheDocument()
+        expect(
+            screen.queryByRole("radiogroup", { name: "Timeline" }),
+        ).not.toBeInTheDocument()
+        expect(
+            screen.queryByRole("button", { name: "Report issue" }),
+        ).not.toBeInTheDocument()
+        await userEvent.click(
+            screen.getByRole("button", {
+                name: "Claim a hit by paying 3 tokens",
+            }),
+        )
+        expect(testState.claim).toHaveBeenCalledWith("party-room", undefined)
+    })
+
+    it("shows a plain waiting status when the round has no turn player", () => {
+        const runningGame = game(GameState.Guessing)
+        runningGame.players[0].turn_player = false
+        testState.game = runningGame
+        renderGame()
+
+        expect(screen.getByRole("status")).toHaveTextContent(
+            "Waiting for the next move",
+        )
+        expect(screen.queryByText("Current turn")).not.toBeInTheDocument()
+        expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument()
+    })
+
+    it("keeps the turn owner named while the last action has settled but the next phase has not arrived", () => {
+        const guessing = game(GameState.Guessing)
+        guessing.players[0].state = PlayerState.Guessing
+        testState.game = guessing
+        renderGame()
+
+        MockEventSource.instances[0].emit("guess", {
+            players: [{ ...guessing.players[0], state: PlayerState.Waiting }],
+        })
+
+        expect(screen.getByRole("status")).toHaveTextContent(
+            "Waiting for the next move on Host's turn",
+        )
+        expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument()
+    })
+
+    it("does not announce a current turn before the game starts", () => {
+        renderGame()
+
+        expect(screen.getByRole("status")).toHaveTextContent(
+            "The game hasn't started yet.",
+        )
+        expect(screen.queryByText("Current turn")).not.toBeInTheDocument()
+        expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument()
+    })
+
+    it("keeps playback and the SSE connection through a phase change that removes focused controls", () => {
+        const guessing = game(GameState.Guessing)
+        guessing.players[0].state = PlayerState.Guessing
+        guessing.players[0].slots = [{ id: 1, from_year: 0, to_year: 1980 }]
+        testState.user = { ...user(), id: hostId }
+        testState.game = guessing
+        const { unmount } = renderGame()
+        const stream = MockEventSource.instances[0]
+        expect(stream.url).toBe("/api/games/party-room/events")
+        const playback = screen.getByText("Playback card")
+        const choice = screen.getByRole("radio", { name: /before 1980/ })
+        act(() => choice.focus())
+        expect(choice).toHaveFocus()
+
+        stream.changeState(GameState.Confirming, [
+            { ...guessing.players[0], state: PlayerState.Waiting },
+            {
+                ...player(outsiderId),
+                name: "Guest",
+                state: PlayerState.Confirming,
+                creator: false,
+                turn_player: false,
+            },
+        ])
+
+        expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument()
+        expect(
+            screen.getByRole("heading", { name: /Guest is confirming/ }),
+        ).toHaveFocus()
+        expect(screen.getByText("Playback card")).toBe(playback)
+        expect(MockEventSource.instances).toEqual([stream])
+        expect(stream.close).not.toHaveBeenCalled()
+        unmount()
+        expect(stream.close).toHaveBeenCalledOnce()
+    })
+
+    it("does not carry a selected slot over to the next local interceptor", async () => {
+        const sharedRoom = game(GameState.Intercepting)
+        const host = { ...sharedRoom.players[0], turn_player: false }
+        const first = {
+            ...player(outsiderId),
+            name: "First interceptor",
+            state: PlayerState.Intercepting,
+            creator: false,
+            turn_player: false,
+            virtual: true,
+        }
+        const second = {
+            ...first,
+            name: "Second interceptor",
+            id: "00000000-0000-4000-8000-000000000003",
+        }
+        const guessedSlot = { id: 2, from_year: 1980, to_year: 0 }
+        const turn = {
+            ...first,
+            name: "Turn player",
+            id: "00000000-0000-4000-8000-000000000004",
+            state: PlayerState.Waiting,
+            turn_player: true,
+            guess: guessedSlot,
+            slots: [{ id: 1, from_year: 0, to_year: 1980 }, guessedSlot],
+        }
+        testState.game = {
+            ...sharedRoom,
+            mode: GameMode.Local,
+            players: [second, host, turn, first],
+        }
+        testState.user = { ...user(), id: hostId }
+        const actions = userEvent.setup()
+        renderGame()
+
+        expect(
+            screen.getByRole("heading", { name: /First interceptor/ }),
+        ).toBeVisible()
+        await actions.click(screen.getByRole("radio", { name: /before 1980/ }))
+        expect(screen.getByRole("radio", { name: /before 1980/ })).toBeChecked()
+
+        MockEventSource.instances[0].emit("guess", {
+            players: [{ ...first, state: PlayerState.Waiting }],
+        })
+
+        expect(
+            screen.getByRole("heading", { name: /Second interceptor/ }),
+        ).toBeVisible()
+        expect(
+            screen.getByRole("radio", { name: "Don't intercept" }),
+        ).toBeChecked()
+        await actions.click(
+            screen.getByRole("button", { name: "Submit guess" }),
+        )
+        expect(testState.guess).toHaveBeenCalledWith(
+            "party-room",
+            null,
+            second.id,
+        )
+    })
+
+    it("keeps local skip attached to the guessing virtual player on button and shortcut", async () => {
+        const sharedRoom = game(GameState.Guessing)
+        const virtualPlayer = {
+            ...player(outsiderId),
+            state: PlayerState.Guessing,
+            name: "Virtual player",
+            creator: false,
+            virtual: true,
+        }
+        testState.game = {
+            ...sharedRoom,
+            mode: GameMode.Local,
+            players: [
+                { ...sharedRoom.players[0], turn_player: false },
+                virtualPlayer,
+            ],
+        }
+        testState.user = { ...user(), id: hostId }
+        renderGame()
+
+        await userEvent.click(
+            screen.getByRole("button", { name: /Skip this hit/ }),
+        )
+        act(() => {
+            testState.bindings.get("alt + shift + i")?.onPressed({
+                finalKeyEvent: { preventDefault: vi.fn() },
+            })
+        })
+        expect(testState.skip).toHaveBeenCalledTimes(2)
+        expect(testState.skip).toHaveBeenNthCalledWith(
+            1,
+            "party-room",
+            virtualPlayer.id,
+        )
+        expect(testState.skip).toHaveBeenNthCalledWith(
+            2,
+            "party-room",
+            virtualPlayer.id,
+        )
+    })
+})
+
+describe("Players dialog", () => {
+    function runningRoom() {
+        const room = game(GameState.Guessing)
+        room.players[0].state = PlayerState.Guessing
+        room.players[0].slots = [{ id: 1, from_year: 0, to_year: 1980 }]
+        const hit = (n: number, title: string, year: number) => ({
+            id: `00000000-0000-4000-8000-00000000001${n}`,
+            title,
+            year,
+            artist: "Synthetic artist",
+            packs: [],
+            belongs_to: "Synthetic collection",
+        })
+        room.players.push({
+            ...player(outsiderId),
+            name: "Guest",
+            creator: false,
+            turn_player: false,
+            hits: [hit(1, "Newer song", 2000), hit(2, "Older song", 1980)],
+        })
+        testState.game = room
+        testState.user = { ...user(), id: hostId }
+        return room
+    }
+
+    it("shows won hits inline, keeps the expanded ID through SSE, and restores focus on Escape", async () => {
+        const room = runningRoom()
+        const actions = userEvent.setup()
+        renderGame()
+        const trigger = screen.getByRole("button", { name: "Players (2)" })
+        expect(
+            screen.queryByRole("article", { name: "Player Guest" }),
+        ).toBeNull()
+        await actions.click(trigger)
+        const dialog = within(screen.getByRole("dialog", { name: "Players" }))
+        const host = dialog.getByRole("article", { name: "Player Host" })
+        expect(host).toHaveTextContent("Current turn")
+        expect(
+            within(host).getByRole("button", { name: "Kick Host" }),
+        ).toBeDisabled()
+        expect(
+            dialog.getByRole("article", { name: "Player Guest" }),
+        ).toHaveTextContent("2 Hits")
+        expect(dialog.queryByRole("link")).toBeNull()
+        await actions.click(
+            dialog.getByRole("button", { name: "View hits for Guest" }),
+        )
+        expect(screen.getAllByRole("dialog")).toHaveLength(1)
+        expect(
+            dialog.getAllByRole("link").map((link) => link.textContent),
+        ).toEqual(["Older song", "Newer song"])
+        expect(
+            dialog.getByRole("link", { name: "Older song" }),
+        ).toHaveAttribute("href", `/hits/${room.players[1].hits[1].id}`)
+        expect(
+            dialog.getAllByRole("button", { name: "Play sample" })[0],
+        ).toHaveAttribute(
+            "data-source",
+            `/api/games/party-room/hit/${room.players[1].hits[1].id}`,
+        )
+        await actions.click(dialog.getByRole("button", { name: "Kick Guest" }))
+        expect(testState.kick).toHaveBeenCalledWith("party-room", outsiderId)
+
+        const stream = MockEventSource.instances[0]
+        stream.changeState(GameState.Guessing, [...room.players].reverse())
+        expect(dialog.getByRole("link", { name: "Older song" })).toBeVisible()
+        stream.emit("leave", { players: [room.players[1]] })
+        expect(
+            dialog.queryByRole("article", { name: "Player Guest" }),
+        ).toBeNull()
+        expect(dialog.queryByRole("button", { name: "Play sample" })).toBeNull()
+        stream.emit("join", { players: [room.players[1]] })
+        expect(
+            dialog.getByRole("button", { name: "View hits for Guest" }),
+        ).toHaveAttribute("aria-expanded", "false")
+        expect(
+            screen.getAllByText("Playback card", { exact: true }),
+        ).toHaveLength(1)
+        await actions.keyboard("{Escape}")
+        await waitFor(() => expect(trigger).toHaveFocus())
+        expect(screen.queryByRole("dialog")).toBeNull()
+    })
+
+    it("keeps digit stats scoped to Players, focuses the matching row, and suspends the round shortcuts", async () => {
+        runningRoom()
+        const announce = vi.spyOn(EventManager, "publish")
+        const actions = userEvent.setup()
+        renderGame()
+        const trigger = screen.getByRole("button", { name: "Players (2)" })
+        const claim = screen.getByRole("button", {
+            name: "Claim a hit by paying 3 tokens",
+        })
+        trigger.focus()
+        pressShortcut("alt + shift + @Digit2")
+        const dialog = within(screen.getByRole("dialog", { name: "Players" }))
+        await waitFor(() =>
+            expect(
+                dialog.getByRole("article", { name: "Player Guest" }),
+            ).toHaveFocus(),
+        )
+        expect(announce).toHaveBeenCalledWith(
+            Events.notification,
+            expect.objectContaining({ text: "Guest: 2 hits, 3 tokens" }),
+        )
+        for (const combo of ["Enter", "s", "q", "e", "i"])
+            expect(testState.bindings.has(`alt + shift + ${combo}`)).toBe(false)
+        await actions.click(claim)
+        expect(testState.claim).not.toHaveBeenCalled()
+        pressShortcut("alt + shift + @Digit1")
+        expect(
+            dialog.getByRole("article", { name: "Player Host" }),
+        ).toHaveFocus()
+
+        const offcanvas = document.createElement("div")
+        offcanvas.className = "offcanvas show"
+        document.body.append(offcanvas)
+        await waitFor(() =>
+            expect(testState.bindings.has("alt + shift + @Digit2")).toBe(false),
+        )
+        pressShortcut("alt + shift + @Digit2")
+        expect(
+            dialog.getByRole("article", { name: "Player Host" }),
+        ).toHaveFocus()
+        offcanvas.remove()
+        await actions.click(dialog.getByRole("button", { name: "Close" }))
+        await waitFor(() => expect(trigger).toHaveFocus())
+        expect(testState.bindings.has("alt + shift + Enter")).toBe(true)
+        announce.mockRestore()
+    })
+
+    it.each(["kept", "removed"])(
+        "restores focus on Escape when the shortcut's timeline opener is %s by SSE",
+        async (opener) => {
+            const room = runningRoom()
+            const actions = userEvent.setup()
+            renderGame()
+            const radio = screen.getByRole("radio", { name: /before 1980/ })
+            const playersButton = screen.getByRole("button", {
+                name: "Players (2)",
+            })
+            radio.focus()
+            pressShortcut("alt + shift + @Digit2")
+            const dialog = within(
+                screen.getByRole("dialog", { name: "Players" }),
+            )
+            await waitFor(() =>
+                expect(
+                    dialog.getByRole("article", { name: "Player Guest" }),
+                ).toHaveFocus(),
+            )
+
+            const stream = MockEventSource.instances[0]
+            if (opener === "removed") {
+                stream.changeState(GameState.Confirming, [
+                    { ...room.players[0], state: PlayerState.Waiting },
+                    { ...room.players[1], state: PlayerState.Confirming },
+                ])
+                expect(radio).not.toBeInTheDocument()
+            } else {
+                stream.changeState(GameState.Guessing, room.players)
+                expect(radio).toBeInTheDocument()
+            }
+            pressShortcut("alt + shift + @Digit1")
+            expect(
+                dialog.getByRole("article", { name: "Player Host" }),
+            ).toHaveFocus()
+
+            await actions.keyboard("{Escape}")
+            expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+            expect(opener === "kept" ? radio : playersButton).toHaveFocus()
+        },
+    )
+
+    it("does not replace focus another control acquires during dismissal", async () => {
+        runningRoom()
+        const actions = userEvent.setup()
+        renderGame()
+        const radio = screen.getByRole("radio", { name: /before 1980/ })
+        const settings = screen.getByRole("button", { name: "Game settings" })
+        radio.focus()
+        pressShortcut("alt + shift + @Digit2")
+        expect(screen.getByRole("dialog", { name: "Players" })).toBeVisible()
+
+        document.addEventListener("keydown", () => settings.focus(), {
+            once: true,
+        })
+        await actions.keyboard("{Escape}")
+
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+        expect(settings).toHaveFocus()
+    })
+
+    it("does not remove an unrelated expanded player on a repeated leave event", async () => {
+        const room = runningRoom()
+        const departed = {
+            ...room.players[1],
+            id: "00000000-0000-4000-8000-000000000033",
+            name: "Third player",
+        }
+        room.players.splice(1, 0, departed)
+        const actions = userEvent.setup()
+        renderGame()
+        await actions.click(screen.getByRole("button", { name: "Players (3)" }))
+        const dialog = within(screen.getByRole("dialog", { name: "Players" }))
+        await actions.click(
+            dialog.getByRole("button", { name: "View hits for Guest" }),
+        )
+        const stream = MockEventSource.instances[0]
+        stream.emit("leave", { players: [departed] })
+        stream.emit("leave", { players: [departed] })
+        expect(dialog.getByRole("link", { name: "Older song" })).toBeVisible()
+    })
+
+    it("queues the end screen behind Players without stacking dialogs", async () => {
+        const room = runningRoom()
+        const actions = userEvent.setup()
+        renderGame()
+        await actions.click(screen.getByRole("button", { name: "Players (2)" }))
+        MockEventSource.instances[0].changeState(GameState.Open, room.players)
+        const dialog = within(screen.getByRole("dialog", { name: "Players" }))
+        expect(dialog.queryByText("Current turn")).not.toBeInTheDocument()
+        expect(screen.getAllByRole("dialog")).toHaveLength(1)
+        await actions.click(dialog.getByRole("button", { name: "Close" }))
+        expect(
+            await screen.findByRole("dialog", { name: "The game ended!" }),
+        ).toBeVisible()
+        expect(screen.getAllByRole("dialog")).toHaveLength(1)
+    })
+
+    it("keeps the first final scores and winner through an Open roster refresh", async () => {
+        const room = runningRoom()
+        const actions = userEvent.setup()
+        renderGame()
+        await actions.click(screen.getByRole("button", { name: "Players (2)" }))
+
+        const stream = MockEventSource.instances[0]
+        const lobbyPlayers = room.players.map((p) => ({
+            ...p,
+            state: PlayerState.Waiting,
+            tokens: 0,
+            hits: [],
+            turn_player: false,
+        }))
+        stream.emit("change_state", {
+            state: GameState.Open,
+            players: lobbyPlayers,
+            winner: { ...room.players[1], tokens: 6 },
+        })
+        stream.changeState(GameState.Open, [lobbyPlayers[0]])
+
+        const players = screen.getByRole("dialog", { name: "Players" })
+        expect(
+            within(players).queryByRole("article", { name: "Player Guest" }),
+        ).toBeNull()
+        expect(screen.getAllByRole("dialog")).toEqual([players])
+        await actions.keyboard("{Escape}")
+        const result = within(
+            await screen.findByRole("dialog", { name: "The game ended!" }),
+        )
+        expect(result.getByRole("heading")).toHaveTextContent(
+            "Guest is the winner of this game!",
+        )
+        expect(
+            within(result.getByRole("row", { name: /^Guest/ }))
+                .getAllByRole("cell")
+                .map((cell) => cell.textContent),
+        ).toEqual(["Guest", "6", "2"])
+    })
+
+    it("does not show results for a roster refresh in an already open room", () => {
+        const room = game(GameState.Open)
+        testState.game = room
+        renderGame()
+
+        MockEventSource.instances[0].changeState(GameState.Open, room.players)
+
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    })
+})
+
+describe("Compact room controls", () => {
+    it("does not bind the creator settings shortcut for a signed-in noncreator", () => {
+        testState.user = {
+            ...user(),
+            permissions: { ...user().permissions, write_hits: true },
+        }
+        renderGame()
+        expect(testState.bindings.has("alt + shift + e")).toBe(false)
+        expect(
+            screen.queryByRole("button", { name: "Game settings" }),
+        ).toBeNull()
+    })
+
+    it("keeps running-room leave confirmation on both the button and shortcut", async () => {
+        testState.leave.mockClear()
+        testState.game = game(GameState.Guessing)
+        testState.user = { ...user(), id: hostId }
+        const actions = userEvent.setup()
+        renderGame()
+        await actions.click(screen.getByRole("button", { name: "Leave game" }))
+        const confirmation = within(screen.getByRole("dialog"))
+        expect(testState.leave).not.toHaveBeenCalled()
+        await actions.click(confirmation.getByRole("button", { name: "No" }))
+        await waitFor(() =>
+            expect(testState.bindings.has("alt + shift + q")).toBe(true),
+        )
+        pressShortcut("alt + shift + q")
+        expect(testState.leave).not.toHaveBeenCalled()
+        await actions.click(
+            within(screen.getByRole("dialog")).getByRole("button", {
+                name: "Yes",
+            }),
+        )
+        expect(testState.leave).toHaveBeenCalledExactlyOnceWith("party-room")
     })
 })
