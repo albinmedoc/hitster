@@ -14,10 +14,12 @@ import { useContext } from "../../context"
 import type { Game, Slot } from "../../entities"
 import { GameMode, GameState, Player, PlayerState } from "../../entities"
 import { Events, NotificationData, SlotSelectedData } from "../../events"
+import { useModalShown } from "../../hooks"
 import GameService from "../../services/games.service"
 
 export default function SlotSelector({ game }: { game: Game }) {
     const { user } = useContext()
+    const modalShown = useModalShown()
     const [selectedKeySlot, setSelectedKeySlot] = useState("0")
     const { t } = useTranslation()
     const guessedSlotIds = useMemo(
@@ -88,13 +90,19 @@ export default function SlotSelector({ game }: { game: Game }) {
     )
 
     const guess = useCallback(async () => {
+        const requiredAction = actionRequired()
+        if (
+            requiredAction !== PlayerState.Guessing &&
+            requiredAction !== PlayerState.Intercepting
+        )
+            return
+
         let slot: number | null =
             selectedSlot !== "0" ? parseInt(selectedSlot, 10) : null
 
         if (game.players.some((p) => p.guess?.id === slot)) slot = null
 
-        if (actionRequired() !== PlayerState.Intercepting && slot === null)
-            return
+        if (requiredAction === PlayerState.Guessing && slot === null) return
 
         try {
             const gs = new GameService()
@@ -120,16 +128,22 @@ export default function SlotSelector({ game }: { game: Game }) {
         const handlePreviousSlot = {
             onPressed: (e: BrowserKeyComboEvent) => {
                 e.finalKeyEvent.preventDefault()
+                if (
+                    actionRequired() !== PlayerState.Guessing &&
+                    actionRequired() !== PlayerState.Intercepting
+                )
+                    return
+
                 let slot = "0"
-                const p = game.players.find((p) => p.turn_player) as Player
+                const p = game.players.find((p) => p.turn_player)
+                if (!p || p.slots.length === 0) return
 
                 if (selectedKeySlot === "0" || selectedKeySlot === "1")
                     slot = p.slots.length.toString()
                 else slot = (parseInt(selectedKeySlot, 10) - 1).toString()
 
-                const s = p.slots.find(
-                    (s) => s.id === parseInt(slot, 10),
-                ) as Slot
+                const s = p.slots.find((s) => s.id === parseInt(slot, 10))
+                if (!s) return
                 const u =
                     (actionRequired() !== PlayerState.Guessing &&
                         actionRequired() !== PlayerState.Intercepting) ||
@@ -172,9 +186,15 @@ export default function SlotSelector({ game }: { game: Game }) {
         const handleNextSlot = {
             onPressed: (e: BrowserKeyComboEvent) => {
                 e.finalKeyEvent.preventDefault()
+                if (
+                    actionRequired() !== PlayerState.Guessing &&
+                    actionRequired() !== PlayerState.Intercepting
+                )
+                    return
 
                 let slot = "0"
-                const p = game.players.find((p) => p.turn_player) as Player
+                const p = game.players.find((p) => p.turn_player)
+                if (!p || p.slots.length === 0) return
 
                 if (
                     selectedKeySlot === "0" ||
@@ -183,9 +203,8 @@ export default function SlotSelector({ game }: { game: Game }) {
                     slot = "1"
                 else slot = (parseInt(selectedKeySlot, 10) + 1).toString()
 
-                const s = p.slots.find(
-                    (s) => s.id === parseInt(slot, 10),
-                ) as Slot
+                const s = p.slots.find((s) => s.id === parseInt(slot, 10))
+                if (!s) return
                 const u =
                     (actionRequired() !== PlayerState.Guessing &&
                         actionRequired() !== PlayerState.Intercepting) ||
@@ -228,10 +247,17 @@ export default function SlotSelector({ game }: { game: Game }) {
         const handleResetSlot = {
             onPressed: (e: BrowserKeyComboEvent) => {
                 e.finalKeyEvent.preventDefault()
+                if (
+                    actionRequired() !== PlayerState.Guessing &&
+                    actionRequired() !== PlayerState.Intercepting
+                )
+                    return
+
                 if (selectedKeySlot !== "0") {
                     setSelectedKeySlot("0")
 
-                    const p = game.players.find((p) => p.turn_player) as Player
+                    const p = game.players.find((p) => p.turn_player)
+                    if (!p || p.slots.length === 0) return
 
                     EventManager.publish(Events.slotSelected, {
                         unavailable: true,
@@ -290,26 +316,29 @@ export default function SlotSelector({ game }: { game: Game }) {
             },
         }))
 
-        if (game.state !== GameState.Open) {
-            for (let i = 0; i < 10; i++) {
-                bindKeyCombo(
-                    "alt + shift + @Digit" + (i !== 9 ? i + 1 : 0).toString(),
-                    handleReadPlayerStats[i],
-                )
+        if (!modalShown) {
+            if (game.state !== GameState.Open) {
+                for (let i = 0; i < 10; i++) {
+                    bindKeyCombo(
+                        "alt + shift + @Digit" +
+                            (i !== 9 ? i + 1 : 0).toString(),
+                        handleReadPlayerStats[i],
+                    )
+                }
             }
-        }
 
-        if (
-            game.state !== GameState.Confirming &&
-            game.state !== GameState.Open
-        ) {
-            bindKeyCombo("alt + shift + ArrowUp", handlePreviousSlot)
-            bindKeyCombo("alt + shift + ArrowDown", handleNextSlot)
-            bindKeyCombo("alt + shift + Backspace", handleResetSlot)
-            bindKeyCombo("alt + shift + Enter", handleGuess)
+            if (
+                game.state !== GameState.Confirming &&
+                game.state !== GameState.Open
+            ) {
+                bindKeyCombo("alt + shift + ArrowUp", handlePreviousSlot)
+                bindKeyCombo("alt + shift + ArrowDown", handleNextSlot)
+                bindKeyCombo("alt + shift + Backspace", handleResetSlot)
+                bindKeyCombo("alt + shift + Enter", handleGuess)
+            }
+            bindKeyCombo("alt + shift + y", handleConfirmYes)
+            bindKeyCombo("alt + shift + n", handleConfirmNo)
         }
-        bindKeyCombo("alt + shift + y", handleConfirmYes)
-        bindKeyCombo("alt + shift + n", handleConfirmNo)
 
         return () => {
             unbindKeyCombo("alt + shift + ArrowUp", handlePreviousSlot)
@@ -332,6 +361,7 @@ export default function SlotSelector({ game }: { game: Game }) {
         game.players,
         game.state,
         guess,
+        modalShown,
         selectedKeySlot,
         t,
     ])
@@ -340,25 +370,32 @@ export default function SlotSelector({ game }: { game: Game }) {
         return <h2 className="h4">{t("gameNotStarted")}</h2>
 
     return (
-        <>
-            <h2 className="h4">
+        <div className="timeline-panel">
+            <h3 className="timeline-panel__title">
                 {actionRequired() === PlayerState.Waiting ? (
-                    <Trans
-                        i18nKey="waitingForPlayerHeading"
-                        values={{
-                            count: game.players.filter(
-                                (p) => p.state != PlayerState.Waiting,
-                            ).length,
-                            player: joinString(
-                                game.players
-                                    .filter(
-                                        (p) => p.state != PlayerState.Waiting,
-                                    )
-                                    .map((p) => p.name),
-                            ),
-                        }}
-                        components={[<b />]}
-                    />
+                    game.players.every(
+                        (p) => p.state === PlayerState.Waiting,
+                    ) ? (
+                        t("waitingForMove")
+                    ) : (
+                        <Trans
+                            i18nKey="waitingForPlayerHeading"
+                            values={{
+                                count: game.players.filter(
+                                    (p) => p.state != PlayerState.Waiting,
+                                ).length,
+                                player: joinString(
+                                    game.players
+                                        .filter(
+                                            (p) =>
+                                                p.state != PlayerState.Waiting,
+                                        )
+                                        .map((p) => p.name),
+                                ),
+                            }}
+                            components={[<b />]}
+                        />
+                    )
                 ) : actionRequired() === PlayerState.Guessing ? (
                     game.mode !== GameMode.Local &&
                     actionPlayer()?.id === user?.id ? (
@@ -395,10 +432,10 @@ export default function SlotSelector({ game }: { game: Game }) {
                         components={[<b />]}
                     />
                 )}
-            </h2>
+            </h3>
             {actionRequired() === PlayerState.Confirming ? (
-                <>
-                    <p>
+                <div className="round-action-bar round-action-bar--confirm">
+                    <p className="timeline-panel__hint">
                         <Trans
                             i18nKey="confirmText"
                             values={{
@@ -432,238 +469,309 @@ export default function SlotSelector({ game }: { game: Game }) {
                     >
                         {t("yes")}
                     </Button>
-                </>
+                </div>
             ) : (
                 <>
-                    <p>
+                    <p className="timeline-panel__hint">
                         {actionRequired() === PlayerState.Guessing ||
                         actionRequired() === PlayerState.Intercepting
                             ? t("guessText")
                             : t("waitingText")}
                     </p>
-                    {actionRequired() === PlayerState.Intercepting ? (
-                        <div className="form-check mb-2">
-                            <input
-                                className="form-check-input"
-                                id="slot-0"
-                                key="slot-0"
-                                value="0"
-                                type="radio"
-                                checked={selectedSlot === "0"}
-                                onChange={(e) => {
-                                    setSelectedKeySlot(e.target.value)
+                    <div
+                        className="timeline-choices"
+                        role="radiogroup"
+                        aria-label={t("timeline")}
+                    >
+                        {actionRequired() === PlayerState.Intercepting ? (
+                            <div className="timeline-opt-out">
+                                <input
+                                    className="form-check-input"
+                                    id="slot-0"
+                                    key="slot-0"
+                                    name="timeline-slot"
+                                    value="0"
+                                    type="radio"
+                                    checked={selectedSlot === "0"}
+                                    onChange={(e) => {
+                                        setSelectedKeySlot(e.target.value)
 
-                                    const p = game.players.find(
-                                        (p) => p.turn_player,
-                                    ) as Player
+                                        const p = game.players.find(
+                                            (p) => p.turn_player,
+                                        )
+                                        if (!p || p.slots.length === 0) return
 
-                                    EventManager.publish(Events.slotSelected, {
-                                        unavailable: true,
-                                        slot: null,
-                                        from_year: p.slots[0].to_year,
-                                        to_year:
-                                            p.slots[p.slots.length - 1]
-                                                .from_year,
-                                        slot_count: p.slots.length,
-                                    } satisfies SlotSelectedData)
-                                }}
-                            />
-                            <label
-                                htmlFor="slot-0"
-                                className="form-check-label"
-                            >
-                                {t("dontIntercept")}
-                            </label>
-                        </div>
-                    ) : (
-                        ""
-                    )}
-                    <div className="row mb-2">
-                        {game.players
-                            .find((p) => p.turn_player === true)
-                            ?.slots.map((slot) => {
-                                const disabled =
-                                    (actionRequired() !==
-                                        PlayerState.Guessing &&
-                                        actionRequired() !==
-                                            PlayerState.Intercepting) ||
-                                    game.players.some(
+                                        EventManager.publish(
+                                            Events.slotSelected,
+                                            {
+                                                unavailable: true,
+                                                slot: null,
+                                                from_year: p.slots[0].to_year,
+                                                to_year:
+                                                    p.slots[p.slots.length - 1]
+                                                        .from_year,
+                                                slot_count: p.slots.length,
+                                            } satisfies SlotSelectedData,
+                                        )
+                                    }}
+                                />
+                                <label
+                                    htmlFor="slot-0"
+                                    className="form-check-label"
+                                >
+                                    {t("dontIntercept")}
+                                </label>
+                            </div>
+                        ) : (
+                            ""
+                        )}
+                        <div className="timeline-scroll" tabIndex={0}>
+                            {game.players
+                                .find((p) => p.turn_player === true)
+                                ?.slots.map((slot) => {
+                                    const occupiedBy = game.players.find(
                                         (p) => p.guess?.id === slot.id,
                                     )
+                                    const disabled =
+                                        (actionRequired() !==
+                                            PlayerState.Guessing &&
+                                            actionRequired() !==
+                                                PlayerState.Intercepting) ||
+                                        occupiedBy !== undefined
+                                    const isSelected =
+                                        selectedSlot === slot.id.toString()
 
-                                let text = ""
+                                    let text = ""
 
-                                if (slot.from_year === 0)
-                                    text = t("beforeYear", {
-                                        year: slot.to_year,
-                                    })
-                                else if (slot.to_year === 0)
-                                    text = t("afterYear", {
-                                        year: slot.from_year,
-                                    })
-                                else
-                                    text = t("betweenYears", {
-                                        year1: slot.from_year,
-                                        year2: slot.to_year,
-                                    })
+                                    if (slot.from_year === 0)
+                                        text = t("beforeYear", {
+                                            year: slot.to_year,
+                                        })
+                                    else if (slot.to_year === 0)
+                                        text = t("afterYear", {
+                                            year: slot.from_year,
+                                        })
+                                    else
+                                        text = t("betweenYears", {
+                                            year1: slot.from_year,
+                                            year2: slot.to_year,
+                                        })
 
-                                return (
-                                    <React.Fragment key={`slot-${slot.id}`}>
-                                        <OverlayTrigger
-                                            overlay={(props) =>
-                                                disabled ? (
-                                                    <Tooltip
-                                                        id={`slot-tooltip-${slot.id}`}
-                                                        {...props}
-                                                        className="opacity-100"
-                                                    >
-                                                        {" "}
-                                                        <div>
-                                                            {game.players.find(
-                                                                (p) =>
-                                                                    p.guess
-                                                                        ?.id ===
-                                                                    slot.id,
-                                                            )?.name ?? <div />}
-                                                        </div>
-                                                    </Tooltip>
-                                                ) : (
-                                                    <div />
-                                                )
-                                            }
-                                        >
-                                            <div className="col-auto mb-2">
-                                                <input
-                                                    className="form-check-input mb-2"
-                                                    value={slot.id.toString()}
-                                                    key={`slot-${slot.id.toString()}`}
-                                                    id={`slot-${slot.id.toString()}`}
-                                                    type="radio"
-                                                    disabled={disabled}
-                                                    checked={
-                                                        selectedSlot ===
-                                                            slot.id.toString() ||
-                                                        game.players.some(
-                                                            (p) =>
-                                                                p.guess?.id ===
-                                                                slot.id,
-                                                        )
-                                                    }
-                                                    onChange={(e) => {
-                                                        const p =
-                                                            game.players.find(
-                                                                (p) =>
-                                                                    p.turn_player,
-                                                            ) as Player
-                                                        const s = p.slots.find(
-                                                            (s) =>
-                                                                s.id ===
-                                                                parseInt(
-                                                                    e.target
-                                                                        .value,
-                                                                    10,
-                                                                ),
-                                                        ) as Slot
-
-                                                        EventManager.publish(
-                                                            Events.slotSelected,
-                                                            {
-                                                                unavailable: false,
-                                                                slot: s,
-                                                                from_year:
-                                                                    p.slots[0]
-                                                                        .to_year,
-                                                                to_year:
-                                                                    p.slots[
-                                                                        p.slots
-                                                                            .length -
-                                                                            1
-                                                                    ].from_year,
-                                                                slot_count:
-                                                                    p.slots
-                                                                        .length,
-                                                            } satisfies SlotSelectedData,
-                                                        )
-                                                        setSelectedKeySlot(
-                                                            e.target.value,
-                                                        )
-                                                    }}
-                                                    aria-label={
-                                                        text +
-                                                        (game.players.some(
-                                                            (p) =>
-                                                                p.guess?.id ===
-                                                                slot.id,
-                                                        )
-                                                            ? " (" +
-                                                              game.players.find(
-                                                                  (p) =>
-                                                                      p.guess
-                                                                          ?.id ===
-                                                                      slot.id,
-                                                              )?.name +
-                                                              ")"
-                                                            : "")
-                                                    }
-                                                    style={
-                                                        disabled
-                                                            ? {
-                                                                  pointerEvents:
-                                                                      "none",
-                                                              }
-                                                            : {}
-                                                    }
-                                                />
-                                            </div>
-                                        </OverlayTrigger>
-                                        {slot.to_year !== 0 ? (
-                                            <div
-                                                className="col-auto g-0 mb-2"
-                                                aria-hidden={true}
+                                    return (
+                                        <React.Fragment key={`slot-${slot.id}`}>
+                                            <OverlayTrigger
+                                                overlay={(props) =>
+                                                    disabled ? (
+                                                        <Tooltip
+                                                            id={`slot-tooltip-${slot.id}`}
+                                                            {...props}
+                                                            className="opacity-100"
+                                                        >
+                                                            {" "}
+                                                            <div>
+                                                                {game.players.find(
+                                                                    (p) =>
+                                                                        p.guess
+                                                                            ?.id ===
+                                                                        slot.id,
+                                                                )?.name ?? (
+                                                                    <div />
+                                                                )}
+                                                            </div>
+                                                        </Tooltip>
+                                                    ) : (
+                                                        <div />
+                                                    )
+                                                }
                                             >
-                                                {slot.to_year}
-                                            </div>
-                                        ) : (
-                                            ""
-                                        )}
-                                    </React.Fragment>
-                                )
-                            })}
+                                                <div
+                                                    className={`timeline-slot${
+                                                        isSelected
+                                                            ? " timeline-slot--selected"
+                                                            : ""
+                                                    }${
+                                                        occupiedBy
+                                                            ? " timeline-slot--occupied"
+                                                            : ""
+                                                    }`}
+                                                >
+                                                    <input
+                                                        className="timeline-slot__input"
+                                                        value={slot.id.toString()}
+                                                        key={`slot-${slot.id.toString()}`}
+                                                        id={`slot-${slot.id.toString()}`}
+                                                        name="timeline-slot"
+                                                        type="radio"
+                                                        disabled={disabled}
+                                                        checked={isSelected}
+                                                        onChange={(e) => {
+                                                            const p =
+                                                                game.players.find(
+                                                                    (p) =>
+                                                                        p.turn_player,
+                                                                )
+                                                            if (
+                                                                !p ||
+                                                                p.slots
+                                                                    .length ===
+                                                                    0
+                                                            )
+                                                                return
+                                                            const s =
+                                                                p.slots.find(
+                                                                    (s) =>
+                                                                        s.id ===
+                                                                        parseInt(
+                                                                            e
+                                                                                .target
+                                                                                .value,
+                                                                            10,
+                                                                        ),
+                                                                ) as Slot
+
+                                                            EventManager.publish(
+                                                                Events.slotSelected,
+                                                                {
+                                                                    unavailable: false,
+                                                                    slot: s,
+                                                                    from_year:
+                                                                        p
+                                                                            .slots[0]
+                                                                            .to_year,
+                                                                    to_year:
+                                                                        p.slots[
+                                                                            p
+                                                                                .slots
+                                                                                .length -
+                                                                                1
+                                                                        ]
+                                                                            .from_year,
+                                                                    slot_count:
+                                                                        p.slots
+                                                                            .length,
+                                                                } satisfies SlotSelectedData,
+                                                            )
+                                                            setSelectedKeySlot(
+                                                                e.target.value,
+                                                            )
+                                                        }}
+                                                        aria-label={`${text}. ${
+                                                            occupiedBy
+                                                                ? t(
+                                                                      "occupiedBy",
+                                                                      {
+                                                                          player: occupiedBy.name,
+                                                                      },
+                                                                  )
+                                                                : isSelected
+                                                                  ? t(
+                                                                        "selected",
+                                                                    )
+                                                                  : t(
+                                                                        "available",
+                                                                    )
+                                                        }`}
+                                                        style={
+                                                            disabled
+                                                                ? {
+                                                                      pointerEvents:
+                                                                          "none",
+                                                                  }
+                                                                : {}
+                                                        }
+                                                    />
+                                                    <label
+                                                        className="timeline-slot__target"
+                                                        htmlFor={`slot-${slot.id.toString()}`}
+                                                    >
+                                                        <span
+                                                            className="timeline-slot__marker"
+                                                            aria-hidden="true"
+                                                        >
+                                                            {isSelected
+                                                                ? "✓"
+                                                                : "♪"}
+                                                        </span>
+                                                        <span className="timeline-slot__range">
+                                                            {text}
+                                                        </span>
+                                                        <span className="timeline-slot__state">
+                                                            {occupiedBy
+                                                                ? t(
+                                                                      "occupiedBy",
+                                                                      {
+                                                                          player: occupiedBy.name,
+                                                                      },
+                                                                  )
+                                                                : isSelected
+                                                                  ? t(
+                                                                        "selected",
+                                                                    )
+                                                                  : t(
+                                                                        "available",
+                                                                    )}
+                                                        </span>
+                                                    </label>
+                                                </div>
+                                            </OverlayTrigger>
+                                            {slot.to_year !== 0 ? (
+                                                <div
+                                                    className="timeline-year"
+                                                    aria-hidden={true}
+                                                >
+                                                    {slot.to_year}
+                                                </div>
+                                            ) : (
+                                                ""
+                                            )}
+                                        </React.Fragment>
+                                    )
+                                })}
+                        </div>
                     </div>
-                    <br aria-hidden="true" />
-                    <Button
-                        disabled={
-                            (selectedSlot === "0" &&
-                                actionRequired() === PlayerState.Guessing) ||
-                            actionRequired() === PlayerState.Waiting
-                        }
-                        onClick={guess}
-                        aria-keyshortcuts={
-                            (actionRequired() === PlayerState.Guessing &&
-                                selectedSlot !== "0") ||
+                    {!game.players.find((p) => p.turn_player)?.slots.length ? (
+                        <p className="timeline-empty">
+                            {t("timelineUnavailable")}
+                        </p>
+                    ) : null}
+                    <div className="round-action-bar">
+                        <Button
+                            disabled={
+                                (selectedSlot === "0" &&
+                                    actionRequired() ===
+                                        PlayerState.Guessing) ||
+                                actionRequired() === PlayerState.Waiting
+                            }
+                            onClick={guess}
+                            aria-keyshortcuts={
+                                (actionRequired() === PlayerState.Guessing &&
+                                    selectedSlot !== "0") ||
+                                actionRequired() === PlayerState.Intercepting
+                                    ? t("submitGuessShortcut")
+                                    : ""
+                            }
+                            aria-label={
+                                detect()?.name === "firefox" &&
+                                ((actionRequired() === PlayerState.Guessing &&
+                                    selectedSlot !== "0") ||
+                                    actionRequired() ===
+                                        PlayerState.Intercepting)
+                                    ? `${t("submitGuessShortcut")} ${t("submitGuess")}`
+                                    : ""
+                            }
+                        >
+                            {actionRequired() === PlayerState.Guessing ||
                             actionRequired() === PlayerState.Intercepting
-                                ? t("submitGuessShortcut")
-                                : ""
-                        }
-                        aria-label={
-                            detect()?.name === "firefox" &&
-                            ((actionRequired() === PlayerState.Guessing &&
-                                selectedSlot !== "0") ||
-                                actionRequired() === PlayerState.Intercepting)
-                                ? `${t("submitGuessShortcut")} ${t("submitGuess")}`
-                                : ""
-                        }
-                    >
-                        {actionRequired() === PlayerState.Guessing ||
-                        actionRequired() === PlayerState.Intercepting
-                            ? actionRequired() === PlayerState.Intercepting ||
-                              selectedSlot !== "0"
-                                ? t("submitGuess")
-                                : t("selectSlotFirst")
-                            : t("cannotSubmitGuess")}
-                    </Button>
+                                ? actionRequired() ===
+                                      PlayerState.Intercepting ||
+                                  selectedSlot !== "0"
+                                    ? t("submitGuess")
+                                    : t("selectSlotFirst")
+                                : t("cannotSubmitGuess")}
+                        </Button>
+                    </div>
                 </>
             )}
-        </>
+        </div>
     )
 }

@@ -6,12 +6,17 @@ import {
     unbindKeyCombo,
 } from "@rwh/keystrokes"
 import { detect } from "detect-browser"
-import { useCallback, useEffect, useMemo, useRef } from "react"
-import Dropdown from "react-bootstrap/Dropdown"
-import Table from "react-bootstrap/Table"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
+import Button from "react-bootstrap/Button"
+import Modal from "react-bootstrap/Modal"
+import Spinner from "react-bootstrap/Spinner"
 import { useTranslation } from "react-i18next"
+import { BsMusicNoteList, BsPeople, BsPlusLg } from "react-icons/bs"
 import { Link, useLoaderData, useNavigate } from "react-router"
-import { useImmer } from "use-immer"
+import EmptyState from "../components/empty-state"
+import PageHeader from "../components/page-header"
+import PageShell from "../components/page-shell"
+import StatusBadge from "../components/status-badge"
 import { useContext } from "../context"
 import { Game, GameEvent, GameMode, GameState } from "../entities"
 import {
@@ -23,6 +28,205 @@ import {
 import FA from "../focus-anchor"
 import { useModalShown } from "../hooks"
 import GameService from "../services/games.service"
+import { removeGame } from "./lobby-state"
+
+function RoomCard({ game }: { game: Game }) {
+    const { t } = useTranslation()
+    const headingId = useId()
+    const isOpen = game.state === GameState.Open
+    const action = isOpen ? t("joinGame") : t("viewGame")
+
+    return (
+        <article className="room-card" aria-labelledby={headingId}>
+            <div className="room-card__topline">
+                <span className="room-card__id-label">{t("gameId")}</span>
+                <StatusBadge tone={isOpen ? "success" : "warm"}>
+                    {isOpen ? t("open") : t("running")}
+                </StatusBadge>
+            </div>
+            <h3 id={headingId} title={game.id}>
+                {game.id}
+            </h3>
+            <dl className="room-card__details">
+                <div>
+                    <dt>
+                        <BsPeople aria-hidden="true" />
+                        {t("player", { count: 2 })}
+                    </dt>
+                    <dd>
+                        {game.players.length}{" "}
+                        {t("player", { count: game.players.length })}
+                    </dd>
+                </div>
+                <div>
+                    <dt>{t("mode")}</dt>
+                    <dd>{t(`${game.mode.toLowerCase()}Game`)}</dd>
+                </div>
+            </dl>
+            <Link
+                className="btn btn-primary room-card__action"
+                to={`/game/${game.id}`}
+                aria-label={`${action} ${game.id}`}
+            >
+                {action}
+            </Link>
+        </article>
+    )
+}
+
+export function LobbyView({
+    canCreate,
+    games,
+    onCreateGame,
+    onCreateDialogVisibilityChange,
+}: {
+    canCreate: boolean
+    games: Game[] | undefined
+    onCreateGame: (mode: GameMode) => void
+    onCreateDialogVisibilityChange?: (shown: boolean) => void
+}) {
+    const { t } = useTranslation()
+    const [showCreate, setShowCreate] = useState(false)
+
+    const setCreateDialogShown = (shown: boolean) => {
+        setShowCreate(shown)
+        onCreateDialogVisibilityChange?.(shown)
+    }
+
+    const chooseMode = (mode: GameMode) => {
+        setCreateDialogShown(false)
+        onCreateGame(mode)
+    }
+
+    return (
+        <PageShell>
+            <FA>
+                <PageHeader
+                    eyebrow={t("musicPartyEyebrow")}
+                    title={t("lobbyHeading")}
+                    description={t("lobbyDescription")}
+                    actions={
+                        <Button
+                            size="lg"
+                            disabled={!canCreate}
+                            onClick={() => setCreateDialogShown(true)}
+                        >
+                            <BsPlusLg aria-hidden="true" />
+                            {t("createNewGame")}
+                        </Button>
+                    }
+                />
+            </FA>
+
+            {games === undefined ? (
+                <div className="lobby-loading" role="status">
+                    <Spinner animation="border" size="sm" aria-hidden="true" />
+                    <span>{t("loadingGames")}</span>
+                </div>
+            ) : games.length === 0 ? (
+                <EmptyState
+                    icon={<BsMusicNoteList />}
+                    title={t("emptyLobbyTitle")}
+                    description={t("emptyLobbyDescription")}
+                    action={
+                        <Button
+                            variant="outline-primary"
+                            disabled={!canCreate}
+                            onClick={() => setCreateDialogShown(true)}
+                        >
+                            {t("createFirstGame")}
+                        </Button>
+                    }
+                />
+            ) : (
+                <section aria-labelledby="open-games-heading">
+                    <div className="section-heading">
+                        <div>
+                            <span className="page-header__eyebrow">
+                                {t("availableNow")}
+                            </span>
+                            <h2 id="open-games-heading">{t("openGames")}</h2>
+                        </div>
+                        <span className="section-heading__count">
+                            {games.length}
+                        </span>
+                    </div>
+                    <div className="room-grid">
+                        {games.map((game) => (
+                            <RoomCard key={game.id} game={game} />
+                        ))}
+                    </div>
+                </section>
+            )}
+
+            <Modal
+                id="create-game-modal"
+                show={showCreate}
+                onHide={() => setCreateDialogShown(false)}
+                centered
+                aria-labelledby="create-game-title"
+                contentClassName="create-game-modal"
+            >
+                <Modal.Header closeButton closeLabel={t("close")}>
+                    <Modal.Title id="create-game-title">
+                        {t("chooseGame")}
+                    </Modal.Title>
+                </Modal.Header>
+                <Modal.Body>
+                    <p className="create-game-modal__intro">
+                        {t("chooseGameDescription")}
+                    </p>
+                    <div className="game-mode-list">
+                        {[
+                            {
+                                mode: GameMode.Public,
+                                title: t("publicGame"),
+                                description: t("publicGameDescription"),
+                                shortcut: t("publicGameShortcut"),
+                            },
+                            {
+                                mode: GameMode.Private,
+                                title: t("privateGame"),
+                                description: t("privateGameDescription"),
+                                shortcut: t("privateGameShortcut"),
+                            },
+                            {
+                                mode: GameMode.Local,
+                                title: t("localGame"),
+                                description: t("localGameDescription"),
+                                shortcut: t("localGameShortcut"),
+                            },
+                        ].map((option) => (
+                            <Button
+                                key={option.mode}
+                                variant="outline-primary"
+                                className="game-mode-option"
+                                aria-keyshortcuts={option.shortcut}
+                                aria-label={
+                                    detect()?.name === "firefox"
+                                        ? `${option.shortcut} ${option.title}`
+                                        : option.title
+                                }
+                                onClick={() => chooseMode(option.mode)}
+                            >
+                                <span>
+                                    <strong>{option.title}</strong>
+                                    <small>{option.description}</small>
+                                </span>
+                                <span
+                                    className="game-mode-option__arrow"
+                                    aria-hidden="true"
+                                >
+                                    →
+                                </span>
+                            </Button>
+                        ))}
+                    </div>
+                </Modal.Body>
+            </Modal>
+        </PageShell>
+    )
+}
 
 export default function Lobby() {
     const gameService = useMemo(() => new GameService(), [])
@@ -30,9 +234,18 @@ export default function Lobby() {
     const loadedGames = useLoaderData() as Game[]
     const navigate = useNavigate()
     const { t } = useTranslation()
-    const modalShown = useModalShown()
-    const [games, setGames] = useImmer<Game[] | undefined>(undefined)
-    const events = useRef<EventSource[]>([])
+    const [createDialogShown, setCreateDialogShown] = useState(false)
+    const modalShown = useModalShown(
+        createDialogShown ? "#create-game-modal" : undefined,
+    )
+    const [games, setGames] = useState<Game[] | undefined>(loadedGames)
+    const [previousLoadedGames, setPreviousLoadedGames] = useState(loadedGames)
+    const events = useRef<Map<string, EventSource>>(new Map())
+
+    if (loadedGames !== previousLoadedGames) {
+        setPreviousLoadedGames(loadedGames)
+        setGames(loadedGames)
+    }
 
     const createGame = useCallback(
         async (mode: GameMode) => {
@@ -45,195 +258,154 @@ export default function Lobby() {
         [gameService, navigate],
     )
 
-    const createEventSource = useCallback(
-        (id: string): EventSource => {
-            const es = new EventSource(`/api/games/${id}/events`)
+    const createEventSource = useCallback((id: string): EventSource => {
+        const eventSource = new EventSource(`/api/games/${id}/events`)
 
-            es.addEventListener("join", (e) => {
-                const data = GameEvent.parse(JSON.parse(e.data))
-                setGames((g) => {
-                    g!
-                        .find((gg) => gg.id === id)
-                        ?.players.push(data.players![0])
-                })
-            })
+        eventSource.addEventListener("join", (event) => {
+            const data = GameEvent.parse(JSON.parse(event.data))
+            setGames((current) =>
+                current?.map((game) =>
+                    game.id === id
+                        ? {
+                              ...game,
+                              players: [...game.players, data.players![0]],
+                          }
+                        : game,
+                ),
+            )
+        })
 
-            es.addEventListener("leave", (e) => {
-                const data = GameEvent.parse(JSON.parse(e.data))
-                setGames((g) => {
-                    const ggg = g!.find((gg) => gg.id === id)!
-                    ggg.players.splice(
-                        ggg.players.findIndex(
-                            (p) => p.id === data.players![0].id,
-                        ),
-                        1,
-                    )
-                })
-            })
+        eventSource.addEventListener("leave", (event) => {
+            const data = GameEvent.parse(JSON.parse(event.data))
+            setGames((current) =>
+                current?.map((game) =>
+                    game.id === id
+                        ? {
+                              ...game,
+                              players: game.players.filter(
+                                  (player) => player.id !== data.players![0].id,
+                              ),
+                          }
+                        : game,
+                ),
+            )
+        })
 
-            es.addEventListener("change_state", (e) => {
-                const data = GameEvent.parse(JSON.parse(e.data))
-                setGames((g) => {
-                    g!.find((gg) => gg.id === id)!.state = data.state!
-                })
-            })
-            return es
+        eventSource.addEventListener("change_state", (event) => {
+            const data = GameEvent.parse(JSON.parse(event.data))
+            setGames((current) =>
+                current?.map((game) =>
+                    game.id === id ? { ...game, state: data.state! } : game,
+                ),
+            )
+        })
+
+        return eventSource
+    }, [])
+
+    const subscribeToGame = useCallback(
+        (gameId: string) => {
+            if (!events.current.has(gameId)) {
+                events.current.set(gameId, createEventSource(gameId))
+            }
         },
-        [setGames],
+        [createEventSource],
     )
 
     useEffect(() => {
-        const handleNewPublicGame = {
-            onPressed: (e: BrowserKeyComboEvent) => {
-                e.finalKeyEvent.preventDefault()
-                createGame(GameMode.Public)
+        const loadedGameIds = new Set(loadedGames.map((game) => game.id))
+
+        events.current.forEach((eventSource, gameId) => {
+            if (!loadedGameIds.has(gameId)) {
+                eventSource.close()
+                events.current.delete(gameId)
+            }
+        })
+        loadedGames.forEach((game) => subscribeToGame(game.id))
+    }, [loadedGames, subscribeToGame])
+
+    useEffect(() => {
+        const unsubscribeGameCreated = EventManager.subscribe(
+            Events.gameCreated,
+            (event: GameCreatedData) => {
+                setGames((current) => {
+                    const games = current ?? []
+                    return games.some((game) => game.id === event.game.id)
+                        ? games
+                        : [...games, event.game]
+                })
+                subscribeToGame(event.game.id)
+            },
+        )
+        const unsubscribeGameRemoved = EventManager.subscribe(
+            Events.gameRemoved,
+            (event: GameRemovedData) => {
+                setGames((current) =>
+                    current ? removeGame(current, event.game) : current,
+                )
+                events.current.get(event.game)?.close()
+                events.current.delete(event.game)
+            },
+        )
+
+        return () => {
+            unsubscribeGameCreated()
+            unsubscribeGameRemoved()
+        }
+    }, [subscribeToGame])
+
+    useEffect(() => {
+        const publicGame = {
+            onPressed: (event: BrowserKeyComboEvent) => {
+                event.finalKeyEvent.preventDefault()
+                void createGame(GameMode.Public)
             },
         }
-
-        const handleNewPrivateGame = {
-            onPressed: (e: BrowserKeyComboEvent) => {
-                e.finalKeyEvent.preventDefault()
-                createGame(GameMode.Private)
+        const privateGame = {
+            onPressed: (event: BrowserKeyComboEvent) => {
+                event.finalKeyEvent.preventDefault()
+                void createGame(GameMode.Private)
             },
         }
-
-        const handleNewLocalGame = {
-            onPressed: (e: BrowserKeyComboEvent) => {
-                e.finalKeyEvent.preventDefault()
-                createGame(GameMode.Local)
+        const localGame = {
+            onPressed: (event: BrowserKeyComboEvent) => {
+                event.finalKeyEvent.preventDefault()
+                void createGame(GameMode.Local)
             },
         }
 
         if (!modalShown) {
-            bindKeyCombo("alt + shift + u", handleNewPublicGame)
-            bindKeyCombo("alt + shift + r", handleNewPrivateGame)
-            bindKeyCombo("alt + shift + l", handleNewLocalGame)
+            bindKeyCombo("alt + shift + u", publicGame)
+            bindKeyCombo("alt + shift + r", privateGame)
+            bindKeyCombo("alt + shift + l", localGame)
         }
-
-        if (!games) {
-            setGames(loadedGames)
-            events.current = loadedGames.map((g) => createEventSource(g.id))
-        }
-
-        const unsubscribeGameCreated = EventManager.subscribe(
-            Events.gameCreated,
-            (e: GameCreatedData) => {
-                setGames([...games!, e.game])
-                events.current.push(createEventSource(e.game.id))
-            },
-        )
-
-        const unsubscribeGameRemoved = EventManager.subscribe(
-            Events.gameRemoved,
-            (e: GameRemovedData) => {
-                const idx = games!.findIndex((g) => g.id === e.game)
-                setGames(games!.filter((_, i) => i === idx))
-                events.current[idx].close()
-                events.current.splice(idx, 1)
-            },
-        )
 
         return () => {
-            unbindKeyCombo("alt + shift + u", handleNewPublicGame)
-            unbindKeyCombo("alt + shift + r", handleNewPrivateGame)
-            unbindKeyCombo("alt + shift + l", handleNewLocalGame)
-            unsubscribeGameCreated()
-            unsubscribeGameRemoved()
+            unbindKeyCombo("alt + shift + u", publicGame)
+            unbindKeyCombo("alt + shift + r", privateGame)
+            unbindKeyCombo("alt + shift + l", localGame)
         }
-    }, [
-        createGame,
-        loadedGames,
-        modalShown,
-        setGames,
-        games,
-        events,
-        createEventSource,
-    ])
+    }, [createGame, modalShown])
 
     useEffect(() => {
+        const subscriptions = events.current
         return () => {
-            events.current.forEach((es) => es.close())
+            subscriptions.forEach((eventSource) => eventSource.close())
+            subscriptions.clear()
         }
-    }, [events])
+    }, [])
 
     return (
         <>
             <Helmet>
                 <title>{t("gameLobby")} - Hitster</title>
             </Helmet>
-            <FA>
-                <h2>{t("gameLobby")}</h2>
-            </FA>
-            <Dropdown>
-                <Dropdown.Toggle disabled={user === null}>
-                    {t("createNewGame")}
-                </Dropdown.Toggle>
-                <Dropdown.Menu>
-                    <Dropdown.Item
-                        onClick={() => createGame(GameMode.Public)}
-                        aria-keyshortcuts={t("publicGameShortcut")}
-                        aria-label={
-                            detect()?.name === "firefox"
-                                ? `${t("publicGameShortcut")} ${t("publicGame")}`
-                                : ""
-                        }
-                    >
-                        {t("publicGame")}
-                    </Dropdown.Item>
-                    <Dropdown.Item
-                        onClick={() => createGame(GameMode.Private)}
-                        aria-keyshortcuts={t("privateGameShortcut")}
-                        aria-label={
-                            detect()?.name === "firefox"
-                                ? `${t("privateGameShortcut")} ${t("privateGame")}`
-                                : ""
-                        }
-                    >
-                        {t("privateGame")}
-                    </Dropdown.Item>
-                    <Dropdown.Item
-                        onClick={() => createGame(GameMode.Local)}
-                        aria-keyshortcuts={t("localGameShortcut")}
-                        aria-label={
-                            detect()?.name === "firefox"
-                                ? `${t("localGameShortcut")} ${t("localGame")}`
-                                : ""
-                        }
-                    >
-                        {t("localGame")}
-                    </Dropdown.Item>
-                </Dropdown.Menu>
-            </Dropdown>
-            <Table responsive>
-                <thead>
-                    <tr>
-                        <th>{t("gameId")}</th>
-                        <th>{t("player", { count: 2 })}</th>
-                        <th>{t("mode")}</th>
-                        <th>{t("state")}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {games?.map((game) => {
-                        return (
-                            <tr key={`game-${game.id}`}>
-                                <td>
-                                    <Link to={"/game/" + game.id}>
-                                        {game.id}
-                                    </Link>
-                                </td>
-                                <td>{game.players.length}</td>
-                                <td>{t(game.mode)}</td>
-                                <td>
-                                    {game.state === GameState.Open
-                                        ? t("open")
-                                        : t("running")}
-                                </td>
-                            </tr>
-                        )
-                    })}
-                </tbody>
-            </Table>
+            <LobbyView
+                games={games}
+                canCreate={user !== null}
+                onCreateGame={(mode) => void createGame(mode)}
+                onCreateDialogVisibilityChange={setCreateDialogShown}
+            />
         </>
     )
 }

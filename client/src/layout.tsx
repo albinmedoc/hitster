@@ -2,14 +2,12 @@ import EventManager from "@lomray/event-manager"
 import { useLocalStorage } from "@uidotdev/usehooks"
 import boolifyString from "boolify-string"
 import { useEffect, useMemo, useRef, useState } from "react"
-import Col from "react-bootstrap/Col"
-import Container from "react-bootstrap/Container"
-import Row from "react-bootstrap/Row"
 import Spinner from "react-bootstrap/Spinner"
 import { useCookies } from "react-cookie"
 import { useTranslation } from "react-i18next"
 import { Outlet } from "react-router"
 import usePrefersColorScheme from "use-prefers-color-scheme"
+import AppShell from "./components/app-shell"
 import type { Context } from "./context"
 import {
     CreateGameEvent,
@@ -63,7 +61,6 @@ export default function Layout() {
     const [welcome, setWelcome] = useLocalStorage("welcome")
     const prefersColorScheme = usePrefersColorScheme()
     const [error, setError] = useState<string | undefined>(undefined)
-    const [navHeight, setNavHeight] = useState(50)
     const hasValidatedStartupAuth = useRef(false)
 
     useEffect(() => {
@@ -89,9 +86,7 @@ export default function Layout() {
             Math.max(userValidUntil - Date.now(), 0),
         )
 
-        return () => {
-            clearTimeout(timer)
-        }
+        return () => clearTimeout(timer)
     }, [userValidUntil])
 
     useEffect(() => {
@@ -100,35 +95,37 @@ export default function Layout() {
         if (userId !== undefined) {
             eventSource = new EventSource("/api/events")
 
-            eventSource.addEventListener("create_game", (e) => {
+            eventSource.addEventListener("create_game", (event) => {
                 EventManager.publish(Events.gameCreated, {
-                    game: CreateGameEvent.parse(JSON.parse(e.data)).create_game,
+                    game: CreateGameEvent.parse(JSON.parse(event.data))
+                        .create_game,
                 } satisfies GameCreatedData)
             })
 
-            eventSource.addEventListener("remove_game", (e) => {
+            eventSource.addEventListener("remove_game", (event) => {
                 EventManager.publish(Events.gameRemoved, {
-                    game: RemoveGameEvent.parse(JSON.parse(e.data)).remove_game,
+                    game: RemoveGameEvent.parse(JSON.parse(event.data))
+                        .remove_game,
                 } satisfies GameRemovedData)
             })
 
-            eventSource.addEventListener("process_hits", (e) => {
+            eventSource.addEventListener("process_hits", (event) => {
                 EventManager.publish(
                     Events.hitsProgressUpdate,
-                    ProcessHitsEvent.parse(JSON.parse(e.data)).process_hits,
+                    ProcessHitsEvent.parse(JSON.parse(event.data)).process_hits,
                 )
             })
 
-            eventSource.addEventListener("create_hit_issue", (e) => {
+            eventSource.addEventListener("create_hit_issue", (event) => {
                 EventManager.publish(Events.issueCreated, {
-                    issue: CreateHitIssueEvent.parse(JSON.parse(e.data))
+                    issue: CreateHitIssueEvent.parse(JSON.parse(event.data))
                         .create_hit_issue,
                 } satisfies IssueCreatedData)
             })
 
-            eventSource.addEventListener("delete_hit_issue", (e) => {
+            eventSource.addEventListener("delete_hit_issue", (event) => {
                 const data = DeleteHitIssueEvent.parse(
-                    JSON.parse(e.data),
+                    JSON.parse(event.data),
                 ).delete_hit_issue
                 EventManager.publish(Events.issueDeleted, {
                     hitId: data.hit_id,
@@ -137,9 +134,7 @@ export default function Layout() {
             })
         }
 
-        return () => {
-            if (eventSource) eventSource.close()
-        }
+        return () => eventSource?.close()
     }, [userId])
 
     useEffect(() => {
@@ -152,55 +147,40 @@ export default function Layout() {
                   : "light"
     }, [language, colorScheme, prefersColorScheme])
 
-    useEffect(() => {
-        document.body.style.paddingTop = navHeight.toString() + "px"
-    }, [navHeight])
+    if (user === null) {
+        return (
+            <div className="app-loading" role="status">
+                <Spinner animation="border" aria-hidden="true" />
+                <span className="visually-hidden">{t("loading")}</span>
+            </div>
+        )
+    }
 
     return (
-        <Container fluid className="justify-content-center">
-            {user === null ? (
-                <Spinner animation="border" role="status">
-                    <span className="visually-hidden">{t("loading")}</span>
-                </Spinner>
-            ) : (
-                <>
-                    <Row>
-                        <header>
-                            <Col>
-                                <NotificationPlayer user={user} />
-                                <Navigation
-                                    user={user}
-                                    onResize={setNavHeight}
-                                />
-                            </Col>
-                        </header>
-                    </Row>
-                    <Row>
-                        <main>
-                            <Col>
-                                <SfxPlayer user={user} />
-                                <WelcomeModal
-                                    show={!boolifyString(welcome)}
-                                    onHide={() => setWelcome("true")}
-                                />
-                                <ErrorModal
-                                    error={error}
-                                    onHide={() => setError(undefined)}
-                                />
-                                <Outlet
-                                    context={
-                                        {
-                                            user,
-                                            showError: (error) =>
-                                                setError(error),
-                                        } satisfies Context
-                                    }
-                                />
-                            </Col>
-                        </main>
-                    </Row>
-                </>
-            )}
-        </Container>
+        <AppShell
+            navigation={
+                <header>
+                    <NotificationPlayer user={user} />
+                    <Navigation user={user} />
+                </header>
+            }
+        >
+            <main id="main-content" className="app-main">
+                <SfxPlayer user={user} />
+                <WelcomeModal
+                    show={!boolifyString(welcome)}
+                    onHide={() => setWelcome("true")}
+                />
+                <ErrorModal error={error} onHide={() => setError(undefined)} />
+                <Outlet
+                    context={
+                        {
+                            user,
+                            showError: (message) => setError(message),
+                        } satisfies Context
+                    }
+                />
+            </main>
+        </AppShell>
     )
 }

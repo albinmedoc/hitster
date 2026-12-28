@@ -31,18 +31,36 @@ export const useRevalidateOnInterval = ({
     )
 }
 
-export const useModalShown = (): boolean => {
-    const [shown, setShown] = useState(false)
+const visibleOverlaySelector =
+    ".modal.show, .modal.showing, .offcanvas.show, .offcanvas.showing"
+
+const hasVisibleOverlay = (ignoredSelector?: string): boolean =>
+    Array.from(
+        document.querySelectorAll<HTMLElement>(visibleOverlaySelector),
+    ).some(
+        (overlay) =>
+            !ignoredSelector ||
+            (!overlay.matches(ignoredSelector) &&
+                overlay.querySelector(ignoredSelector) === null),
+    )
+
+export const useModalShown = (ignoredSelector?: string): boolean => {
+    const [shown, setShown] = useState(() => hasVisibleOverlay(ignoredSelector))
 
     useEffect(() => {
-        const id = setInterval(() => {
-            setShown(document.querySelector(".modal") !== null)
-        }, 50)
+        const update = () => setShown(hasVisibleOverlay(ignoredSelector))
+        const observer = new MutationObserver(update)
 
-        return () => {
-            clearInterval(id)
-        }
-    }, [])
+        update()
+        observer.observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ["class"],
+            childList: true,
+            subtree: true,
+        })
+
+        return () => observer.disconnect()
+    }, [ignoredSelector])
 
     return shown
 }

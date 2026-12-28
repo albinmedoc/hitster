@@ -1,0 +1,335 @@
+import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { GameMode, GameState } from "../../entities"
+import GameActions from "./game-actions"
+import type { GameRoomState } from "./game-state"
+
+const detectedBrowser = vi.hoisted(() => ({ name: "chrome" as string | null }))
+
+vi.mock("detect-browser", () => ({
+    detect: () =>
+        detectedBrowser.name === null ? null : { name: detectedBrowser.name },
+}))
+
+const baseRoomState: GameRoomState = {
+    currentPlayerId: null,
+    isParticipant: false,
+    isCreator: false,
+    canEdit: false,
+    canJoin: true,
+    canLeave: false,
+    canStart: false,
+    canStop: false,
+    leaveRequiresConfirmation: false,
+    canAddLocalPlayer: false,
+}
+
+function renderActions(
+    roomState: GameRoomState,
+    overrides: Partial<React.ComponentProps<typeof GameActions>> = {},
+) {
+    const props: React.ComponentProps<typeof GameActions> = {
+        mode: GameMode.Public,
+        state: GameState.Open,
+        playerCount: 2,
+        roomState,
+        onJoinOrLeave: vi.fn(),
+        onStartOrStop: vi.fn(),
+        onOpenSettings: vi.fn(),
+        onAddLocalPlayer: vi.fn(),
+        ...overrides,
+    }
+    render(<GameActions {...props} />)
+    return props
+}
+
+describe("GameActions", () => {
+    beforeEach(() => {
+        detectedBrowser.name = "chrome"
+    })
+
+    it("offers join to an outsider in an open room", async () => {
+        const props = renderActions(baseRoomState)
+        const user = userEvent.setup()
+
+        const join = screen.getByRole("button", { name: "Join game" })
+        expect(join).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+J")
+        await user.click(join)
+        expect(props.onJoinOrLeave).toHaveBeenCalledOnce()
+        expect(screen.queryByRole("button", { name: "Start game" })).toBeNull()
+    })
+
+    it("offers leave and stop to a creator in a running room", () => {
+        renderActions(
+            {
+                ...baseRoomState,
+                currentPlayerId: "host",
+                isParticipant: true,
+                isCreator: true,
+                canJoin: false,
+                canLeave: true,
+                canStop: true,
+                leaveRequiresConfirmation: true,
+            },
+            { state: GameState.Guessing },
+        )
+
+        expect(
+            screen.getByRole("button", { name: "Leave game" }),
+        ).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+Q")
+        expect(
+            screen.getByRole("button", { name: "Stop game" }),
+        ).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+S")
+        expect(
+            screen.getByText("You will be asked to confirm before leaving."),
+        ).toBeInTheDocument()
+    })
+
+    it("keeps the start label concise and explains the disabled requirement", () => {
+        renderActions(
+            {
+                ...baseRoomState,
+                currentPlayerId: "host",
+                isParticipant: true,
+                isCreator: true,
+                canJoin: false,
+                canLeave: true,
+            },
+            { playerCount: 1 },
+        )
+
+        expect(
+            screen.getByRole("button", { name: "Start game" }),
+        ).toBeDisabled()
+        expect(
+            screen.getByText("At least two players must be part of a game"),
+        ).toBeInTheDocument()
+    })
+
+    it("renders local-player controls for every viewer and explains unavailable states", () => {
+        const { rerender } = render(
+            <GameActions
+                mode={GameMode.Local}
+                state={GameState.Open}
+                playerCount={2}
+                roomState={{
+                    ...baseRoomState,
+                    isParticipant: true,
+                    canJoin: false,
+                    canAddLocalPlayer: true,
+                }}
+                onJoinOrLeave={vi.fn()}
+                onStartOrStop={vi.fn()}
+                onOpenSettings={vi.fn()}
+                onAddLocalPlayer={vi.fn()}
+            />,
+        )
+        expect(
+            screen.getByRole("button", { name: "Add local player" }),
+        ).toBeEnabled()
+
+        rerender(
+            <GameActions
+                mode={GameMode.Public}
+                state={GameState.Open}
+                playerCount={2}
+                roomState={{ ...baseRoomState, canJoin: false }}
+                onJoinOrLeave={vi.fn()}
+                onStartOrStop={vi.fn()}
+                onOpenSettings={vi.fn()}
+                onAddLocalPlayer={vi.fn()}
+            />,
+        )
+        expect(
+            screen.getByRole("button", { name: "Add local player" }),
+        ).toBeDisabled()
+        expect(
+            screen.getByText(
+                "Local players are only available in local games.",
+            ),
+        ).toBeInTheDocument()
+
+        rerender(
+            <GameActions
+                mode={GameMode.Local}
+                state={GameState.Guessing}
+                playerCount={2}
+                roomState={{
+                    ...baseRoomState,
+                    currentPlayerId: "host",
+                    isParticipant: true,
+                    isCreator: true,
+                    canJoin: false,
+                    canLeave: true,
+                }}
+                onJoinOrLeave={vi.fn()}
+                onStartOrStop={vi.fn()}
+                onOpenSettings={vi.fn()}
+                onAddLocalPlayer={vi.fn()}
+            />,
+        )
+
+        expect(
+            screen.getByRole("button", { name: "Add local player" }),
+        ).toBeDisabled()
+        expect(
+            screen.getByText(
+                "Local players can only be added while the game is open.",
+            ),
+        ).toBeInTheDocument()
+    })
+
+    it("keeps settings available for noncreators", () => {
+        renderActions(baseRoomState)
+
+        expect(
+            screen.getByRole("button", { name: "Game settings" }),
+        ).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+E")
+    })
+
+    it("routes start, settings, and add-local-player clicks only to their callbacks", async () => {
+        const onStart = vi.fn()
+        const onOpenSettings = vi.fn()
+        const onAddLocalPlayer = vi.fn()
+        const onJoinOrLeave = vi.fn()
+        renderActions(
+            {
+                ...baseRoomState,
+                currentPlayerId: "host",
+                isParticipant: true,
+                isCreator: true,
+                canJoin: false,
+                canLeave: true,
+                canStart: true,
+                canAddLocalPlayer: true,
+            },
+            {
+                mode: GameMode.Local,
+                onJoinOrLeave,
+                onStartOrStop: onStart,
+                onOpenSettings,
+                onAddLocalPlayer,
+            },
+        )
+        const user = userEvent.setup()
+
+        await user.click(screen.getByRole("button", { name: "Start game" }))
+        expect(onStart).toHaveBeenCalledOnce()
+        expect(onOpenSettings).not.toHaveBeenCalled()
+        expect(onAddLocalPlayer).not.toHaveBeenCalled()
+        expect(onJoinOrLeave).not.toHaveBeenCalled()
+
+        await user.click(screen.getByRole("button", { name: "Game settings" }))
+        expect(onStart).toHaveBeenCalledOnce()
+        expect(onOpenSettings).toHaveBeenCalledOnce()
+        expect(onAddLocalPlayer).not.toHaveBeenCalled()
+        expect(onJoinOrLeave).not.toHaveBeenCalled()
+
+        await user.click(
+            screen.getByRole("button", { name: "Add local player" }),
+        )
+        expect(onStart).toHaveBeenCalledOnce()
+        expect(onOpenSettings).toHaveBeenCalledOnce()
+        expect(onAddLocalPlayer).toHaveBeenCalledOnce()
+        expect(onJoinOrLeave).not.toHaveBeenCalled()
+    })
+
+    it("routes a stop click only to the stop callback", async () => {
+        const onStop = vi.fn()
+        const onOpenSettings = vi.fn()
+        const onAddLocalPlayer = vi.fn()
+        const onJoinOrLeave = vi.fn()
+        renderActions(
+            {
+                ...baseRoomState,
+                currentPlayerId: "host",
+                isParticipant: true,
+                isCreator: true,
+                canJoin: false,
+                canLeave: true,
+                canStop: true,
+            },
+            {
+                state: GameState.Guessing,
+                onJoinOrLeave,
+                onStartOrStop: onStop,
+                onOpenSettings,
+                onAddLocalPlayer,
+            },
+        )
+        const user = userEvent.setup()
+
+        await user.click(screen.getByRole("button", { name: "Stop game" }))
+
+        expect(onStop).toHaveBeenCalledOnce()
+        expect(onOpenSettings).not.toHaveBeenCalled()
+        expect(onAddLocalPlayer).not.toHaveBeenCalled()
+        expect(onJoinOrLeave).not.toHaveBeenCalled()
+    })
+
+    it("includes enabled start and settings shortcuts in Firefox accessible names", () => {
+        detectedBrowser.name = "firefox"
+        renderActions({
+            ...baseRoomState,
+            currentPlayerId: "host",
+            isParticipant: true,
+            isCreator: true,
+            canJoin: false,
+            canLeave: true,
+            canStart: true,
+        })
+
+        expect(
+            screen.getByRole("button", {
+                name: "Alt+Shift+S Start game",
+            }),
+        ).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+S")
+        expect(
+            screen.getByRole("button", {
+                name: "Alt+Shift+E Game settings",
+            }),
+        ).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+E")
+    })
+
+    it("includes the enabled stop shortcut in the Firefox accessible name", () => {
+        detectedBrowser.name = "firefox"
+        renderActions(
+            {
+                ...baseRoomState,
+                currentPlayerId: "host",
+                isParticipant: true,
+                isCreator: true,
+                canJoin: false,
+                canLeave: true,
+                canStop: true,
+            },
+            { state: GameState.Guessing },
+        )
+
+        expect(
+            screen.getByRole("button", {
+                name: "Alt+Shift+S Stop game",
+            }),
+        ).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+S")
+    })
+
+    it("keeps concise accessible names outside Firefox", () => {
+        renderActions({
+            ...baseRoomState,
+            currentPlayerId: "host",
+            isParticipant: true,
+            isCreator: true,
+            canJoin: false,
+            canLeave: true,
+            canStart: true,
+        })
+
+        expect(
+            screen.getByRole("button", { name: "Start game" }),
+        ).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+S")
+        expect(
+            screen.getByRole("button", { name: "Game settings" }),
+        ).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+E")
+    })
+})

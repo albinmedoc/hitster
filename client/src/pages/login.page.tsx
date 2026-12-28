@@ -4,6 +4,8 @@ import Button from "react-bootstrap/Button"
 import BsForm from "react-bootstrap/Form"
 import { useTranslation } from "react-i18next"
 import { Form, useActionData } from "react-router"
+import PageHeader from "../components/page-header"
+import PageShell from "../components/page-shell"
 import Error from "../error"
 
 export default function Login() {
@@ -20,6 +22,10 @@ export default function Login() {
             <Helmet>
                 <title>{t("login")} - Hitster</title>
             </Helmet>
+            <PageShell>
+                <div className="support-page">
+                    <PageHeader title={t("login")} />
+                    <div className="form-shell">
             <Error
                 text={
                     response?.success === false
@@ -56,6 +62,9 @@ export default function Login() {
                     {t("login")}
                 </Button>
             </Form>
+                    </div>
+                </div>
+            </PageShell>
         </>
     )
 }

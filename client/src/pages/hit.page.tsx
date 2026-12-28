@@ -12,6 +12,8 @@ import { useTranslation } from "react-i18next"
 import { Link, useLoaderData, useNavigate } from "react-router"
 import YouTube from "react-youtube"
 import { useImmer } from "use-immer"
+import PageHeader from "../components/page-header"
+import PageShell from "../components/page-shell"
 import { useContext } from "../context"
 import { FullHit, HitIssueType, Pack } from "../entities"
 import { Events, IssueCreatedData, IssueDeletedData } from "../events"
@@ -143,13 +145,15 @@ export default function Hit() {
     }, [canReadIssues, hit.id, reload])
 
     return (
-        <>
+        <PageShell>
+            <div className="support-page">
             <Helmet>
                 <title>{`${hit.artist}: ${hit.title} - Hitster`}</title>
             </Helmet>
             <FA>
-                <h2>{`${hit.artist}: ${hit.title}`}</h2>
+                <PageHeader title={`${hit.artist}: ${hit.title}`} />
             </FA>
+            <div className="support-page__toolbar">
             {!editing && user?.permissions.write_hits ? (
                 <>
                     <Button
@@ -222,6 +226,7 @@ export default function Hit() {
             ) : (
                 ""
             )}
+            </div>
             <DeleteIssueModal
                 show={issueToDelete !== undefined}
                 onHide={(yes) => {
@@ -246,7 +251,7 @@ export default function Hit() {
                     }
                 }}
             />
-            <Form onSubmit={(e) => e.preventDefault()}>
+            <Form className="form-shell" onSubmit={(e) => e.preventDefault()}>
                 <Form.Group className="mb-2">
                     {editing ? (
                         <Form.Control
@@ -417,15 +422,19 @@ export default function Hit() {
                         />
                     </Form.Group>
                 ) : (
-                    <YouTube
-                        videoId={hit.yt_id}
-                        opts={{
-                            playerVars: {
-                                start: hit.playback_offset,
-                                autoplay: 0,
-                            },
-                        }}
-                    />
+                    <div className="support-page__media">
+                        <YouTube
+                            videoId={hit.yt_id}
+                            opts={{
+                                width: "100%",
+                                height: "100%",
+                                playerVars: {
+                                    start: hit.playback_offset,
+                                    autoplay: 0,
+                                },
+                            }}
+                        />
+                    </div>
                 )}
                 {editing ? (
                     <Button
@@ -463,7 +472,8 @@ export default function Hit() {
                             count: hit.issues ? hit.issues.length : 0,
                         })}
                     </h3>
-                    <Table responsive>
+                    <div className="responsive-table">
+                    <Table>
                         <thead>
                             <tr>
                                 <th>{t("type")}</th>
@@ -515,10 +525,12 @@ export default function Hit() {
                             )}
                         </tbody>
                     </Table>
+                    </div>
                 </>
             ) : (
                 ""
             )}
-        </>
+            </div>
+        </PageShell>
     )
 }

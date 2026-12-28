@@ -1,16 +1,25 @@
 Local: local
 Private: private
 Public: public
+account: Account
 action: Aktion
+activeRound: Active round
 addPlayer: Add local player
 addPlayerNotLocalGame: You can only add local players in a local game
+addPlayerNotLocalGameShort: Local players are only available in local games.
 addPlayerNotWaiting: You can only add local players while the game is stopped
+addPlayerNotWaitingShort: Local players can only be added while the game is open.
 afterYear: after {{year}}
 allRightsReserved: All rights reserved
 and: and
 artist: Artist
 ascending: Ascending
 automatic: Automatic
+available: Available
+availableNow: Available now
+back: Back
+backToLobby: Back to lobby
+backToLobbyFromRoom: Back to lobby from room {{room}}
 beforeYear: before {{year}}
 belongsTo: Belongs to
 betweenYears: between {{year1}} and {{year2}}
@@ -20,6 +29,8 @@ cannotClaimHit: You cannot claim a hit right now
 cannotSkipHit: You cannot skip a hit right now
 cannotSubmitGuess: You cannot submit a guess right now
 changelog: Changelog
+chooseGame: Choose your game
+chooseGameDescription: Pick the setup that fits your group.
 claimHit: Claim a hit by paying 3 tokens
 claimHitNoToken: You need to pay 3 tokens to claim a hit
 close: Close
@@ -30,12 +41,14 @@ confirmHeading: >-
 confirmNo: title and artist of the hit was guessed incorrectly
 confirmText: Did <0>{{player}}</0> guess artist and title correctly?
 confirmYes: title and artist of the hit was guessed correctly
+createFirstGame: Create the first game
 createHit: Create hit
 createNewGame: Create new game
 createPack: Create pack
 createdAt: Created
 creator: creator
 current: (current)
+currentTurn: Current turn
 custom: Custom
 dark: Dark
 delete: Delete
@@ -49,18 +62,20 @@ deletePackQuestion: Do you really want to delete this pack?
 descending: Descending
 dontIntercept: Don't intercept
 downloadStarted: Download started.
-downloaded_one: "{{hits}} downloaded"
-downloaded_other: "{{hits}} downloaded"
-downloading_one: "{{hits}} downloading"
-downloading_other: "{{hits}} downloading"
-dragCanceled: "{{draggable}} dropped"
-dragEndNotOverDroppable: "{{draggable}} dropped"
-dragEndOverDroppable: "{{draggable}} moved to position of {{droppable}}"
-dragNotOverDroppable: "{{draggable}} no longer over droppable area"
-dragOverDroppable: "{{draggable}} moved over {{droppable}}"
+downloaded_one: '{{hits}} downloaded'
+downloaded_other: '{{hits}} downloaded'
+downloading_one: '{{hits}} downloading'
+downloading_other: '{{hits}} downloading'
+dragCanceled: '{{draggable}} dropped'
+dragEndNotOverDroppable: '{{draggable}} dropped'
+dragEndOverDroppable: '{{draggable}} moved to position of {{droppable}}'
+dragNotOverDroppable: '{{draggable}} no longer over droppable area'
+dragOverDroppable: '{{draggable}} moved over {{droppable}}'
 dragStart: Started dragging {{draggable}}
 edit: Edit
 editPack: Edit pack
+emptyLobbyDescription: Start a room and invite everyone to guess along.
+emptyLobbyTitle: No open games yet
 error: Error
 exportHits: Export hits
 features: Features
@@ -85,26 +100,32 @@ featuresList: >
     <0>support light and dark mode, and respect your device's settings by
     default</0>
 filtered: Filtered
-finalScore: "And here are the final results:"
+finalScore: 'And here are the final results:'
 first: First
 game: Game
-gameActions: "Game actions:"
+gameActions: 'Game actions:'
+gameActionsHeading: Room actions
 gameAlreadyRunning: The game is already running
 gameEnded: The game ended!
 gameId: Game ID
 gameLobby: Game Lobby
 gameNotStarted: The game hasn't started yet.
+gameRoom: Game room
+gameRoomHostContext: You are the host
+gameRoomIdentity: Game room {{room}}
+gameRoomParticipantContext: You are playing in this room
+gameRoomSpectatorContext: You are watching this room
 gameSettings: Game settings
 gameSettingsHitDuration: How many seconds of a hit will every player hear when guessing?
 gameSettingsHitGoal: How many hits do the players need to guess correctly in order to win?
 gameSettingsNotCreator: Only the creator can edit the game settings
-gameSettingsPacks: "Check all the packs you want to use in this game:"
+gameSettingsPacks: 'Check all the packs you want to use in this game:'
 gameSettingsShortcut: Alt+Shift+E
 gameSettingsStartTokens: How many tokens should every player get when starting a game?
 game_one: Game
 goal: Goal
-guess: "{{player}} guesses: {{guess}}"
-guessNothing: "{{player}} doesn't intercept"
+guess: '{{player}} guesses: {{guess}}'
+guessNothing: '{{player}} doesn''t intercept'
 guessText: Where do you think this hit belongs?
 hasIssues: Only hits with issues
 hitCreated: Hit created successfully.
@@ -118,15 +139,16 @@ hitRevealedBelonging: >-
     <0>{{player}}</0> is right! This is <1>{{title}}</1> by <2>{{artist}}</2>
     from <3>{{year}}</3>. You might know this song from <4>{{belongs_to}}</4>.
     You can now play it at full length.
-hitStatusFinishedMessage_one: "{{hits}} is now available."
-hitStatusFinishedMessage_other: "{{hits}} are now available."
-hitStatusFinishedTitle: "Hit status: finished"
-hitStatusProcessingMessage: "{{downloading}}, {{processing}}, {{downloaded}}"
-hitStatusProcessingTitle: "Hit status: preparing"
+hitStatusFinishedMessage_one: '{{hits}} is now available.'
+hitStatusFinishedMessage_other: '{{hits}} are now available.'
+hitStatusFinishedTitle: 'Hit status: finished'
+hitStatusProcessingMessage: '{{downloading}}, {{processing}}, {{downloaded}}'
+hitStatusProcessingTitle: 'Hit status: preparing'
 hitUnknown: The hit is currently unknown, you'll have to wait for it to be revealed.
 hit_one: Hit
 hit_other: Hits
 hitsForPlayer: Hits for {{player}}
+host: Host
 howToPlay: How to play the game
 issue: For bug reports and general feedback please open a <0>GitHub issue</0>.
 issueMessageLabel: Issue message
@@ -138,16 +160,22 @@ joinGameShortcut: Alt+Shift+J
 keyboardShortcut_one: Keyboard shortcut
 keyboardShortcut_other: Keyboard shortcuts
 kick: Kick
+kickPlayer: Kick {{player}}
 knownAs: You are currently known as {{username}}
 language: Language
 last: Last
 lastModified: Last modified
 leaveGame: Leave game
+leaveGameConfirmationHint: You will be asked to confirm before leaving.
 leaveGameQuestion: Do you want to leave the game while it's still running?
 leaveGameShortcut: Alt+Shift+Q
 light: Light
 loading: Loading...
+loadingGames: Loading games…
+lobbyDescription: Join an open room or start a fresh timeline challenge for your group.
+lobbyHeading: Find your next music night
 localGame: Local game
+localGameDescription: Pass one device around for an in-person music night.
 localGameShortcut: Alt+Shift+L
 loggedInAs: Logged in as {{username}}
 login: Login
@@ -189,18 +217,26 @@ manualBasic: >
 manualBasicTitle: Basic
 message: Message
 mode: Mode
+musicPartyEyebrow: Music, memories, and friendly competition
 musicVolume: Music volume
+mysterySong: Mystery song
+mysterySongHint: Listen closely and place it on the timeline.
 name: Name
 navigation: Navigation
 next: Next
-"no": "No"
+'no': 'No'
 noHitAvailable: No hit available
 noIssues: No issues reported.
 noShortcut: Alt+Shift+N
 noone: noone
 nooneWins: Noone won this game.
 notLoggedIn: Not logged in
+nowPlaying: Now playing
+nowPlayingMystery: Hidden track
+nowPlayingRevealed: Song revealed
+occupiedBy: Occupied by {{player}}
 open: Open
+openGames: Open games
 otherClaimedHit: >-
     <0>{{player}}</0> claimed a hit. This was <1>{{title}}</1> by
     <2>{{artist}}</2> from <3>{{year}}</3>.
@@ -210,8 +246,8 @@ otherClaimedHitBelonging: >-
     <4>{{belongs_to}}</4>.
 otherGuessHeading: You're now guessing for <0>{{player}}</0>
 otherInterceptHeading: You can now make another guess for <0>{{player}}</0>
-otherJoinedGame: "{{player}} joined the game"
-otherLeftGame: "{{player}} left the game"
+otherJoinedGame: '{{player}} joined the game'
+otherLeftGame: '{{player}} left the game'
 otherReceivedToken: >-
     {{player}} received a token for guessing artist and title of this hit
     correctly
@@ -222,7 +258,7 @@ otherSkippedHitBelonging: >-
     <0>{{player}}</0> skipped this hit! This was <1>{{title}}</1> by
     <2>{{artist}}</2> from <3>{{year}}</3>. You might know this song from
     <4>{{belongs_to}}</4>.
-otherWins: "{{player}} is the winner of this game!"
+otherWins: '{{player}} is the winner of this game!'
 ownedBy: >-
     This unofficial version is based on the original Hitster card game which is
     owned by <0>Koninklijke Jumbo B.V.</0>.
@@ -233,15 +269,22 @@ playHit: Play hit
 playOrStopHit: Play or stop hit
 playOrStopHitShortcut: Alt+Shift+H
 playbackOffset: Playback offset
-playerStatsNotification: "{{player}}: {{hits}} hits, {{tokens}} tokens"
+playbackPlaying: Playing now
+playbackReady: Ready to play
+playbackUnavailable: Waiting for the next song
+playerCardLabel: Player {{player}}
+playerStatsNotification: '{{player}}: {{hits}} hits, {{tokens}} tokens'
 player_one: Player
 player_other: Players
+playingAs: Playing as
 previous: Previous
 privateGame: Private game
+privateGameDescription: Share the room code with friends you want to invite.
 privateGameShortcut: Alt+Shift+R
-processing_one: "{{hits}} processing"
-processing_other: "{{hits}} processing"
+processing_one: '{{hits}} processing'
+processing_other: '{{hits}} processing'
 publicGame: Public game
+publicGameDescription: Anyone can discover and join this room.
 publicGameShortcut: Alt+Shift+U
 randomPacksLabel: Select random packs
 register: Register
@@ -256,6 +299,13 @@ reorderInstructions: >-
     to cancel.
 repeatPassword: Repeat password
 reportIssue: Report issue
+roomRoster: Room roster
+roomStatus: Room status
+roundActions: Round actions
+roundStatusConfirming: Confirm {{player}}'s song knowledge
+roundStatusGuessing: '{{player}} is placing the mystery song'
+roundStatusIntercepting: Interception is open after {{player}}'s guess
+roundStatusOpen: Start the game to begin the next round
 running: Running
 save: Save
 search: Search
@@ -269,9 +319,11 @@ selectNoSlotShortcut: Alt+Shift+Backspace
 selectPreviousSlot: Select previous slot
 selectPreviousSlotShortcut: Alt+Shift+Up arrow
 selectSlotFirst: Select a slot first
+selected: Selected
 settings: Settings
 sfxVolume: SFX Volume
 showResults: Show result {{start}} to {{end}} out of {{total}}
+skip: Skip
 skipHit: Skip this hit by paying one token
 skipHitNoToken: You need to pay a token to skip a hit
 skipHitNotGuessing: Only the guessing player can skip a hit
@@ -285,13 +337,14 @@ speakPlayerInfoShortcut: Alt+Shift+{{player}}
 startGame: Start game
 startGameNotEnoughPlayers: At least two players must be part of a game
 startGameShortcut: Alt+Shift+S
+startPlaying: Start playing
 startTokens: Start tokens
 state: State
 statusHeading: Hitster is currently unavailable
 statusPreparingText: >-
     Hitster is currently preparing your hits. You'll be automatically redirected
     as soon as we are ready to play.
-statusProgressLabel: "{{downloaded}} out of {{all}} hits ready"
+statusProgressLabel: '{{downloaded}} out of {{all}} hits ready'
 statusTitle: Status
 stopGame: Stop game
 stopGameShortcut: Alt+Shift+S
@@ -300,23 +353,39 @@ submitGuess: Submit guess
 submitGuessShortcut: Alt+Shift+Return
 submitIssue: Submit issue
 submitting: Submitting...
+timeline: Timeline
+timelineUnavailable: No timeline available yet.
 title: Title
 token_one: Token
 token_other: Tokens
 type: Type
 username: Username
-version: "Version: {{version}}"
+version: 'Version: {{version}}'
+viewGame: View game
+viewHits: View hits
+viewHitsForPlayer: View hits for {{player}}
 volume: Volume
+waitingForMove: Waiting for the next move
 waitingForPlayerHeading_one: You are waiting for <0>{{player}}</0> to make their move
 waitingForPlayerHeading_other: You are waiting for <0>{{player}}</0> to make their move
-waitingText: "These are the possible slots:"
+waitingText: 'These are the possible slots:'
 welcome: Welcome
+welcomeDetailedGuide: Detailed guide
+welcomeListenText: Listen without seeing the title, artist, or release year.
+welcomeListenTitle: Listen to a mystery song
+welcomePacksError: We couldn't load the song packs. Please try again.
+welcomePacksRetry: Retry
+welcomeStep: Step {{current}} of {{total}}
 welcomeText: >-
     Welcome to the unofficial Hitster online card game! Here you will try to
     guess when a certain song was released, but don't worry, its not as hard as
     it sounds. Read on to find out what its all about.
+welcomeTimelineText: Decide where the song belongs among the hits you already know.
+welcomeTimelineTitle: Place it on the timeline
+welcomeWinText: Build your timeline to the game goal before everyone else.
+welcomeWinTitle: First to the goal wins
 year: Year
-"yes": "Yes"
+'yes': 'Yes'
 yesShortcut: Alt+Shift+Y
 youClaimedHit: >-
     You claimed a hit. This was <0>{{title}}</0> by <1>{{artist}}</1> from
@@ -338,5 +407,6 @@ youSkippedHitBelonging: >-
     You skipped this hit. This was <0>{{title}}</0> by <1>{{artist}}</1> from
     <2>{{year}}</2>. You might know this song from <3>{{belongs_to}}</3>.
 youWin: Congratulations, you are the winner!
+yourControls: Your controls
 youtubeUrl: YouTube URL
 youtubeUrlInvalid: Invalid YouTube URL
