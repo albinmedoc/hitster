@@ -1,10 +1,11 @@
 import { detect } from "detect-browser"
+import type { Ref } from "react"
 import Button from "react-bootstrap/Button"
 import { useTranslation } from "react-i18next"
 import {
     BsBoxArrowInRight,
-    BsBoxArrowRight,
     BsGear,
+    BsPerson,
     BsPersonPlus,
     BsPlayFill,
     BsStopFill,
@@ -17,6 +18,9 @@ interface GameActionsProps {
     state: GameState
     playerCount: number
     roomState: GameRoomState
+    showPlayers: boolean
+    playersButtonRef?: Ref<HTMLButtonElement>
+    onOpenPlayers: (opener: HTMLButtonElement) => void
     onJoinOrLeave: () => void
     onStartOrStop: () => void
     onOpenSettings: () => void
@@ -28,6 +32,9 @@ export default function GameActions({
     state,
     playerCount,
     roomState,
+    showPlayers,
+    playersButtonRef,
+    onOpenPlayers,
     onJoinOrLeave,
     onStartOrStop,
     onOpenSettings,
@@ -42,29 +49,27 @@ export default function GameActions({
     const startStopLabel = isOpen ? t("startGame") : t("stopGame")
     const startStopReason =
         playerCount < 2 ? t("startGameNotEnoughPlayers") : null
-    const addPlayerReason =
-        mode !== GameMode.Local
-            ? t("addPlayerNotLocalGameShort")
-            : !isOpen
-              ? t("addPlayerNotWaitingShort")
-              : null
+    const addPlayerReason = !isOpen ? t("addPlayerNotWaitingShort") : null
 
     return (
-        <section className="game-actions" aria-labelledby="game-actions-title">
-            <div className="game-actions__heading">
-                <span className="game-section__eyebrow">
-                    {t("yourControls")}
-                </span>
-                <h2 id="game-actions-title">{t("gameActionsHeading")}</h2>
-            </div>
+        <section className="game-actions" aria-label={t("gameActionsHeading")}>
             <div className="game-actions__buttons">
+                <Button
+                    ref={playersButtonRef}
+                    variant="outline-primary"
+                    aria-haspopup="dialog"
+                    aria-expanded={showPlayers}
+                    onClick={(event) => onOpenPlayers(event.currentTarget)}
+                >
+                    <BsPerson aria-hidden="true" />
+                    {t("playersButton", { total: playerCount })}
+                </Button>
                 {roomState.isParticipant ? (
                     <Button
                         variant="outline-primary"
                         onClick={onJoinOrLeave}
                         aria-keyshortcuts={t("leaveGameShortcut")}
                     >
-                        <BsBoxArrowRight aria-hidden="true" />
                         {t("leaveGame")}
                     </Button>
                 ) : (
@@ -117,42 +122,46 @@ export default function GameActions({
                     </div>
                 ) : null}
 
-                <Button
-                    variant="outline-primary"
-                    aria-expanded={false}
-                    aria-keyshortcuts={t("gameSettingsShortcut")}
-                    aria-label={
-                        detect()?.name === "firefox"
-                            ? `${t("gameSettingsShortcut")} ${t("gameSettings")}`
-                            : undefined
-                    }
-                    onClick={onOpenSettings}
-                >
-                    <BsGear aria-hidden="true" />
-                    {t("gameSettings")}
-                </Button>
-
-                <div className="game-action-group">
+                {roomState.isCreator && (
                     <Button
                         variant="outline-primary"
-                        disabled={!roomState.canAddLocalPlayer}
-                        aria-expanded={false}
-                        aria-describedby={
-                            addPlayerReason
-                                ? "add-player-requirement"
+                        aria-haspopup="dialog"
+                        aria-keyshortcuts={t("gameSettingsShortcut")}
+                        aria-label={
+                            detect()?.name === "firefox"
+                                ? `${t("gameSettingsShortcut")} ${t("gameSettings")}`
                                 : undefined
                         }
-                        onClick={onAddLocalPlayer}
+                        onClick={onOpenSettings}
                     >
-                        <BsPersonPlus aria-hidden="true" />
-                        {t("addPlayer")}
+                        <BsGear aria-hidden="true" />
+                        {t("gameSettings")}
                     </Button>
-                    {addPlayerReason ? (
-                        <small id="add-player-requirement">
-                            {addPlayerReason}
-                        </small>
-                    ) : null}
-                </div>
+                )}
+
+                {mode === GameMode.Local && (
+                    <div className="game-action-group">
+                        <Button
+                            variant="outline-primary"
+                            disabled={!roomState.canAddLocalPlayer}
+                            aria-haspopup="dialog"
+                            aria-describedby={
+                                addPlayerReason
+                                    ? "add-player-requirement"
+                                    : undefined
+                            }
+                            onClick={onAddLocalPlayer}
+                        >
+                            <BsPersonPlus aria-hidden="true" />
+                            {t("addPlayer")}
+                        </Button>
+                        {addPlayerReason ? (
+                            <small id="add-player-requirement">
+                                {addPlayerReason}
+                            </small>
+                        ) : null}
+                    </div>
+                )}
             </div>
             {roomState.leaveRequiresConfirmation ? (
                 <p className="game-actions__note">

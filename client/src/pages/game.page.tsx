@@ -7,7 +7,7 @@ import {
 } from "@rwh/keystrokes"
 import deepcopy from "deep-copy"
 import { detect } from "detect-browser"
-import { useCallback, useEffect, useMemo } from "react"
+import { useCallback, useEffect, useMemo, useRef } from "react"
 import Button from "react-bootstrap/Button"
 import ButtonGroup from "react-bootstrap/ButtonGroup"
 import Dropdown from "react-bootstrap/Dropdown"
@@ -49,10 +49,10 @@ import AddLocalPlayerScreen from "./game/add-local-player"
 import GameEndScreen from "./game/end-screen"
 import GameActions from "./game/game-actions"
 import GameHeader from "./game/game-header"
-import { deriveGameRoomState } from "./game/game-state"
+import { deriveGameRoomState, deriveGameRoundState } from "./game/game-state"
 import { HitPlayer } from "./game/hit-player"
 import LeaveGameQuestion from "./game/leave-game-question"
-import PlayerRoster from "./game/player-roster"
+import PlayersModal, { type PlayerFocusRequest } from "./game/players-modal"
 import RoundPanel from "./game/round-panel"
 import GameSettings from "./game/settings"
 import SlotSelector from "./game/slot-selector"
@@ -62,19 +62,19 @@ export default function Game() {
     const { user, showError } = useContext()
     const [game, setGame] = useImmer(useLoaderData() as GameEntity)
     const [hitSrc, setHitSrc] = useImmer("")
-    const [openedHitsPlayerId, setOpenedHitsPlayerId] = useImmer<string | null>(
-        null,
-    )
-    const [gameEndedState, setGameEndedState] = useImmer<GameEntity | null>(
-        null,
-    )
+    const [showPlayers, setShowPlayers] = useImmer(false)
+    const playersButton = useRef<HTMLButtonElement>(null)
+    const playersOpener = useRef<HTMLElement | null>(null)
+    const [playerFocusRequest, setPlayerFocusRequest] =
+        useImmer<PlayerFocusRequest | null>(null)
+    const [gameResult, setGameResult] = useImmer<GameEndedData | null>(null)
     const [showSettings, setShowSettings] = useImmer<boolean>(false)
     const [showAddPlayer, setShowAddPlayer] = useImmer(false)
     const [showReportIssueModal, setShowReportIssueModal] = useImmer(false)
     const navigate = useNavigate()
     const { t } = useTranslation()
-    const [winner, setWinner] = useImmer<Player | null>(null)
     const modalShown = useModalShown()
+    const otherModalShown = useModalShown(".game-end-screen")
     const [showLeaveGameQuestion, setShowLeaveGameQuestion] = useImmer(false)
     const [showJoin, setShowJoin] = useImmer(false)
     const roomState = useMemo(
@@ -83,6 +83,51 @@ export default function Game() {
     )
 
     if (showJoin && !roomState.canJoin) setShowJoin(false)
+    if (showSettings && !roomState.isCreator) setShowSettings(false)
+    if (
+        showReportIssueModal &&
+        (game.hit === null || game.state === GameState.Open)
+    )
+        setShowReportIssueModal(false)
+
+    const roomOverlayOpen =
+        showPlayers ||
+        showJoin ||
+        showSettings ||
+        showAddPlayer ||
+        showReportIssueModal ||
+        showLeaveGameQuestion
+    const showGameEnd =
+        gameResult !== null && !roomOverlayOpen && !otherModalShown
+    const backgroundBlocked = roomOverlayOpen || showGameEnd || modalShown
+    const openPlayers = useCallback(
+        (opener: Element | null) => {
+            if (showPlayers) return
+            playersOpener.current =
+                opener instanceof HTMLElement ? opener : playersButton.current
+            setShowPlayers(true)
+        },
+        [showPlayers, setShowPlayers],
+    )
+    const focusPlayerStats = useCallback(
+        (playerId: string) => {
+            openPlayers(document.activeElement)
+            setPlayerFocusRequest({ playerId })
+        },
+        [openPlayers, setPlayerFocusRequest],
+    )
+
+    useEffect(() => {
+        if (showPlayers || !playersOpener.current) return
+        const opener = playersOpener.current
+        playersOpener.current = null
+        // Players has no exit animation. Wait for its unmount/focus-trap cleanup,
+        // and only restore lost focus, never focus another control has acquired.
+        if (document.activeElement !== document.body) return
+        if (opener.isConnected) opener.focus()
+        if (document.activeElement === document.body)
+            playersButton.current?.focus()
+    }, [showPlayers])
 
     const joinOrLeaveGame = useCallback(async () => {
         if (game.players.some((p) => p.id === user?.id))
@@ -178,16 +223,18 @@ export default function Game() {
                 } satisfies HitRevealedData)
 
             setGame((g) => {
-                if (ge.state === GameState.Open) {
-                    if (ge.winner !== undefined)
-                        g.players[
-                            g.players.findIndex(
-                                (p) => p.id === ge.winner?.id,
-                            ) as number
-                        ] = ge.winner
+                if (ge.state === GameState.Open && g.state !== GameState.Open) {
+                    // The Open payload resets the lobby roster. Preserve the active
+                    // scores, using the winner's payload for their final move.
+                    const finalGame = deepcopy(g)
+                    const winner = ge.winner ?? null
+                    if (winner)
+                        finalGame.players = finalGame.players.map((p) =>
+                            p.id === winner.id ? winner : p,
+                        )
                     EventManager.publish(Events.gameEnded, {
-                        game: deepcopy(g),
-                        winner: ge.winner ?? null,
+                        game: finalGame,
+                        winner,
                     } satisfies GameEndedData)
                 } else if (ge.state === GameState.Guessing) {
                     if (g.state === GameState.Open) {
@@ -231,16 +278,15 @@ export default function Game() {
 
         eventSource.addEventListener("leave", (e) => {
             const ge = GameEvent.parse(JSON.parse(e.data))
+            const player = ge.players?.[0]
+            if (!player) return
             EventManager.publish(Events.leftGame, {
-                player: (ge.players as Player[])[0],
+                player,
             } satisfies LeftGameData)
             setGame((g) => {
-                g.players.splice(
-                    g.players.findIndex(
-                        (p) => p.id === (ge.players as Player[])[0].id,
-                    ),
-                    1,
-                )
+                const index = g.players.findIndex((p) => p.id === player.id)
+                if (index === -1) return
+                g.players.splice(index, 1)
 
                 if (g.players.filter((p) => !p.virtual).length === 0)
                     navigate("/")
@@ -309,8 +355,7 @@ export default function Game() {
         const unsubscribeGameEnded = EventManager.subscribe(
             Events.gameEnded,
             (e: GameEndedData) => {
-                setGameEndedState(e.game)
-                setWinner(e.winner)
+                setGameResult((pending) => pending ?? e)
             },
         )
 
@@ -325,7 +370,7 @@ export default function Game() {
         // this is by way no good practice, please don't do this at home kids
         // we're waiting for useEffectEvent to become stable
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [navigate, setGame, setGameEndedState, setHitSrc, setWinner])
+    }, [navigate, setGame, setGameResult, setHitSrc])
 
     // register keystrokes
     useEffect(() => {
@@ -350,7 +395,7 @@ export default function Game() {
         const handleShowSettings = {
             onPressed: (e: BrowserKeyComboEvent) => {
                 e.finalKeyEvent.preventDefault()
-                setShowSettings(true)
+                if (roomState.isCreator) setShowSettings(true)
             },
         }
         const handleSkipHit = {
@@ -360,7 +405,7 @@ export default function Game() {
             },
         }
 
-        if (!modalShown && !showJoin) {
+        if (!backgroundBlocked) {
             if (game.players.some((p) => p.id === user?.id))
                 bindKeyCombo("alt + shift + q", handleLeaveGame)
             else if (roomState.canJoin)
@@ -368,7 +413,8 @@ export default function Game() {
 
             bindKeyCombo("alt + shift + s", handleStartOrStopGame)
             bindKeyCombo("alt + shift + i", handleSkipHit)
-            bindKeyCombo("alt + shift + e", handleShowSettings)
+            if (roomState.isCreator)
+                bindKeyCombo("alt + shift + e", handleShowSettings)
         }
 
         return () => {
@@ -384,24 +430,43 @@ export default function Game() {
         game.state,
         game.players,
         joinOrLeaveGame,
-        modalShown,
+        backgroundBlocked,
         roomState.canJoin,
-        showJoin,
+        roomState.isCreator,
         setShowSettings,
         skipHit,
         startOrStopGame,
         user,
     ])
 
-    const turnPlayer = game.players.find((player) => player.turn_player)
-    const roundStatus =
-        game.state === GameState.Open
-            ? t("roundStatusOpen")
-            : game.state === GameState.Guessing
-              ? t("roundStatusGuessing", { player: turnPlayer?.name })
-              : game.state === GameState.Intercepting
-                ? t("roundStatusIntercepting", { player: turnPlayer?.name })
-                : t("roundStatusConfirming", { player: turnPlayer?.name })
+    const round = deriveGameRoundState(game, user?.id)
+    const { turnPlayer } = round
+    const confirmer = game.players.find(
+        (p) => p.state === PlayerState.Confirming,
+    )
+    let roundStatus = t("gameNotStarted")
+    if (game.state !== GameState.Open) {
+        if (!turnPlayer) roundStatus = t("waitingForMove")
+        else {
+            const player = turnPlayer.name
+            if (
+                game.state === GameState.Guessing &&
+                turnPlayer.state === PlayerState.Guessing
+            )
+                roundStatus = t("roundStatusGuessing", { player })
+            else if (
+                game.state === GameState.Intercepting &&
+                game.players.some((p) => p.state === PlayerState.Intercepting)
+            )
+                roundStatus = t("roundStatusIntercepting", { player })
+            else if (game.state === GameState.Confirming && confirmer)
+                roundStatus = t("roundStatusConfirming", {
+                    player,
+                    confirmer: confirmer.name,
+                })
+            else roundStatus = t("roundStatusWaiting", { player })
+        }
+    }
 
     return (
         <>
@@ -414,7 +479,18 @@ export default function Game() {
                 </title>
             </Helmet>
             <PageShell>
-                <div className="game-page">
+                <div
+                    className="game-page"
+                    onClickCapture={(event) => {
+                        if (
+                            backgroundBlocked &&
+                            event.currentTarget.contains(event.target as Node)
+                        ) {
+                            event.preventDefault()
+                            event.stopPropagation()
+                        }
+                    }}
+                >
                     <FA>
                         <GameHeader
                             gameId={game.id}
@@ -430,24 +506,32 @@ export default function Game() {
                             state={game.state}
                             playerCount={game.players.length}
                             roomState={roomState}
+                            showPlayers={showPlayers}
+                            playersButtonRef={playersButton}
+                            onOpenPlayers={openPlayers}
                             onJoinOrLeave={() => void joinOrLeaveGame()}
                             onStartOrStop={() => void startOrStopGame()}
                             onOpenSettings={() => setShowSettings(true)}
                             onAddLocalPlayer={() => setShowAddPlayer(true)}
                         />
-                        <PlayerRoster
+                    </div>
+                    {showPlayers && (
+                        <PlayersModal
                             gameId={game.id}
                             players={game.players}
                             currentUserId={user?.id ?? null}
                             isCreator={roomState.isCreator}
-                            openedHitsPlayerId={openedHitsPlayerId}
-                            onShowHits={setOpenedHitsPlayerId}
-                            onHideHits={() => setOpenedHitsPlayerId(null)}
+                            hasActiveTurn={game.state !== GameState.Open}
+                            focusRequest={playerFocusRequest}
+                            onHide={() => {
+                                setShowPlayers(false)
+                                setPlayerFocusRequest(null)
+                            }}
                             onKick={(playerId) =>
                                 void gameService.kickPlayer(game.id, playerId)
                             }
                         />
-                    </div>
+                    )}
 
                     {showJoin && roomState.canJoin && (
                         <PlayerNameModal
@@ -460,14 +544,14 @@ export default function Game() {
                     <LeaveGameQuestion
                         show={showLeaveGameQuestion}
                         onHide={(yes: boolean) => {
-                            if (yes)
+                            if (yes && roomState.canLeave)
                                 void (async () =>
                                     await gameService.leave(game.id))()
                             setShowLeaveGameQuestion(false)
                         }}
                     />
                     <GameSettings
-                        show={showSettings}
+                        show={showSettings && roomState.isCreator}
                         game={game}
                         editable={roomState.canEdit}
                         onHide={() => setShowSettings(false)}
@@ -482,6 +566,7 @@ export default function Game() {
 
                     <RoundPanel
                         status={roundStatus}
+                        hasTurn={game.state !== GameState.Open && !!turnPlayer}
                         playback={
                             <>
                                 <h3 className="now-playing__heading">
@@ -570,7 +655,16 @@ export default function Game() {
                                 />
                             </>
                         }
-                        timeline={<SlotSelector game={game} />}
+                        move={
+                            <SlotSelector
+                                key={`${game.state}:${turnPlayer?.id ?? ""}:${round.action}:${round.actionPlayer?.id ?? ""}`}
+                                game={game}
+                                round={round}
+                                backgroundBlocked={backgroundBlocked}
+                                playersModalOpen={showPlayers}
+                                onReadPlayerStats={focusPlayerStats}
+                            />
+                        }
                         actions={
                             <div className="round-actions">
                                 {user?.permissions.write_issues &&
@@ -685,15 +779,12 @@ export default function Game() {
                             </div>
                         }
                     />
-                    {gameEndedState !== null ? (
+                    {showGameEnd ? (
                         <GameEndScreen
-                            game={gameEndedState}
+                            game={gameResult.game}
                             show={true}
-                            winner={winner}
-                            onHide={() => {
-                                setGameEndedState(null)
-                                setWinner(null)
-                            }}
+                            winner={gameResult.winner}
+                            onHide={() => setGameResult(null)}
                         />
                     ) : null}
                 </div>

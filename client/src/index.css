@@ -85,6 +85,25 @@ body {
     min-height: 100vh;
 }
 
+/* A classic scrollbar leaves less than 320px even in a 320px viewport. */
+html:has(.game-page),
+body:has(.game-page) {
+    min-width: 0;
+}
+
+/* Keep game notifications below the Bootstrap modal backdrop (1050). */
+body:has(.game-page):has(.modal[aria-modal="true"]) .Toastify__toast-container {
+    z-index: 1049;
+}
+
+@media (max-width: 480px) {
+    /* Fit between the safe-area insets without counting the scrollbar. */
+    body:has(.game-page) .Toastify__toast-container--top-right {
+        right: env(safe-area-inset-right, 0px);
+        width: auto;
+    }
+}
+
 :focus-visible {
     outline: 2px solid var(--hitster-focus-light);
     outline-offset: 2px;
@@ -589,7 +608,6 @@ body {
 
 .game-header,
 .game-actions,
-.player-roster,
 .game-round {
     min-width: 0;
     border: 1px solid var(--hitster-border);
@@ -651,35 +669,37 @@ body {
 }
 
 .game-page__overview {
-    display: grid;
-    gap: 1rem;
+    min-width: 0;
 }
 
-.game-actions,
-.player-roster,
 .game-round {
     padding: 1.15rem;
 }
 
-.game-actions__heading h2,
-.player-roster__heading h2,
 .game-round h2 {
     margin: 0.25rem 0 0;
     font-size: clamp(1.35rem, 6vw, 1.9rem);
 }
 
+.game-actions {
+    padding: 0.75rem;
+}
+
 .game-actions__buttons {
-    display: grid;
-    gap: 0.75rem;
-    margin-top: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5rem;
 }
 
 .game-actions__buttons .btn {
     min-height: 44px;
+    min-width: 44px;
 }
 
 .player-card__actions .btn {
     min-height: 44px;
+    min-width: 44px;
 }
 
 .game-actions__buttons .btn,
@@ -695,10 +715,8 @@ body {
 .game-action-group {
     display: grid;
     gap: 0.35rem;
-}
-
-.game-action-group .btn {
-    width: 100%;
+    max-width: min(100%, 16rem);
+    justify-items: start;
 }
 
 .game-action-group small,
@@ -708,39 +726,38 @@ body {
 }
 
 .game-actions__note {
-    margin: 1rem 0 0;
+    margin: 0.5rem 0 0;
     font-size: 0.85rem;
 }
 
-.player-roster__heading {
-    display: flex;
-    align-items: end;
-    justify-content: space-between;
-    gap: 1rem;
+.players-modal {
+    --bs-modal-width: 42rem;
 }
 
-.player-roster__count {
-    min-width: 2rem;
-    height: 2rem;
-    display: grid;
-    place-items: center;
-    border-radius: 999px;
-    color: var(--hitster-primary);
-    background: rgb(var(--hitster-primary-rgb) / 12%);
-    font-weight: 800;
+.players-modal .btn-close {
+    box-sizing: border-box;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    margin-block: 0;
+}
+
+.game-actions__buttons .btn:focus-visible,
+.players-modal :is(.btn, .btn-close, .player-card, a):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
 }
 
 .player-roster__list {
     display: grid;
-    gap: 0.75rem;
-    margin-top: 1rem;
+    gap: 0.5rem;
 }
 
 .player-card {
     min-width: 0;
     display: grid;
-    gap: 0.85rem;
-    padding: 1rem;
+    gap: 0.5rem;
+    padding: 0.75rem;
     border: 1px solid var(--hitster-border);
     border-radius: 1rem;
     background: var(--hitster-surface-soft);
@@ -807,13 +824,48 @@ body {
 }
 
 .player-card__actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
 }
 
-.player-card__actions .btn:only-child {
+.players-modal .won-hits {
+    display: grid;
+    gap: 0.5rem;
+    list-style: none;
+    padding: 0;
+    margin: 0;
     grid-column: 1 / -1;
+}
+
+.players-modal .won-hit {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    border-top: 1px solid var(--hitster-border);
+    padding-top: 0.5rem;
+}
+
+.players-modal .won-hit__details {
+    min-width: 0;
+    flex: 1 1 10rem;
+    display: grid;
+    overflow-wrap: anywhere;
+}
+
+.players-modal .won-hit__play,
+.players-modal .won-hit__details a {
+    min-width: 44px;
+    min-height: 44px;
+}
+
+.players-modal .won-hit__details a {
+    display: flex;
+    align-items: center;
+    justify-self: start;
+    max-width: 100%;
 }
 
 .game-round > p {
@@ -977,6 +1029,7 @@ body {
     border: 1px solid var(--hitster-border);
     border-radius: 0.85rem;
     background: var(--hitster-surface-soft);
+    cursor: pointer;
     font-weight: 800;
 }
 
@@ -1165,23 +1218,12 @@ body {
         justify-content: flex-end;
     }
 
-    .game-page__overview {
-        grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.55fr);
-        align-items: start;
-    }
-
-    .game-actions {
-        position: sticky;
-        top: 5.5rem;
-    }
-
-    .player-card {
-        grid-template-columns: minmax(0, 1.25fr) minmax(11rem, 0.8fr) auto;
+    .players-modal .player-card {
+        grid-template-columns: minmax(0, 1.25fr) minmax(8rem, 0.8fr) minmax(
+                0,
+                auto
+            );
         align-items: center;
-    }
-
-    .player-card__actions {
-        min-width: 13rem;
     }
 }
 

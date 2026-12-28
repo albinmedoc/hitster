@@ -278,6 +278,7 @@ playbackReady: Bereit zum Abspielen
 playbackUnavailable: Der nächste Song wird vorbereitet
 playerCardLabel: Spieler {{player}}
 playerStatsNotification: '{{player}}: {{hits}} Hits, {{tokens}} Chips'
+playersButton: Spieler ({{total}})
 player_one: Spieler
 player_other: Spieler
 previous: Vorherige
@@ -305,10 +306,10 @@ roomPlayerNameSubmitFailed: Der Vorgang konnte nicht abgeschlossen werden. Versu
 roomRoster: Spielerliste
 roomStatus: Raumstatus
 roundActions: Rundenaktionen
-roundStatusConfirming: Bestätigt das Songwissen von {{player}}
+roundStatusConfirming: '{{confirmer}} bestätigt, ob {{player}} den Song kannte'
 roundStatusGuessing: '{{player}} ordnet den unbekannten Song ein'
 roundStatusIntercepting: Nach {{player}}s Vermutung kann widersprochen werden
-roundStatusOpen: Starte das Spiel für die nächste Runde
+roundStatusWaiting: Warten auf den nächsten Schritt in {{player}}s Runde
 running: läuft
 save: Speichern
 search: Suche

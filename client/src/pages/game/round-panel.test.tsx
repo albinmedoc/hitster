@@ -7,8 +7,9 @@ describe("RoundPanel", () => {
         render(
             <RoundPanel
                 status="Bea is intercepting"
+                hasTurn={true}
                 playback={<button>Play mystery song</button>}
-                timeline={<div>Timeline choices</div>}
+                move={<div>Timeline choices</div>}
                 actions={<button>Skip song</button>}
             />,
         )
@@ -29,8 +30,9 @@ describe("RoundPanel", () => {
         render(
             <RoundPanel
                 status="Alex is choosing a place on the timeline"
+                hasTurn={true}
                 playback={<button>Play mystery song</button>}
-                timeline={<div>Timeline choices</div>}
+                move={<div>Timeline choices</div>}
                 actions={<button>Skip song</button>}
             />,
         )
@@ -45,9 +47,7 @@ describe("RoundPanel", () => {
         ).toContainElement(
             screen.getByRole("button", { name: "Play mystery song" }),
         )
-        expect(
-            within(panel).getByRole("group", { name: "Timeline" }),
-        ).toHaveTextContent("Timeline choices")
+        expect(within(panel).getByText("Timeline choices")).toBeInTheDocument()
         expect(
             within(panel).getByRole("group", { name: "Round actions" }),
         ).toContainElement(screen.getByRole("button", { name: "Skip song" }))

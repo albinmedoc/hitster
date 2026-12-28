@@ -19,9 +19,14 @@ export default function GameEndScreen({
     const { user } = useContext()
 
     return (
-        <Modal show={show} onHide={onHide}>
+        <Modal
+            show={show}
+            onHide={onHide}
+            className="game-end-screen"
+            aria-labelledby="game-end-title"
+        >
             <Modal.Header closeButton closeLabel={t("close")}>
-                <Modal.Title>{t("gameEnded")}</Modal.Title>
+                <Modal.Title id="game-end-title">{t("gameEnded")}</Modal.Title>
             </Modal.Header>
             <Modal.Body>
                 <h2 className="h4">

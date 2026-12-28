@@ -5,21 +5,9 @@ import { PlayerState, type Player } from "../../entities"
 import PlayerRoster from "./player-roster"
 
 vi.mock("./hits-view", () => ({
-    default: ({
-        show,
-        player,
-        onHide,
-    }: {
-        show: boolean
-        player: Player
-        onHide: () => void
-    }) =>
-        show ? (
-            <div data-testid={`hits-${player.id}`}>
-                Open hits
-                <button onClick={onHide}>Hide hits for {player.name}</button>
-            </div>
-        ) : null,
+    default: ({ player }: { player: Player }) => (
+        <div data-testid={`hits-${player.id}`}>Open hits</div>
+    ),
 }))
 
 const hostId = "00000000-0000-4000-8000-000000000001"
@@ -143,13 +131,15 @@ describe("PlayerRoster", () => {
         ).not.toBeInTheDocument()
     })
 
-    it("routes the open hits view hide action to onHideHits", async () => {
+    it("collapses inline hits from the expanded player button", async () => {
         const props = renderRoster({ openedHitsPlayerId: hostId })
         const user = userEvent.setup()
 
-        await user.click(
-            screen.getByRole("button", { name: "Hide hits for Mina" }),
-        )
+        const toggle = screen.getByRole("button", {
+            name: "View hits for Mina",
+        })
+        expect(toggle).toHaveAttribute("aria-expanded", "true")
+        await user.click(toggle)
 
         expect(props.onHideHits).toHaveBeenCalledOnce()
         expect(props.onShowHits).not.toHaveBeenCalled()

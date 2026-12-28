@@ -1,8 +1,10 @@
 import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { MemoryRouter } from "react-router"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import type { Hit } from "../../entities"
+import { PlayerState, type Hit, type Player } from "../../entities"
 import { HitPlayer } from "./hit-player"
+import HitsView from "./hits-view"
 
 const audio = vi.hoisted(() => ({
     sfxVolume: "0",
@@ -155,5 +157,61 @@ describe("HitPlayer", () => {
         expect(screen.getByText("David Bowie")).toBeInTheDocument()
         expect(screen.getByText("1977")).toBeInTheDocument()
         expect(screen.queryByText("Mystery song")).toBeNull()
+    })
+
+    it("only loads won-hit samples on demand, stops peers after an update, and pauses on removal", async () => {
+        Object.defineProperty(navigator, "userActivation", {
+            configurable: true,
+            value: { hasBeenActive: true },
+        })
+        const player: Player = {
+            id: "00000000-0000-4000-8000-000000000001",
+            name: "Alex",
+            state: PlayerState.Waiting,
+            creator: true,
+            hits: [
+                { ...revealedHit, title: "First sample" },
+                {
+                    ...revealedHit,
+                    id: "00000000-0000-4000-8000-000000000011",
+                    title: "Second sample",
+                },
+            ],
+            tokens: 2,
+            turn_player: false,
+            guess: null,
+            slots: [],
+            virtual: false,
+        }
+        const actions = userEvent.setup()
+        const { rerender, unmount } = render(
+            <HitsView player={player} gameId="party" />,
+            { wrapper: MemoryRouter },
+        )
+        expect(audio.instances).toHaveLength(0)
+        await actions.click(
+            screen.getByRole("button", { name: "Play hit: First sample" }),
+        )
+        expect(audio.instances).toHaveLength(1)
+        expect(audio.instances[0].play).toHaveBeenCalledOnce()
+
+        rerender(
+            <HitsView
+                player={{
+                    ...player,
+                    tokens: 3,
+                    hits: [...player.hits].reverse(),
+                }}
+                gameId="party"
+            />,
+        )
+        await actions.click(
+            screen.getByRole("button", { name: "Play hit: Second sample" }),
+        )
+        expect(audio.instances).toHaveLength(2)
+        expect(audio.instances[0].pause).toHaveBeenCalledOnce()
+        expect(audio.instances[1].play).toHaveBeenCalledOnce()
+        unmount()
+        expect(audio.instances[1].pause).toHaveBeenCalledOnce()
     })
 })

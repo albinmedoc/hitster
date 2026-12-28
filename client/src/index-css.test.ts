@@ -114,9 +114,9 @@ describe("game room responsive scope", () => {
             "min-height: 44px",
         )
         expect(rule(".player-card__actions .btn")).toContain("min-height: 44px")
-        expect(stylesheet).toMatch(
-            /@media \(min-width: 62rem\)[\s\S]*?\.game-page__overview\s*\{[\s\S]*?grid-template-columns:/,
-        )
+        expect(rule(".game-actions__buttons")).toContain("flex-wrap: wrap")
+        expect(rule(".players-modal .btn-close")).toContain("width: 44px")
+        expect(rule(".players-modal .btn-close")).toContain("height: 44px")
     })
 
     it("keeps the active round intrinsically mobile-safe with touch-sized controls", () => {
