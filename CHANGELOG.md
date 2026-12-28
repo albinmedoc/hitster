@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v2.1.0] - 2026-12-28
+
 ## [v2.0.0] - 2026-12-28
 
 ### Added
@@ -130,7 +132,9 @@ Immediate re-release of 2025.7.23-1 due to a typo in hits.
 -   [Add local player modal no longer requires you to press the "Add" button, you can also just press return within the input box now (#15)](https://github.com/Timtam/hitster/issues/15)
 -   [New versioning (mixture of release date and semver) + changelog #17)](https://github.com/Timtam/hitster/issues/17)
 
-[Unreleased]: https://github.com/albinmedoc/hitster/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/albinmedoc/hitster/compare/v2.1.0...HEAD
+
+[v2.1.0]: https://github.com/albinmedoc/hitster/compare/v2.0.0...v2.1.0
 
 [v2.0.0]: https://github.com/albinmedoc/hitster/compare/2025.12.16-1...v2.0.0
 
