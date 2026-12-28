@@ -3,6 +3,7 @@ import LanguageDetector from "i18next-browser-languagedetector"
 import { initReactI18next } from "react-i18next"
 import de from "./locale/de.yml"
 import en from "./locale/en.yml"
+import sv from "./locale/sv.yml"
 
 i18n.use(LanguageDetector)
     .use(initReactI18next)
@@ -14,5 +15,6 @@ i18n.use(LanguageDetector)
         resources: {
             en: { translation: { ...en } },
             de: { translation: { ...de } },
+            sv: { translation: { ...sv } },
         }, // Where we're gonna put translations' files
     })
