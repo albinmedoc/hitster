@@ -37,6 +37,15 @@ export default function Navigation({ user }: { user: User | null }) {
     const [popoverTarget, setPopoverTarget] = useState<HTMLElement | null>(null)
     const popoverRef = useRef<HTMLDivElement | null>(null)
     const isProcessing = hitsStatus.downloading > 0 || hitsStatus.processing > 0
+    const administrator =
+        user &&
+        !user.virtual &&
+        (user.permissions.write_hits ||
+            user.permissions.write_packs ||
+            user.permissions.read_issues ||
+            user.permissions.delete_issues)
+            ? user
+            : null
 
     useEffect(() => {
         const unsubscribe = EventManager.subscribe(
@@ -96,15 +105,17 @@ export default function Navigation({ user }: { user: User | null }) {
                     </Nav>
 
                     <div className="app-navigation__actions" ref={popoverRef}>
-                        <span
-                            className="app-navigation__identity"
-                            title={user?.name}
-                        >
-                            <span className="app-navigation__identity-label">
-                                {user?.virtual ? t("playingAs") : t("account")}
+                        {administrator && (
+                            <span
+                                className="app-navigation__identity"
+                                title={administrator.name}
+                            >
+                                <span className="app-navigation__identity-label">
+                                    {t("account")}
+                                </span>
+                                <strong>{administrator.name}</strong>
                             </span>
-                            <strong>{user?.name}</strong>
-                        </span>
+                        )}
                         <Button
                             type="button"
                             variant="link"
@@ -211,12 +222,14 @@ export default function Navigation({ user }: { user: User | null }) {
                     </Offcanvas.Title>
                 </Offcanvas.Header>
                 <Offcanvas.Body>
-                    <div className="app-menu__identity">
-                        <span>
-                            {user?.virtual ? t("playingAs") : t("account")}
-                        </span>
-                        <strong title={user?.name}>{user?.name}</strong>
-                    </div>
+                    {administrator && (
+                        <div className="app-menu__identity">
+                            <span>{t("account")}</span>
+                            <strong title={administrator.name}>
+                                {administrator.name}
+                            </strong>
+                        </div>
+                    )}
 
                     <Nav className="app-menu__nav">
                         <Nav.Link as={NavLink} to="/" onClick={closeMenu}>
@@ -236,38 +249,13 @@ export default function Navigation({ user }: { user: User | null }) {
                         </Button>
                     </Nav>
 
-                    <div className="app-menu__account">
-                        {user?.virtual === false ? (
-                            <>
-                                <Button
-                                    variant="outline-primary"
-                                    onClick={logout}
-                                >
-                                    {t("logout")}
-                                </Button>
-                                <span className="text-body-secondary">
-                                    {t("deleteAccount")}
-                                </span>
-                            </>
-                        ) : (
-                            <>
-                                <NavLink
-                                    to="/login"
-                                    className="btn btn-primary"
-                                    onClick={closeMenu}
-                                >
-                                    {t("login")}
-                                </NavLink>
-                                <NavLink
-                                    to="/register"
-                                    className="btn btn-outline-primary"
-                                    onClick={closeMenu}
-                                >
-                                    {t("register")}
-                                </NavLink>
-                            </>
-                        )}
-                    </div>
+                    {administrator && (
+                        <div className="app-menu__account">
+                            <Button variant="outline-primary" onClick={logout}>
+                                {t("logout")}
+                            </Button>
+                        </div>
+                    )}
 
                     <footer className="app-menu__footer">
                         <p>

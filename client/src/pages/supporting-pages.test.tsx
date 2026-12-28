@@ -10,7 +10,6 @@ import ErrorPage from "./error-page"
 import hitSource from "./hit.page.tsx?raw"
 import Login from "./login.page"
 import loginSource from "./login.page.tsx?raw"
-import registrationSource from "./registration.page.tsx?raw"
 
 const routeError = vi.hoisted(() => ({
     current: undefined as unknown,
@@ -35,7 +34,6 @@ describe("supporting page semantic wrappers", () => {
         Hit: hitSource,
         CreateHit: createHitSource,
         Login: loginSource,
-        Registration: registrationSource,
         ErrorPage: errorPageSource,
     }
 
@@ -59,11 +57,11 @@ describe("supporting page semantic wrappers", () => {
         )
 
         expect(
-            screen.getByRole("heading", { name: "Login" }),
+            screen.getByRole("heading", { name: "Administrator login" }),
         ).toBeInTheDocument()
         expect(container.querySelector(".support-page")).toBeInTheDocument()
         expect(container.querySelector(".form-shell")).toContainElement(
-            screen.getByRole("button", { name: "Login" }),
+            screen.getByRole("button", { name: "Administrator login" }),
         )
         expect(container.querySelectorAll("main")).toHaveLength(1)
     })

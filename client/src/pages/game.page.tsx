@@ -42,6 +42,7 @@ import {
 } from "../events"
 import FA from "../focus-anchor"
 import { useModalShown } from "../hooks"
+import PlayerNameModal from "../modals/player-name"
 import ReportHitIssueModal from "../modals/report-hit-issue"
 import GameService from "../services/games.service"
 import AddLocalPlayerScreen from "./game/add-local-player"
@@ -75,22 +76,26 @@ export default function Game() {
     const [winner, setWinner] = useImmer<Player | null>(null)
     const modalShown = useModalShown()
     const [showLeaveGameQuestion, setShowLeaveGameQuestion] = useImmer(false)
+    const [showJoin, setShowJoin] = useImmer(false)
     const roomState = useMemo(
         () => deriveGameRoomState(game, user?.id),
         [game, user?.id],
     )
 
+    if (showJoin && !roomState.canJoin) setShowJoin(false)
+
     const joinOrLeaveGame = useCallback(async () => {
         if (game.players.some((p) => p.id === user?.id))
             if (game.state === "Open") await gameService.leave(game.id)
             else setShowLeaveGameQuestion(true)
-        else if (roomState.canJoin) await gameService.join(game.id)
+        else if (roomState.canJoin) setShowJoin(true)
     }, [
         game.id,
         game.players,
         game.state,
         gameService,
         roomState.canJoin,
+        setShowJoin,
         setShowLeaveGameQuestion,
         user,
     ])
@@ -355,7 +360,7 @@ export default function Game() {
             },
         }
 
-        if (!modalShown) {
+        if (!modalShown && !showJoin) {
             if (game.players.some((p) => p.id === user?.id))
                 bindKeyCombo("alt + shift + q", handleLeaveGame)
             else if (roomState.canJoin)
@@ -381,6 +386,7 @@ export default function Game() {
         joinOrLeaveGame,
         modalShown,
         roomState.canJoin,
+        showJoin,
         setShowSettings,
         skipHit,
         startOrStopGame,
@@ -443,6 +449,14 @@ export default function Game() {
                         />
                     </div>
 
+                    {showJoin && roomState.canJoin && (
+                        <PlayerNameModal
+                            title={t("joinGame")}
+                            action={t("joinGame")}
+                            onHide={() => setShowJoin(false)}
+                            onSubmit={(name) => gameService.join(game.id, name)}
+                        />
+                    )}
                     <LeaveGameQuestion
                         show={showLeaveGameQuestion}
                         onHide={(yes: boolean) => {

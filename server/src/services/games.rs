@@ -28,6 +28,12 @@ pub struct GameService {
     hit_service: ServiceHandle<HitService>,
 }
 
+#[derive(Clone, Copy)]
+pub enum JoiningPlayer<'a> {
+    Session(&'a str),
+    Local(&'a str),
+}
+
 impl GameService {
     fn enqueue_availability_check(&self, hit: Option<Hit>) {
         if let Some(hit) = hit {
@@ -44,9 +50,9 @@ impl GameService {
         }
     }
 
-    pub fn add(&self, creator: &User, mode: GameMode) -> Game {
+    pub fn add(&self, creator: &User, mode: GameMode, name: &str) -> Game {
         let mut data = self.data.lock().unwrap();
-        let mut player: Player = creator.into();
+        let mut player = Player::from_session(creator, name);
 
         player.creator = true;
 
@@ -124,7 +130,7 @@ impl GameService {
         &self,
         game_id: &str,
         user: &User,
-        player: Option<&str>,
+        player: JoiningPlayer<'_>,
     ) -> Result<Player, JoinGameError> {
         let mut data = self.data.lock().unwrap();
 
@@ -134,17 +140,24 @@ impl GameService {
                     message: "the game is already running".into(),
                     http_status_code: 403,
                 })
-            } else if player.is_none() && game.players.iter().any(|p| p.id == user.id) {
+            } else if matches!(player, JoiningPlayer::Session(_))
+                && game.players.iter().any(|p| p.id == user.id)
+            {
                 Err(JoinGameError {
                     message: "user is already part of this game".into(),
                     http_status_code: 409,
                 })
-            } else if player.is_some() && game.mode != GameMode::Local {
+            } else if matches!(player, JoiningPlayer::Session(_)) && game.mode == GameMode::Local {
+                Err(JoinGameError {
+                    message: "game not found".into(),
+                    http_status_code: 404,
+                })
+            } else if matches!(player, JoiningPlayer::Local(_)) && game.mode != GameMode::Local {
                 Err(JoinGameError {
                     message: "virtual players can only be added to local games".into(),
                     http_status_code: 409,
                 })
-            } else if player.is_some()
+            } else if matches!(player, JoiningPlayer::Local(_))
                 && game.mode == GameMode::Local
                 && !game
                     .players
@@ -158,17 +171,13 @@ impl GameService {
                     http_status_code: 409,
                 })
             } else {
-                let plr: Player;
-
-                if let Some(player) = player {
-                    plr = Player {
-                        id: Uuid::new_v4(),
-                        name: player.into(),
+                let plr = match player {
+                    JoiningPlayer::Local(name) => Player {
+                        name: name.into(),
                         ..Default::default()
-                    };
-                } else {
-                    plr = user.into();
-                }
+                    },
+                    JoiningPlayer::Session(name) => Player::from_session(user, name),
+                };
 
                 game.players.push(plr.clone());
 

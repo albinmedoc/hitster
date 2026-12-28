@@ -47,16 +47,20 @@ describe("Navigation", () => {
 
         await user.click(screen.getByRole("button", { name: "Main menu" }))
 
-        expect(screen.getAllByText(/A very long generated/)).toHaveLength(2)
-        expect(screen.getByRole("link", { name: "Login" })).toBeInTheDocument()
+        expect(screen.queryAllByText(/A very long generated/)).toHaveLength(0)
         expect(
-            screen.getByRole("link", { name: "Register" }),
-        ).toBeInTheDocument()
+            screen.queryByRole("link", { name: "Login" }),
+        ).not.toBeInTheDocument()
+        expect(
+            screen.queryByRole("link", { name: "Register" }),
+        ).not.toBeInTheDocument()
     })
 
-    it("shows account actions for a registered player", async () => {
+    it("shows logout for a signed-in administrator", async () => {
         const user = userEvent.setup()
-        renderNavigation(makeUser(false, "Mina"))
+        const administrator = makeUser(false, "Mina")
+        administrator.permissions.write_packs = true
+        renderNavigation(administrator)
 
         await user.click(screen.getByRole("button", { name: "Main menu" }))
 
@@ -66,6 +70,19 @@ describe("Navigation", () => {
         ).toBeInTheDocument()
         expect(
             screen.queryByRole("link", { name: "Register" }),
+        ).not.toBeInTheDocument()
+    })
+
+    it("does not show account controls for a legacy ordinary player session", async () => {
+        const user = userEvent.setup()
+        const player = makeUser(false)
+        player.permissions.write_issues = true
+        renderNavigation(player)
+
+        await user.click(screen.getByRole("button", { name: "Main menu" }))
+
+        expect(
+            screen.queryByRole("button", { name: "Logout" }),
         ).not.toBeInTheDocument()
     })
 

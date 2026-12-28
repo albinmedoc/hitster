@@ -27,6 +27,7 @@ import {
 } from "../events"
 import FA from "../focus-anchor"
 import { useModalShown } from "../hooks"
+import PlayerNameModal from "../modals/player-name"
 import GameService from "../services/games.service"
 import { removeGame } from "./lobby-state"
 
@@ -78,25 +79,66 @@ export function LobbyView({
     canCreate,
     games,
     onCreateGame,
-    onCreateDialogVisibilityChange,
 }: {
     canCreate: boolean
     games: Game[] | undefined
-    onCreateGame: (mode: GameMode) => void
-    onCreateDialogVisibilityChange?: (shown: boolean) => void
+    onCreateGame: (mode: GameMode, name: string) => Promise<void>
 }) {
     const { t } = useTranslation()
-    const [showCreate, setShowCreate] = useState(false)
+    const [dialog, setDialog] = useState<GameMode | "mode" | null>(null)
+    const createButton = useRef<HTMLButtonElement>(null)
+    const modePickerOpener = useRef<HTMLButtonElement | null>(null)
+    const modalShown = useModalShown(
+        dialog === "mode" ? "#create-game-modal" : undefined,
+    )
+    const askingForName = dialog !== null && dialog !== "mode"
 
-    const setCreateDialogShown = (shown: boolean) => {
-        setShowCreate(shown)
-        onCreateDialogVisibilityChange?.(shown)
+    useEffect(() => {
+        // The name dialog's own restore target was inside the unmounted picker.
+        const opener = modePickerOpener.current
+        if (dialog !== null || !opener) return
+        modePickerOpener.current = null
+        const target = opener.isConnected ? opener : createButton.current
+        target?.focus()
+    }, [dialog])
+
+    const openModePicker = (opener: HTMLButtonElement) => {
+        modePickerOpener.current = opener
+        setDialog("mode")
     }
 
-    const chooseMode = (mode: GameMode) => {
-        setCreateDialogShown(false)
-        onCreateGame(mode)
-    }
+    useEffect(() => {
+        if (!canCreate || modalShown || askingForName) return
+
+        const bindings = (
+            [
+                ["alt + shift + u", GameMode.Public],
+                ["alt + shift + r", GameMode.Private],
+                ["alt + shift + l", GameMode.Local],
+            ] as const
+        ).map(
+            ([combo, mode]) =>
+                [
+                    combo,
+                    {
+                        onPressed: (event: BrowserKeyComboEvent) => {
+                            event.finalKeyEvent.preventDefault()
+                            setDialog((current) =>
+                                current === null || current === "mode"
+                                    ? mode
+                                    : current,
+                            )
+                        },
+                    },
+                ] as const,
+        )
+
+        bindings.forEach(([combo, handler]) => bindKeyCombo(combo, handler))
+        return () =>
+            bindings.forEach(([combo, handler]) =>
+                unbindKeyCombo(combo, handler),
+            )
+    }, [askingForName, canCreate, modalShown])
 
     return (
         <PageShell>
@@ -107,9 +149,12 @@ export function LobbyView({
                     description={t("lobbyDescription")}
                     actions={
                         <Button
+                            ref={createButton}
                             size="lg"
                             disabled={!canCreate}
-                            onClick={() => setCreateDialogShown(true)}
+                            onClick={(event) =>
+                                openModePicker(event.currentTarget)
+                            }
                         >
                             <BsPlusLg aria-hidden="true" />
                             {t("createNewGame")}
@@ -132,7 +177,9 @@ export function LobbyView({
                         <Button
                             variant="outline-primary"
                             disabled={!canCreate}
-                            onClick={() => setCreateDialogShown(true)}
+                            onClick={(event) =>
+                                openModePicker(event.currentTarget)
+                            }
                         >
                             {t("createFirstGame")}
                         </Button>
@@ -159,71 +206,84 @@ export function LobbyView({
                 </section>
             )}
 
-            <Modal
-                id="create-game-modal"
-                show={showCreate}
-                onHide={() => setCreateDialogShown(false)}
-                centered
-                aria-labelledby="create-game-title"
-                contentClassName="create-game-modal"
-            >
-                <Modal.Header closeButton closeLabel={t("close")}>
-                    <Modal.Title id="create-game-title">
-                        {t("chooseGame")}
-                    </Modal.Title>
-                </Modal.Header>
-                <Modal.Body>
-                    <p className="create-game-modal__intro">
-                        {t("chooseGameDescription")}
-                    </p>
-                    <div className="game-mode-list">
-                        {[
-                            {
-                                mode: GameMode.Public,
-                                title: t("publicGame"),
-                                description: t("publicGameDescription"),
-                                shortcut: t("publicGameShortcut"),
-                            },
-                            {
-                                mode: GameMode.Private,
-                                title: t("privateGame"),
-                                description: t("privateGameDescription"),
-                                shortcut: t("privateGameShortcut"),
-                            },
-                            {
-                                mode: GameMode.Local,
-                                title: t("localGame"),
-                                description: t("localGameDescription"),
-                                shortcut: t("localGameShortcut"),
-                            },
-                        ].map((option) => (
-                            <Button
-                                key={option.mode}
-                                variant="outline-primary"
-                                className="game-mode-option"
-                                aria-keyshortcuts={option.shortcut}
-                                aria-label={
-                                    detect()?.name === "firefox"
-                                        ? `${option.shortcut} ${option.title}`
-                                        : option.title
-                                }
-                                onClick={() => chooseMode(option.mode)}
-                            >
-                                <span>
-                                    <strong>{option.title}</strong>
-                                    <small>{option.description}</small>
-                                </span>
-                                <span
-                                    className="game-mode-option__arrow"
-                                    aria-hidden="true"
+            {!askingForName && (
+                <Modal
+                    id="create-game-modal"
+                    show={dialog === "mode"}
+                    onHide={() => {
+                        modePickerOpener.current = null
+                        setDialog(null)
+                    }}
+                    centered
+                    aria-labelledby="create-game-title"
+                    contentClassName="create-game-modal"
+                >
+                    <Modal.Header closeButton closeLabel={t("close")}>
+                        <Modal.Title id="create-game-title">
+                            {t("chooseGame")}
+                        </Modal.Title>
+                    </Modal.Header>
+                    <Modal.Body>
+                        <p className="create-game-modal__intro">
+                            {t("chooseGameDescription")}
+                        </p>
+                        <div className="game-mode-list">
+                            {[
+                                {
+                                    mode: GameMode.Public,
+                                    title: t("publicGame"),
+                                    description: t("publicGameDescription"),
+                                    shortcut: t("publicGameShortcut"),
+                                },
+                                {
+                                    mode: GameMode.Private,
+                                    title: t("privateGame"),
+                                    description: t("privateGameDescription"),
+                                    shortcut: t("privateGameShortcut"),
+                                },
+                                {
+                                    mode: GameMode.Local,
+                                    title: t("localGame"),
+                                    description: t("localGameDescription"),
+                                    shortcut: t("localGameShortcut"),
+                                },
+                            ].map((option) => (
+                                <Button
+                                    key={option.mode}
+                                    variant="outline-primary"
+                                    className="game-mode-option"
+                                    aria-keyshortcuts={option.shortcut}
+                                    aria-label={
+                                        detect()?.name === "firefox"
+                                            ? `${option.shortcut} ${option.title}`
+                                            : option.title
+                                    }
+                                    onClick={() => setDialog(option.mode)}
                                 >
-                                    →
-                                </span>
-                            </Button>
-                        ))}
-                    </div>
-                </Modal.Body>
-            </Modal>
+                                    <span>
+                                        <strong>{option.title}</strong>
+                                        <small>{option.description}</small>
+                                    </span>
+                                    <span
+                                        className="game-mode-option__arrow"
+                                        aria-hidden="true"
+                                    >
+                                        →
+                                    </span>
+                                </Button>
+                            ))}
+                        </div>
+                    </Modal.Body>
+                </Modal>
+            )}
+            {askingForName && (
+                <PlayerNameModal
+                    title={t("createNewGame")}
+                    action={t("createNewGame")}
+                    onHide={() => setDialog(null)}
+                    onSubmit={(name) => onCreateGame(dialog, name)}
+                />
+            )}
         </PageShell>
     )
 }
@@ -234,10 +294,7 @@ export default function Lobby() {
     const loadedGames = useLoaderData() as Game[]
     const navigate = useNavigate()
     const { t } = useTranslation()
-    const [createDialogShown, setCreateDialogShown] = useState(false)
-    const modalShown = useModalShown(
-        createDialogShown ? "#create-game-modal" : undefined,
-    )
+
     const [games, setGames] = useState<Game[] | undefined>(loadedGames)
     const [previousLoadedGames, setPreviousLoadedGames] = useState(loadedGames)
     const events = useRef<Map<string, EventSource>>(new Map())
@@ -248,8 +305,8 @@ export default function Lobby() {
     }
 
     const createGame = useCallback(
-        async (mode: GameMode) => {
-            const game = await gameService.create(mode)
+        async (mode: GameMode, name: string) => {
+            const game = await gameService.create(mode, name)
             EventManager.publish(Events.joinedGame, {
                 player: null,
             } satisfies JoinedGameData)
@@ -355,39 +412,6 @@ export default function Lobby() {
     }, [subscribeToGame])
 
     useEffect(() => {
-        const publicGame = {
-            onPressed: (event: BrowserKeyComboEvent) => {
-                event.finalKeyEvent.preventDefault()
-                void createGame(GameMode.Public)
-            },
-        }
-        const privateGame = {
-            onPressed: (event: BrowserKeyComboEvent) => {
-                event.finalKeyEvent.preventDefault()
-                void createGame(GameMode.Private)
-            },
-        }
-        const localGame = {
-            onPressed: (event: BrowserKeyComboEvent) => {
-                event.finalKeyEvent.preventDefault()
-                void createGame(GameMode.Local)
-            },
-        }
-
-        if (!modalShown) {
-            bindKeyCombo("alt + shift + u", publicGame)
-            bindKeyCombo("alt + shift + r", privateGame)
-            bindKeyCombo("alt + shift + l", localGame)
-        }
-
-        return () => {
-            unbindKeyCombo("alt + shift + u", publicGame)
-            unbindKeyCombo("alt + shift + r", privateGame)
-            unbindKeyCombo("alt + shift + l", localGame)
-        }
-    }, [createGame, modalShown])
-
-    useEffect(() => {
         const subscriptions = events.current
         return () => {
             subscriptions.forEach((eventSource) => eventSource.close())
@@ -403,8 +427,7 @@ export default function Lobby() {
             <LobbyView
                 games={games}
                 canCreate={user !== null}
-                onCreateGame={(mode) => void createGame(mode)}
-                onCreateDialogVisibilityChange={setCreateDialogShown}
+                onCreateGame={createGame}
             />
         </>
     )

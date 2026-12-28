@@ -165,7 +165,7 @@ The Docker container exposes some volumes which you can connect to to persist yo
 
 | Path | Description |
 | ---- | ----------- |
-| /hitster.sqlite | the database holding registered user information etc |
+| /hitster.sqlite | the database holding administrator accounts and music catalog data |
 | /hits | the folder where downloaded hits are stored |
 
 You can launch a docker container by specifying your volumes like follows:
@@ -259,7 +259,7 @@ touch hitster.sqlite
 
 ### Creating an administrator account
 
-Chances are high you won't ever need an administrator account, as the game can be played without even registering a user. If you want to create your own packs or hits though, or fix already existing ones, you'll need to have at least one administrator account registered. You can easily do that with the help of the hitster cli tool.
+Players do not need accounts. Choose a display name each time you create or join a room. To manage the catalog, create a privileged account with the Hitster CLI and open `/login` directly. There is no public signup.
 
 #### Local
 
@@ -325,7 +325,7 @@ The following environment variables are available. Required variables are set to
 | variable | required | meaning |
 | -------- | -------- | ------- |
 | DATABASE_URL | yes | location of the database file, must be in the format of sqlite://path_to_file.sqlite, /hitster.sqlite in Docker containers by default |
-| ALTCHA_KEY | no | a random secret key necessary to generate altcha challenges, it isn't required to run the server, but it'll be required if you're planning to allow user registration and other form submissions |
+| ALTCHA_KEY | no | a random secret key required to generate ALTCHA challenges for protected forms such as hit issue reports |
 | CLIENT_DIRECTORY | no | specify the location of the compiled client files, usually not needed in Docker, ./client in local mode |
 | DOWNLOAD_DIRECTORY | no | download location of the songs downloaded by the server, /hits in Docker containers by default, ./hits otherwise |
 

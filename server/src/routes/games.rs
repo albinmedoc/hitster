@@ -2,14 +2,14 @@ use crate::{
     GlobalEvent,
     games::{
         ConfirmationPayload, CreateGamePayload, GameEvent, GameMode, GamePayload,
-        GameSettingsPayload, GameState, SlotPayload,
+        GameSettingsPayload, GameState, JoinGamePayload, SlotPayload,
     },
     responses::{
         ClaimHitError, ConfirmSlotError, GamesResponse, GetGameError, GuessSlotError, HitError,
         JoinGameError, LeaveGameError, MessageResponse, SkipHitError, StartGameError,
         StopGameError, UpdateGameError,
     },
-    services::ServiceStore,
+    services::{JoiningPlayer, ServiceStore},
     users::UserAuthenticator,
 };
 use rocket::{
@@ -17,7 +17,7 @@ use rocket::{
     fs::NamedFile,
     futures::stream::Stream,
     response::{
-        status::Created,
+        status::{BadRequest, Created},
         stream::{Event, EventStream},
     },
     serde::json::Json,
@@ -30,32 +30,40 @@ use rocket_okapi::openapi;
 use std::{default::Default, path::PathBuf};
 use uuid::Uuid;
 
+fn validate_player_name(name: &str) -> Result<&str, &'static str> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 32 || name.chars().any(char::is_control) {
+        Err("player_name must contain 1 to 32 characters and no control characters")
+    } else {
+        Ok(trimmed)
+    }
+}
+
 /// # Create a new game
 ///
-/// Create a new game. The currently logged in user will be the creator of the game. The creator will be the only one who can change game properties later.
-/// You can create the game with pre-defined settings via the data parameter. If supplied, it must be of type `CreateGamePayload`.
+/// Create a game with a display name for the creator and optional game settings.
+/// The current session owns the game and can change its settings later.
 
 #[openapi(tag = "Games")]
 #[post("/games", format = "json", data = "<data>")]
 pub fn create_game(
-    data: Option<Json<CreateGamePayload>>,
+    data: Json<CreateGamePayload>,
     user: UserAuthenticator,
     serv: &State<ServiceStore>,
     queue: &State<Sender<GlobalEvent>>,
-) -> Created<Json<GamePayload>> {
+) -> Result<Created<Json<GamePayload>>, BadRequest<Json<MessageResponse>>> {
+    let name = validate_player_name(&data.player_name).map_err(|message| {
+        BadRequest(Json(MessageResponse {
+            message: message.into(),
+            r#type: "error".into(),
+        }))
+    })?;
+    let mode = data.mode.unwrap_or(GameMode::Public);
     let game_svc = serv.game_service();
     let games = game_svc.lock();
-    let mode = if let Some(data) = data.as_ref() {
-        data.mode.unwrap_or(GameMode::Public)
-    } else {
-        GameMode::Public
-    };
+    let mut game = games.add(&user.0, mode, name);
 
-    let mut game = games.add(&user.0, mode);
-
-    if let Some(data) = data.as_ref()
-        && let Some(settings) = data.settings.as_ref()
-    {
+    if let Some(settings) = data.settings.as_ref() {
         game = games
             .update(&game.id, &user.0, settings)
             .ok()
@@ -66,7 +74,7 @@ pub fn create_game(
         let _ = queue.send(GlobalEvent::CreateGame((&game).into()));
     }
 
-    Created::new(format!("/games/{}", game.id)).body(Json((&game).into()))
+    Ok(Created::new(format!("/games/{}", game.id)).body(Json((&game).into())))
 }
 
 /// # Retrieve all currently known games
@@ -98,16 +106,50 @@ pub fn get_all_games(
 
 /// # Join a game
 ///
-/// Any authenticated user can join a game.
-/// Local games will usually be joined automatically and cannot be joined by users other than the creator. The player parameter however can be used to create virtual players who join the local game instead.
+/// Join an open game using the current session ID and a display name for this game.
 /// Private games can be joined if the id is known, e.g. by sharing the game link.
 /// Public games can be joined by everyone.
 
 #[openapi(tag = "Games")]
-#[patch("/games/<game_id>/join/<player..>")]
-pub async fn join_game(
+#[patch("/games/<game_id>/join", format = "json", data = "<data>")]
+pub fn join_game(
+    game_id: &str,
+    data: Json<JoinGamePayload>,
+    user: UserAuthenticator,
+    serv: &State<ServiceStore>,
+    queue: &State<Sender<GameEvent>>,
+) -> Result<Json<MessageResponse>, JoinGameError> {
+    let name = validate_player_name(&data.player_name).map_err(|message| JoinGameError {
+        message: message.into(),
+        http_status_code: 400,
+    })?;
+    add_player(game_id, JoiningPlayer::Session(name), user, serv, queue)
+}
+
+/// # Add a virtual player to a local game
+/// Only the creator can add players who share the same device in a local game.
+#[openapi(tag = "Games")]
+#[patch("/games/<game_id>/join/<player..>", rank = 1)]
+pub fn join_local_player(
     game_id: &str,
     player: PathBuf,
+    user: UserAuthenticator,
+    serv: &State<ServiceStore>,
+    queue: &State<Sender<GameEvent>>,
+) -> Result<Json<MessageResponse>, JoinGameError> {
+    let name = player
+        .to_str()
+        .filter(|name| !name.is_empty())
+        .ok_or_else(|| JoinGameError {
+            message: "a player name is required".into(),
+            http_status_code: 400,
+        })?;
+    add_player(game_id, JoiningPlayer::Local(name), user, serv, queue)
+}
+
+fn add_player(
+    game_id: &str,
+    player: JoiningPlayer<'_>,
     user: UserAuthenticator,
     serv: &State<ServiceStore>,
     queue: &State<Sender<GameEvent>>,
@@ -115,26 +157,18 @@ pub async fn join_game(
     let game_svc = serv.game_service();
     let games = game_svc.lock();
 
-    games
-        .join(
-            game_id,
-            &user.0,
-            player
-                .to_str()
-                .and_then(|p| if !p.is_empty() { Some(p) } else { None }),
-        )
-        .map(|p| {
-            let _ = queue.send(GameEvent {
-                game_id: game_id.into(),
-                event: "join".into(),
-                players: Some(vec![(&p).into()]),
-                ..Default::default()
-            });
-            Json(MessageResponse {
-                message: "joined the game successfully".into(),
-                r#type: "success".into(),
-            })
+    games.join(game_id, &user.0, player).map(|p| {
+        let _ = queue.send(GameEvent {
+            game_id: game_id.into(),
+            event: "join".into(),
+            players: Some(vec![(&p).into()]),
+            ..Default::default()
+        });
+        Json(MessageResponse {
+            message: "joined the game successfully".into(),
+            r#type: "success".into(),
         })
+    })
 }
 
 /// # (forcefully) leave a game
