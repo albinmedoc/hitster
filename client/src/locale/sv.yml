@@ -147,6 +147,12 @@ issueMessageLabel: Beskrivning
 issueMessagePlaceholder: Beskriv problemet med låten.
 issues: Felrapporter
 issuesHeading: Felrapporter ({{count}})
+invitationCopy: Kopiera inbjudan
+invitationCopied: Inbjudan kopierad.
+invitationCopyError: Det gick inte att kopiera automatiskt. Kopiera inbjudningslänken manuellt.
+invitationLink: Inbjudningslänk
+invitationQrCode: QR-kod för inbjudan
+invitePlayers: Bjud in spelare
 joinGame: Gå med i spelet
 joinGameShortcut: Alt+Shift+J
 keyboardShortcut_one: Tangentbordsgenväg

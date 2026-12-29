@@ -154,6 +154,12 @@ issueMessageLabel: Issue message
 issueMessagePlaceholder: Describe the problem with this hit.
 issues: Issues
 issuesHeading: Issues ({{count}})
+invitationCopy: Copy invitation
+invitationCopied: Invitation copied.
+invitationCopyError: "Couldn't copy automatically. Copy the invitation link manually."
+invitationLink: Invitation link
+invitationQrCode: Invitation QR code
+invitePlayers: Invite players
 joinGame: Join game
 joinGameShortcut: Alt+Shift+J
 keyboardShortcut_one: Keyboard shortcut

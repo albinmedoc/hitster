@@ -34,6 +34,7 @@
         "js-convert-case": "^4.2.0",
         "natsort": "^2.0.3",
         "pick-random": "^4.0.0",
+        "qrcode.react": "4.2.0",
         "react": "^19.1.0",
         "react-bootstrap": "^2.10.9",
         "react-cookie": "^8.0.1",

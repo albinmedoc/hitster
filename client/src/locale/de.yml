@@ -157,6 +157,12 @@ issueMessageLabel: Problembeschreibung
 issueMessagePlaceholder: Beschreibe das Problem mit diesem Hit.
 issues: Probleme
 issuesHeading: Probleme ({{count}})
+invitationCopy: Einladung kopieren
+invitationCopied: Einladung kopiert.
+invitationCopyError: Automatisches Kopieren nicht möglich. Kopiere den Einladungslink manuell.
+invitationLink: Einladungslink
+invitationQrCode: QR-Code für die Einladung
+invitePlayers: Spieler einladen
 joinGame: Spiel beitreten
 joinGameShortcut: Alt+Umschalt+J
 keyboardShortcut_one: Tastenkombination
