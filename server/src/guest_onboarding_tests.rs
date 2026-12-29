@@ -83,8 +83,8 @@ async fn private_join_publishes_scoped_name_and_keeps_id_for_leave_and_rejoin() 
         .unwrap()
         .game_service();
     let host = owner();
-    let room = service.lock().add(&host, games::GameMode::Private, "Host");
-    assert!(service.lock().get_all(None).is_empty());
+    let room = service.add(&host, games::GameMode::Private, "Host", None, |_| {});
+    assert!(service.get_all(None).await.is_empty());
     let room_url = format!("/api/games/{}", room.id);
     assert_eq!(client.get(&room_url).dispatch().await.status(), Status::Ok);
     let join_url = format!("{room_url}/join");
@@ -107,7 +107,7 @@ async fn private_join_publishes_scoped_name_and_keeps_id_for_leave_and_rejoin() 
         assert_eq!(players[0].id.to_string(), session["id"].as_str().unwrap());
         assert!(!players[0].creator);
         assert!(!players[0].r#virtual);
-        assert_eq!(service.lock().get_all(Some(&host)).len(), 1);
+        assert_eq!(service.get_all(Some(&host)).await.len(), 1);
         assert_eq!(
             client
                 .patch(format!("{room_url}/update"))
@@ -140,9 +140,7 @@ async fn create_and_join_reject_invalid_names_without_changing_lobbies() {
         .state::<ServiceStore>()
         .unwrap()
         .game_service();
-    let room = service
-        .lock()
-        .add(&owner(), games::GameMode::Public, "Host");
+    let room = service.add(&owner(), games::GameMode::Public, "Host", None, |_| {});
     let join_url = format!("/api/games/{}/join", room.id);
     for (payload, status) in [
         (json!({}), Status::UnprocessableEntity),
@@ -180,8 +178,17 @@ async fn create_and_join_reject_invalid_names_without_changing_lobbies() {
             .class()
             .is_success()
     );
-    assert_eq!(service.lock().get_all(None).len(), 1);
-    assert_eq!(service.lock().get(&room.id, None).unwrap().players.len(), 1);
+    assert_eq!(service.get_all(None).await.len(), 1);
+    assert_eq!(
+        service
+            .room(&room.id)
+            .await
+            .get(None)
+            .unwrap()
+            .players
+            .len(),
+        1
+    );
     assert_eq!(
         client
             .patch(&join_url)
@@ -202,7 +209,7 @@ async fn local_players_still_have_distinct_ids_and_require_the_creator() {
         .state::<ServiceStore>()
         .unwrap()
         .game_service();
-    let foreign = service.lock().add(&owner(), games::GameMode::Local, "Host");
+    let foreign = service.add(&owner(), games::GameMode::Local, "Host", None, |_| {});
     let foreign_url = format!("/api/games/{}/join", foreign.id);
     assert!(
         !client

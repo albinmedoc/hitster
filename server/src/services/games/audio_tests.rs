@@ -1,0 +1,861 @@
+use super::*;
+use hitster_core::{HitsterData, Pack};
+use std::{
+    fs,
+    io::{self, Read, Seek, SeekFrom},
+    path::PathBuf,
+    process::Command,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+use symphonia_core::io::MediaSource;
+use time::OffsetDateTime;
+
+struct Silence(PathBuf);
+
+impl Silence {
+    fn new() -> Self {
+        let directory = std::env::temp_dir().join(format!("hitster-silence-{}", Uuid::new_v4()));
+        fs::create_dir(&directory).unwrap();
+        Self(directory)
+    }
+
+    fn hit(&self, name: &str, pack: Uuid, downloaded: bool) -> Hit {
+        Hit {
+            artist: "Silence".into(),
+            title: name.into(),
+            belongs_to: String::new(),
+            year: 2000,
+            packs: vec![pack],
+            playback_offset: 37,
+            id: Uuid::new_v4(),
+            yt_id: self.0.join(name).into_os_string().into_string().unwrap(),
+            last_modified: OffsetDateTime::UNIX_EPOCH,
+            downloaded,
+        }
+    }
+
+    fn write(&self, hit: &Hit, seconds: &str) {
+        let output = Command::new("ffmpeg")
+            .args([
+                "-nostdin",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=r=44100:cl=stereo",
+                "-t",
+                seconds,
+                "-c:a",
+                "libmp3lame",
+                "-b:a",
+                "128k",
+            ])
+            .arg(hit.file())
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+impl Drop for Silence {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+struct ReadHook<F> {
+    file: fs::File,
+    before_first_read: Option<F>,
+}
+
+impl<F: FnOnce() -> io::Result<()>> Read for ReadHook<F> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if let Some(hook) = self.before_first_read.take() {
+            hook()?;
+        }
+        self.file.read(buf)
+    }
+}
+
+impl<F> Seek for ReadHook<F> {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.file.seek(pos)
+    }
+}
+
+impl<F: FnOnce() -> io::Result<()> + Send + Sync> MediaSource for ReadHook<F> {
+    fn is_seekable(&self) -> bool {
+        self.file.is_seekable()
+    }
+
+    fn byte_len(&self) -> Option<u64> {
+        self.file.byte_len()
+    }
+}
+
+#[test]
+fn transient_audio_read_failure_is_retried_at_the_same_stamp() {
+    let silence = Silence::new();
+    let hit = silence.hit("retry", Uuid::new_v4(), true);
+    silence.write(&hit, "1.000");
+    let path = hit.file();
+    let stamp = AudioStamp::read(&path).unwrap();
+    let decodes = Arc::new(AtomicUsize::new(0));
+    let mut audio = AudioDurations::default();
+    let attempts = Arc::clone(&decodes);
+    audio.source = Some(Box::new(move |_, file| {
+        let attempt = attempts.fetch_add(1, Ordering::SeqCst);
+        Box::new(ReadHook {
+            file,
+            before_first_read: Some(move || {
+                if attempt == 0 {
+                    Err(io::Error::other("injected local filesystem read error"))
+                } else {
+                    Ok(())
+                }
+            }),
+        })
+    }));
+    assert_eq!(audio.playable(&path, 1), None);
+    assert_eq!(AudioStamp::read(&path), Some(stamp));
+    assert_eq!(audio.playable(&path, 1), Some(stamp));
+    assert_eq!(audio.playable(&path, 2), None);
+    assert_eq!(audio.playable(&path, 1), Some(stamp));
+    assert_eq!(decodes.load(Ordering::SeqCst), 2);
+}
+
+async fn start(games: &Arc<GameService>, id: &str, host: &User) -> Result<Game, StartGameError> {
+    let plan = games.room(id).await.prepare_start(host)?.verify()?;
+    games.room(id).await.commit_start(plan)
+}
+
+async fn lobby(hits: Vec<Hit>, pack: Uuid, seconds: u8) -> (Arc<GameService>, User, String) {
+    let hs = ServiceHandle::new(HitService::new(HitsterData::new(
+        hits,
+        vec![Pack {
+            id: pack,
+            name: "Fixture".into(),
+            last_modified: OffsetDateTime::UNIX_EPOCH,
+        }],
+    )));
+    let games = Arc::new(GameService::new(hs));
+    let user = User {
+        id: Uuid::new_v4(),
+        name: "Host".into(),
+        password: String::new(),
+        tokens: vec![],
+        r#virtual: true,
+        permissions: Default::default(),
+    };
+    let game = games.add(&user, GameMode::Local, "Host", None, |_| {});
+    games
+        .room(&game.id)
+        .await
+        .join(&user, JoiningPlayer::Local("Guest"))
+        .unwrap();
+    games
+        .room(&game.id)
+        .await
+        .update(
+            &user,
+            &GameSettingsPayload {
+                hit_duration: Some(seconds),
+                start_tokens: Some(3),
+                goal: Some(1),
+                packs: None,
+            },
+        )
+        .unwrap();
+    (games, user, game.id)
+}
+
+#[rocket::async_test]
+async fn start_selects_only_trimmed_audio_meeting_game_duration() {
+    let silent = Silence::new();
+    let pack = Uuid::new_v4();
+    let valid: Vec<_> = (0..4)
+        .map(|i| {
+            let hit = silent.hit(&format!("exact-{i}"), pack, false);
+            silent.write(&hit, "1.000");
+            hit
+        })
+        .collect();
+    let short = silent.hit("short", pack, true);
+    silent.write(&short, "0.999");
+    let corrupt = silent.hit("corrupt", pack, true);
+    fs::write(corrupt.file(), vec![0_u8; 20000]).unwrap();
+    let missing = silent.hit("missing", pack, true);
+    let directory = silent.hit("directory", pack, true);
+    fs::create_dir(directory.file()).unwrap();
+    let other_pack = Uuid::new_v4();
+    let outside = silent.hit("outside-pack", other_pack, true);
+    silent.write(&outside, "2");
+    let hits = valid
+        .iter()
+        .cloned()
+        .chain([short, corrupt, missing, directory, outside])
+        .collect();
+    let (games, user, id) = lobby(hits, pack, 1).await;
+    let game = start(&games, &id, &user)
+        .await
+        .expect("exact-length PVC files are playable even with a false downloaded flag");
+    let dealt: HashSet<_> = game
+        .players
+        .iter()
+        .flat_map(|p| &p.hits)
+        .map(|h| h.id)
+        .collect();
+    assert_eq!(dealt.len(), 2);
+    let current = game.hits_remaining.front().unwrap();
+    assert!(!dealt.contains(&current.id));
+    assert!(valid.iter().any(|h| h.id == current.id));
+    assert_eq!(
+        games.room(&id).await.get_hit(None).unwrap().0,
+        current.file()
+    );
+    assert!(
+        game.players
+            .iter()
+            .flat_map(|p| &p.hits)
+            .all(|h| valid.contains(h))
+    );
+}
+
+fn four_silent_hits(silence: &Silence, pack: Uuid) -> Vec<Hit> {
+    let hits: Vec<_> = (0..4)
+        .map(|index| silence.hit(&format!("silent-{index}"), pack, true))
+        .collect();
+    silence.write(&hits[0], "1.000");
+    for hit in &hits[1..] {
+        fs::copy(hits[0].file(), hit.file()).unwrap();
+    }
+    hits
+}
+
+async fn enter_confirmation(games: &Arc<GameService>, host: &User, id: &str) -> Game {
+    // Keep this four-hit fixture from winning when the first guess is scored.
+    games
+        .room(id)
+        .await
+        .room
+        .as_mut()
+        .unwrap()
+        .1
+        .game
+        .as_mut()
+        .unwrap()
+        .goal = 3;
+    let game = games.room(id).await.get(Some(host)).cloned().unwrap();
+    let turn = game.players.iter().find(|p| p.turn_player).unwrap();
+    let other = game.players.iter().find(|p| !p.turn_player).unwrap();
+    games
+        .room(id)
+        .await
+        .guess(host, Some(turn.slots[0].id), Some(turn.id))
+        .unwrap();
+    let confirming = games
+        .room(id)
+        .await
+        .guess(host, None, Some(other.id))
+        .unwrap();
+    assert_eq!(confirming.state, GameState::Confirming);
+    confirming
+}
+
+#[rocket::async_test]
+async fn confirmation_with_no_playable_next_hit_preserves_the_round() {
+    let silence = Silence::new();
+    let pack = Uuid::new_v4();
+    let (games, host, id) = lobby(four_silent_hits(&silence, pack), pack, 1).await;
+    let game = start(&games, &id, &host).await.unwrap();
+    let next = game.hits_remaining.back().unwrap();
+    let before = enter_confirmation(&games, &host, &id).await;
+    fs::remove_file(next.file()).unwrap();
+    let error = games.room(&id).await.confirm(&host, true).unwrap_err();
+    assert_eq!(error.http_status_code, 409);
+    assert!(error.message.contains("playable"));
+    assert_eq!(
+        games.room(&id).await.get(Some(&host)).cloned().unwrap(),
+        before
+    );
+
+    silence.write(next, "1.000");
+    let after = games.room(&id).await.confirm(&host, true).unwrap();
+    assert_eq!(after.state, GameState::Guessing);
+    assert!(after.hit.is_none());
+    assert_eq!(after.hits_remaining.front(), Some(next));
+}
+
+#[rocket::async_test]
+async fn paid_skip_does_not_charge_for_an_unplayable_replacement() {
+    let silence = Silence::new();
+    let pack = Uuid::new_v4();
+    let (games, host, id) = lobby(four_silent_hits(&silence, pack), pack, 1).await;
+    let before = start(&games, &id, &host).await.unwrap();
+    let turn = before.players.iter().find(|p| p.turn_player).unwrap();
+    let next = before.hits_remaining.back().unwrap();
+    silence.write(next, "0.999");
+    let error = games
+        .room(&id)
+        .await
+        .skip(&host, Some(turn.id))
+        .unwrap_err();
+    assert_eq!(error.http_status_code, 409);
+    assert_eq!(
+        games.room(&id).await.get(Some(&host)).cloned().unwrap(),
+        before
+    );
+
+    silence.write(next, "1.000");
+    let (after, skipped) = games.room(&id).await.skip(&host, Some(turn.id)).unwrap();
+    assert_eq!(Some(&skipped), before.hits_remaining.front());
+    assert_eq!(after.hits_remaining.front(), Some(next));
+    assert_eq!(
+        after
+            .players
+            .iter()
+            .find(|p| p.id == turn.id)
+            .unwrap()
+            .tokens,
+        turn.tokens - 1
+    );
+}
+
+#[rocket::async_test]
+async fn paid_claim_does_not_charge_for_an_unplayable_card() {
+    let silence = Silence::new();
+    let pack = Uuid::new_v4();
+    let (games, host, id) = lobby(four_silent_hits(&silence, pack), pack, 1).await;
+    let before = start(&games, &id, &host).await.unwrap();
+    let next = before.hits_remaining.back().unwrap();
+    fs::remove_file(next.file()).unwrap();
+    let error = games.room(&id).await.claim(&host, None).unwrap_err();
+    assert_eq!(error.http_status_code, 409);
+    assert_eq!(
+        games.room(&id).await.get(Some(&host)).cloned().unwrap(),
+        before
+    );
+
+    silence.write(next, "1.000");
+    let (after, claimed) = games.room(&id).await.claim(&host, None).unwrap();
+    assert_eq!(&claimed, next);
+    assert_eq!(after.hits_remaining.front(), before.hits_remaining.front());
+    let owner = after.players.iter().find(|p| p.id == host.id).unwrap();
+    assert!(owner.hits.contains(next));
+    assert_eq!(owner.tokens, 0);
+}
+
+#[cfg(unix)]
+#[rocket::async_test]
+async fn current_audio_rejects_replacement_with_same_length_and_mtime() {
+    let silence = Silence::new();
+    let pack = Uuid::new_v4();
+    let (games, host, id) = lobby(four_silent_hits(&silence, pack), pack, 1).await;
+    let game = start(&games, &id, &host).await.unwrap();
+    let (path, _) = games.room(&id).await.get_hit(None).unwrap();
+    let metadata = fs::metadata(&path).unwrap();
+    let temporary = silence.0.join("replacement");
+    fs::write(&temporary, vec![0_u8; metadata.len() as usize]).unwrap();
+    fs::File::open(&temporary)
+        .unwrap()
+        .set_times(fs::FileTimes::new().set_modified(metadata.modified().unwrap()))
+        .unwrap();
+    fs::rename(temporary, &path).unwrap();
+    assert_eq!(
+        fs::metadata(&path).unwrap().modified().unwrap(),
+        metadata.modified().unwrap()
+    );
+    assert_eq!(fs::metadata(&path).unwrap().len(), metadata.len());
+
+    let error = games.room(&id).await.get_hit(None).unwrap_err();
+    assert_eq!(error.http_status_code, 409);
+    assert_eq!(
+        games.room(&id).await.get(Some(&host)).cloned().unwrap(),
+        game
+    );
+}
+
+#[rocket::async_test]
+async fn current_audio_cannot_be_guessed_after_it_disappears() {
+    let silence = Silence::new();
+    let pack = Uuid::new_v4();
+    let (games, host, id) = lobby(four_silent_hits(&silence, pack), pack, 1).await;
+    let game = start(&games, &id, &host).await.unwrap();
+    let turn = game.players.iter().find(|p| p.turn_player).unwrap();
+    fs::remove_file(game.hits_remaining.front().unwrap().file()).unwrap();
+
+    assert_eq!(
+        games
+            .room(&id)
+            .await
+            .get_hit(None)
+            .unwrap_err()
+            .http_status_code,
+        404
+    );
+    let error = games
+        .room(&id)
+        .await
+        .guess(&host, Some(turn.slots[0].id), Some(turn.id))
+        .unwrap_err();
+    assert_eq!(error.http_status_code, 409);
+    assert_eq!(
+        games.room(&id).await.get(Some(&host)).cloned().unwrap(),
+        game
+    );
+    assert_eq!(
+        games.room(&id).await.stop(Some(&host)).unwrap().state,
+        GameState::Open
+    );
+}
+
+async fn reject_interception_with_missing_audio(intercept: bool) {
+    let silence = Silence::new();
+    let pack = Uuid::new_v4();
+    let mut hits = four_silent_hits(&silence, pack);
+    // Leave enough playable audio to restart without restoring the missing file.
+    let spare = silence.hit("restart-spare", pack, true);
+    fs::copy(hits[0].file(), spare.file()).unwrap();
+    hits.push(spare);
+    let (games, host, id) = lobby(hits, pack, 1).await;
+    let started = start(&games, &id, &host).await.unwrap();
+    let turn = started.players.iter().find(|p| p.turn_player).unwrap();
+    let before = games
+        .room(&id)
+        .await
+        .guess(&host, Some(turn.slots[0].id), Some(turn.id))
+        .unwrap();
+    assert_eq!(before.state, GameState::Intercepting);
+    let interceptor = before
+        .players
+        .iter()
+        .find(|p| p.state == PlayerState::Intercepting)
+        .unwrap();
+    assert!(interceptor.tokens > 0);
+    let missing = before.hits_remaining.front().unwrap();
+    fs::remove_file(missing.file()).unwrap();
+    assert_eq!(
+        games
+            .room(&id)
+            .await
+            .get_hit(None)
+            .unwrap_err()
+            .http_status_code,
+        404
+    );
+
+    let slot = intercept.then_some(turn.slots[1].id);
+    let error = games
+        .room(&id)
+        .await
+        .guess(&host, slot, Some(interceptor.id))
+        .expect_err("an intercept or opt-out must not resolve an unplayable round");
+    assert_eq!(error.http_status_code, 409);
+    assert!(error.message.contains("stop and restart"));
+    assert_eq!(
+        games.room(&id).await.get(Some(&host)).cloned().unwrap(),
+        before
+    );
+
+    if intercept {
+        assert_eq!(
+            games.room(&id).await.stop(Some(&host)).unwrap().state,
+            GameState::Open
+        );
+        let restarted = start(&games, &id, &host).await.unwrap();
+        assert_eq!(restarted.state, GameState::Guessing);
+        assert_ne!(restarted.hits_remaining.front(), Some(missing));
+        assert!(games.room(&id).await.get_hit(None).is_ok());
+    } else {
+        silence.write(missing, "1.000");
+        let resumed = games
+            .room(&id)
+            .await
+            .guess(&host, None, Some(interceptor.id))
+            .unwrap();
+        assert_eq!(resumed.state, GameState::Confirming);
+        assert_eq!(resumed.hit.as_ref(), Some(missing));
+        let opted_out = resumed
+            .players
+            .iter()
+            .find(|p| p.id == interceptor.id)
+            .unwrap();
+        assert_eq!(opted_out.tokens, interceptor.tokens);
+    }
+}
+
+#[rocket::async_test]
+async fn missing_round_audio_rejects_an_intercept_without_spending_or_scoring() {
+    reject_interception_with_missing_audio(true).await;
+}
+
+#[rocket::async_test]
+async fn missing_round_audio_rejects_an_intercept_opt_out_without_scoring() {
+    reject_interception_with_missing_audio(false).await;
+}
+
+async fn three_player_fixture(silence: &Silence) -> (Arc<GameService>, User, String, Uuid) {
+    let pack = Uuid::new_v4();
+    let mut hits = four_silent_hits(silence, pack);
+    for name in ["extra-one", "extra-two"] {
+        let hit = silence.hit(name, pack, true);
+        fs::copy(hits[0].file(), hit.file()).unwrap();
+        hits.push(hit);
+    }
+    let (games, host, id) = lobby(hits, pack, 1).await;
+    let guest = games
+        .room(&id)
+        .await
+        .join(&host, JoiningPlayer::Local("Departing guest"))
+        .unwrap();
+    (games, host, id, guest.id)
+}
+
+#[rocket::async_test]
+async fn leave_reopens_the_room_if_no_playable_round_remains() {
+    let silence = Silence::new();
+    let (games, host, id, departing) = three_player_fixture(&silence).await;
+    let game = start(&games, &id, &host).await.unwrap();
+    for candidate in game.hits_remaining.iter().skip(1) {
+        fs::remove_file(candidate.file()).unwrap();
+    }
+
+    games.room(&id).await.leave(&host, Some(departing)).unwrap();
+    let after = games.room(&id).await.get(Some(&host)).cloned().unwrap();
+    assert_eq!(after.state, GameState::Open);
+    assert_eq!(after.players.len(), 2);
+    assert!(after.hits_remaining.is_empty());
+    assert!(
+        after
+            .players
+            .iter()
+            .all(|p| p.hits.is_empty() && p.tokens == 0)
+    );
+}
+
+#[rocket::async_test]
+async fn leave_uses_a_playable_recycled_hit_when_the_fresh_tail_disappears() {
+    let silence = Silence::new();
+    let (games, host, id, departing) = three_player_fixture(&silence).await;
+    let game = start(&games, &id, &host).await.unwrap();
+    let turn = game.players.iter().find(|p| p.turn_player).unwrap();
+    let (game, recycled) = games.room(&id).await.skip(&host, Some(turn.id)).unwrap();
+    for candidate in game.hits_remaining.iter().skip(1) {
+        fs::remove_file(candidate.file()).unwrap();
+    }
+
+    games.room(&id).await.leave(&host, Some(departing)).unwrap();
+    let after = games.room(&id).await.get(Some(&host)).cloned().unwrap();
+    assert_eq!(after.state, GameState::Guessing);
+    assert_eq!(after.hits_remaining.front(), Some(&recycled));
+    assert_eq!(
+        games.room(&id).await.get_hit(None).unwrap().0,
+        recycled.file()
+    );
+    assert_eq!(after.players.iter().filter(|p| p.turn_player).count(), 1);
+}
+
+#[rocket::async_test]
+async fn longer_duration_rechecks_remembered_hits_and_rejects_truncated_mp3() {
+    let silence = Silence::new();
+    let pack = Uuid::new_v4();
+    let mut hits = four_silent_hits(&silence, pack);
+    let truncated = silence.hit("truncated-while-writing", pack, true);
+    silence.write(&truncated, "4.000");
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .open(truncated.file())
+        .unwrap();
+    file.set_len(file.metadata().unwrap().len() / 2 + 19)
+        .unwrap();
+    hits.push(truncated.clone());
+    let (games, host, id) = lobby(hits, pack, 1).await;
+
+    assert!(games.audio.playable(&truncated.file(), 1).is_none());
+    start(&games, &id, &host).await.unwrap();
+    games.room(&id).await.stop(Some(&host)).unwrap();
+    let settings = GameSettingsPayload {
+        hit_duration: Some(2),
+        goal: None,
+        start_tokens: None,
+        packs: None,
+    };
+    let before = games.room(&id).await.update(&host, &settings).unwrap();
+    let error = start(&games, &id, &host).await.unwrap_err();
+    assert_eq!(error.http_status_code, 409);
+    assert!(error.message.contains("0 hits have at least 2 seconds"));
+    assert_eq!(
+        games.room(&id).await.get(Some(&host)).cloned().unwrap(),
+        before
+    );
+}
+
+#[rocket::async_test]
+async fn a_fresh_pool_too_small_to_deal_can_use_playable_remembered_hits() {
+    let silence = Silence::new();
+    let pack = Uuid::new_v4();
+    let (games, host, id) = lobby(four_silent_hits(&silence, pack), pack, 1).await;
+    let first = start(&games, &id, &host).await.unwrap();
+    let turn = first.players.iter().find(|p| p.turn_player).unwrap();
+    let (skipped, _) = games.room(&id).await.skip(&host, Some(turn.id)).unwrap();
+    assert_eq!(skipped.remembered_hits.len(), 3);
+    games.room(&id).await.stop(Some(&host)).unwrap();
+
+    let restarted = start(&games, &id, &host).await.unwrap();
+    let ids: HashSet<_> = restarted
+        .players
+        .iter()
+        .flat_map(|p| &p.hits)
+        .chain(restarted.hits_remaining.front())
+        .map(|hit| hit.id)
+        .collect();
+    assert_eq!(ids.len(), 3);
+    assert_eq!(restarted.state, GameState::Guessing);
+}
+
+#[rocket::async_test]
+async fn an_empty_catalog_leaves_the_room_open() {
+    let (games, host, id) = lobby(vec![], Uuid::new_v4(), 1).await;
+    let before = games.room(&id).await.get(Some(&host)).cloned().unwrap();
+    let error = start(&games, &id, &host).await.unwrap_err();
+    assert_eq!(error.http_status_code, 409);
+    assert!(error.message.contains("0 hits have at least 1 seconds"));
+    assert_eq!(
+        games.room(&id).await.get(Some(&host)).cloned().unwrap(),
+        before
+    );
+}
+
+#[test]
+fn a_blocked_round_probe_does_not_block_another_room_or_shared_services() {
+    rocket::tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap()
+        .block_on(blocked_probe_test());
+}
+
+async fn blocked_probe_test() {
+    use crate::{
+        games::{GameEvent, GamePayload},
+        routes::games::{get_game, skip_hit, stop_game},
+        services::ServiceStore,
+        users::UserAuthenticator,
+    };
+    use rocket::{
+        State,
+        tokio::{
+            self,
+            sync::{broadcast, mpsc},
+            time::timeout,
+        },
+    };
+    use std::{sync::mpsc as blocking_channel, time::Duration};
+    const WATCHDOG: Duration = Duration::from_secs(5);
+
+    let silence = Silence::new();
+    let pack = Uuid::new_v4();
+    let (mut games, host, a) = lobby(four_silent_hits(&silence, pack), pack, 1).await;
+    let b = games.add(&host, GameMode::Local, "Host B", None, |_| {}).id;
+    games
+        .room(&b)
+        .await
+        .join(&host, JoiningPlayer::Local("Guest B"))
+        .unwrap();
+    let settings = GameSettingsPayload {
+        hit_duration: Some(1),
+        start_tokens: Some(3),
+        goal: Some(1),
+        packs: None,
+    };
+    games.room(&b).await.update(&host, &settings).unwrap();
+    let game_b = start(&games, &b, &host).await.unwrap();
+    let game_a = start(&games, &a, &host).await.unwrap();
+    let turn = game_a.players.iter().find(|p| p.turn_player).unwrap().id;
+    let next = game_a.hits_remaining.back().unwrap();
+    silence.write(next, "1.000"); // Invalidate the duration cached during start.
+    let probe_path = next.file();
+    let spare = silence.hit("cold-cache-probe", pack, true);
+    fs::copy(&probe_path, spare.file()).unwrap();
+    let (probing, mut entered) = mpsc::unbounded_channel();
+    let (release, resume) = blocking_channel::channel();
+    let resume = Arc::new(Mutex::new(resume));
+    Arc::get_mut(&mut Arc::get_mut(&mut games).unwrap().audio)
+        .unwrap()
+        .source = Some(Box::new(move |path, file| {
+        if path != probe_path {
+            return Box::new(file);
+        }
+        let resume = Arc::clone(&resume);
+        let probing = probing.clone();
+        Box::new(ReadHook {
+            file,
+            before_first_read: Some(move || {
+                probing.send(()).unwrap();
+                resume.lock().recv_timeout(WATCHDOG * 3).unwrap();
+                Ok(())
+            }),
+        })
+    }));
+
+    let audio = Arc::clone(&games.audio);
+    let hits = games.hit_service.clone();
+    let store = ServiceStore::default();
+    store.data.lock().game_service = Some(Arc::clone(&games));
+    store.data.lock().hit_service = Some(hits.clone());
+    let (queue, mut events) = broadcast::channel::<GameEvent>(8);
+    let app = Arc::new(rocket::build().manage(store).manage(queue));
+    let host_a = host.clone();
+    let room_a = a.clone();
+    let other_request = Arc::clone(&app);
+    let skip = tokio::spawn(async move {
+        skip_hit(
+            &room_a,
+            PathBuf::from(turn.to_string()),
+            UserAuthenticator(host_a),
+            State::get(&*other_request).unwrap(),
+            State::get(&*other_request).unwrap(),
+        )
+        .await
+    });
+    timeout(WATCHDOG, entered.recv())
+        .await
+        .unwrap()
+        .expect("room A entered its cold filesystem read");
+    let outcome = timeout(WATCHDOG, async {
+        let store = State::get(&*app).unwrap();
+        let queue = State::get(&*app).unwrap();
+        let before = get_game(&b, Some(UserAuthenticator(host.clone())), store)
+            .await
+            .unwrap()
+            .into_inner();
+        stop_game(&b, UserAuthenticator(host.clone()), store, queue)
+            .await
+            .unwrap();
+        let stopped = get_game(&b, Some(UserAuthenticator(host.clone())), store)
+            .await
+            .unwrap()
+            .into_inner();
+        let change = events.try_recv().unwrap();
+        let (playable, packs) = tokio::task::spawn_blocking(move || {
+            (
+                audio.playable(&spare.file(), 1).is_some(),
+                hits.lock().get_packs().len(),
+            )
+        })
+        .await
+        .unwrap();
+        (before, stopped, change, playable, packs)
+    })
+    .await;
+    // Release before reporting a failure so the worker always finishes.
+    release.send(()).unwrap();
+    skip.await.unwrap().unwrap();
+    assert_eq!(
+        games
+            .room(&a)
+            .await
+            .get(Some(&host))
+            .unwrap()
+            .hits_remaining
+            .front(),
+        Some(next)
+    );
+    let (read, stop, change, playable, packs) =
+        outcome.expect("room B or a shared service waited on room A's blocked audio read");
+    assert_eq!(read, GamePayload::from(&game_b));
+    assert_eq!(stop.state, GameState::Open);
+    assert_eq!(change.game_id, b);
+    assert_eq!(change.event, "change_state");
+    assert_eq!(change.state, Some(GameState::Open));
+    let skipped = events.try_recv().unwrap();
+    assert_eq!(skipped.game_id, a);
+    assert_eq!(skipped.event, "skip");
+    assert!(playable);
+    assert_eq!(packs, 1);
+}
+
+#[rocket::async_test]
+async fn an_existing_room_waiter_cannot_mutate_or_remove_a_replacement_room() {
+    use std::task::Poll;
+
+    let (games, host, id) = lobby(vec![], Uuid::new_v4(), 1).await;
+    let mut removing = games.room(&id).await;
+    let mut waiter = std::pin::pin!(games.room(&id));
+    assert!(matches!(rocket::futures::poll!(&mut waiter), Poll::Pending));
+    removing.leave(&host, None).unwrap();
+    assert!(removing.get(Some(&host)).is_none());
+    drop(removing);
+    assert!(!games.rooms.lock().contains_key(&id));
+
+    let replacement_id = games
+        .add(&host, GameMode::Local, "Replacement", None, |_| {})
+        .id;
+    let replacement = {
+        let mut rooms = games.rooms.lock();
+        let replacement = rooms.remove(&replacement_id).unwrap();
+        replacement.try_lock().unwrap().game.as_mut().unwrap().id = id.clone();
+        rooms.insert(id.clone(), replacement.clone());
+        replacement
+    };
+    let mut old_room = waiter.await;
+    assert_eq!(
+        old_room
+            .join(&host, JoiningPlayer::Local("Stale join"))
+            .unwrap_err()
+            .http_status_code,
+        404
+    );
+    drop(old_room);
+    assert!(Arc::ptr_eq(
+        games.rooms.lock().get(&id).unwrap(),
+        &replacement
+    ));
+    assert_eq!(
+        games
+            .room(&id)
+            .await
+            .get(Some(&host))
+            .unwrap()
+            .players
+            .len(),
+        1
+    );
+}
+
+#[rocket::async_test]
+async fn start_plan_cannot_commit_after_lobby_settings_change_and_revert() {
+    let silence = Silence::new();
+    let pack = Uuid::new_v4();
+    let (games, host, id) = lobby(four_silent_hits(&silence, pack), pack, 1).await;
+    let before = games.room(&id).await.get(Some(&host)).cloned().unwrap();
+    let ready = games
+        .room(&id)
+        .await
+        .prepare_start(&host)
+        .unwrap()
+        .verify()
+        .unwrap();
+    let mut room = games.room(&id).await;
+    for hit_duration in [2, 1] {
+        room.update(
+            &host,
+            &GameSettingsPayload {
+                hit_duration: Some(hit_duration),
+                start_tokens: None,
+                goal: None,
+                packs: None,
+            },
+        )
+        .unwrap();
+    }
+    assert_eq!(room.get(Some(&host)), Some(&before));
+    assert_eq!(room.commit_start(ready).unwrap_err().http_status_code, 409);
+    assert_eq!(room.get(Some(&host)), Some(&before));
+}

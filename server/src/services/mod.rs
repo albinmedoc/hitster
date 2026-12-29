@@ -1,3 +1,4 @@
+mod audio;
 mod games;
 mod hits;
 mod users;
@@ -28,7 +29,7 @@ impl<T> Clone for ServiceHandle<T> {
 
 #[derive(Default)]
 pub struct ServiceStoreData {
-    game_service: Option<ServiceHandle<GameService>>,
+    game_service: Option<Arc<GameService>>,
     hit_service: Option<ServiceHandle<HitService>>,
     user_service: Option<ServiceHandle<UserService>>,
 }
@@ -60,13 +61,12 @@ impl ServiceStore {
         data.user_service.as_ref().cloned().unwrap()
     }
 
-    pub fn game_service(&self) -> ServiceHandle<GameService> {
+    pub fn game_service(&self) -> Arc<GameService> {
         let hs = self.hit_service();
         let mut data = self.data.lock();
 
         if data.game_service.is_none() {
-            data.game_service
-                .replace(ServiceHandle::new(GameService::new(hs)));
+            data.game_service.replace(Arc::new(GameService::new(hs)));
         }
 
         data.game_service.as_ref().cloned().unwrap()

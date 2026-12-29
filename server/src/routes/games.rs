@@ -59,22 +59,15 @@ pub fn create_game(
         }))
     })?;
     let mode = data.mode.unwrap_or(GameMode::Public);
-    let game_svc = serv.game_service();
-    let games = game_svc.lock();
-    let mut game = games.add(&user.0, mode, name);
+    let game = serv
+        .game_service()
+        .add(&user.0, mode, name, data.settings.as_ref(), |game| {
+            if mode == GameMode::Public {
+                let _ = queue.send(GlobalEvent::CreateGame(game.clone()));
+            }
+        });
 
-    if let Some(settings) = data.settings.as_ref() {
-        game = games
-            .update(&game.id, &user.0, settings)
-            .ok()
-            .unwrap_or(game);
-    }
-
-    if mode == GameMode::Public {
-        let _ = queue.send(GlobalEvent::CreateGame((&game).into()));
-    }
-
-    Ok(Created::new(format!("/games/{}", game.id)).body(Json((&game).into())))
+    Ok(Created::new(format!("/games/{}", game.id)).body(Json(game)))
 }
 
 /// # Retrieve all currently known games
@@ -89,18 +82,15 @@ pub fn create_game(
 
 #[openapi(tag = "Games")]
 #[get("/games")]
-pub fn get_all_games(
+pub async fn get_all_games(
     user: Option<UserAuthenticator>,
     serv: &State<ServiceStore>,
 ) -> Json<GamesResponse> {
     Json(GamesResponse {
         games: serv
             .game_service()
-            .lock()
             .get_all(user.map(|u| u.0).as_ref())
-            .into_iter()
-            .map(|g| (&g).into())
-            .collect::<Vec<_>>(),
+            .await,
     })
 }
 
@@ -112,7 +102,7 @@ pub fn get_all_games(
 
 #[openapi(tag = "Games")]
 #[patch("/games/<game_id>/join", format = "json", data = "<data>")]
-pub fn join_game(
+pub async fn join_game(
     game_id: &str,
     data: Json<JoinGamePayload>,
     user: UserAuthenticator,
@@ -123,14 +113,14 @@ pub fn join_game(
         message: message.into(),
         http_status_code: 400,
     })?;
-    add_player(game_id, JoiningPlayer::Session(name), user, serv, queue)
+    add_player(game_id, JoiningPlayer::Session(name), user, serv, queue).await
 }
 
 /// # Add a virtual player to a local game
 /// Only the creator can add players who share the same device in a local game.
 #[openapi(tag = "Games")]
 #[patch("/games/<game_id>/join/<player..>", rank = 1)]
-pub fn join_local_player(
+pub async fn join_local_player(
     game_id: &str,
     player: PathBuf,
     user: UserAuthenticator,
@@ -144,20 +134,18 @@ pub fn join_local_player(
             message: "a player name is required".into(),
             http_status_code: 400,
         })?;
-    add_player(game_id, JoiningPlayer::Local(name), user, serv, queue)
+    add_player(game_id, JoiningPlayer::Local(name), user, serv, queue).await
 }
 
-fn add_player(
+async fn add_player(
     game_id: &str,
     player: JoiningPlayer<'_>,
     user: UserAuthenticator,
     serv: &State<ServiceStore>,
     queue: &State<Sender<GameEvent>>,
 ) -> Result<Json<MessageResponse>, JoinGameError> {
-    let game_svc = serv.game_service();
-    let games = game_svc.lock();
-
-    games.join(game_id, &user.0, player).map(|p| {
+    let mut room = serv.game_service().room(game_id).await;
+    room.join(&user.0, player).map(|p| {
         let _ = queue.send(GameEvent {
             game_id: game_id.into(),
             event: "join".into(),
@@ -186,31 +174,28 @@ pub async fn leave_game(
     game_event_queue: &State<Sender<GameEvent>>,
     global_event_queue: &State<Sender<GlobalEvent>>,
 ) -> Result<Json<MessageResponse>, LeaveGameError> {
-    let game_svc = serv.game_service();
-    let games = game_svc.lock();
-    let old_mode = games
-        .get(game_id, Some(&user.0))
-        .map(|g| g.mode)
-        .unwrap_or(GameMode::Public);
+    let player_id = player_id.to_str().and_then(|p| Uuid::parse_str(p).ok());
+    let game_id = game_id.to_owned();
+    let game_event_queue = game_event_queue.inner().clone();
+    let global_event_queue = global_event_queue.inner().clone();
+    serv.game_service()
+        .room(&game_id)
+        .await
+        .blocking(move |room| {
+            let old_mode = room
+                .get(Some(&user.0))
+                .map(|g| g.mode)
+                .unwrap_or(GameMode::Public);
 
-    games
-        .leave(
-            game_id,
-            &user.0,
-            player_id.to_str().and_then(|p| Uuid::parse_str(p).ok()),
-        )
-        .map(|p| {
-            let _ = game_event_queue.send(GameEvent {
-                game_id: game_id.into(),
-                event: "leave".into(),
-                players: Some(vec![(&p).into()]),
-                ..Default::default()
-            });
+            room.leave(&user.0, player_id).map(|p| {
+                let _ = game_event_queue.send(GameEvent {
+                    game_id: game_id.clone(),
+                    event: "leave".into(),
+                    players: Some(vec![(&p).into()]),
+                    ..Default::default()
+                });
 
-            let new_state = games
-                .get(game_id, Some(&user.0))
-                .map(|g| g.state)
-                .unwrap_or_else(|| {
+                let new_state = room.get(Some(&user.0)).map(|g| g.state).unwrap_or_else(|| {
                     if old_mode == GameMode::Public {
                         let _ =
                             global_event_queue.send(GlobalEvent::RemoveGame(game_id.to_string()));
@@ -219,26 +204,33 @@ pub async fn leave_game(
                     GameState::Open
                 });
 
-            let _ = game_event_queue.send(GameEvent {
-                game_id: game_id.into(),
-                event: "change_state".into(),
-                state: Some(new_state),
-                players: games
-                    .get(game_id, Some(&user.0))
-                    .map(|g| g.players.iter().map(|p| p.into()).collect::<Vec<_>>()),
-                ..Default::default()
-            });
+                let _ = game_event_queue.send(GameEvent {
+                    game_id: game_id.clone(),
+                    event: "change_state".into(),
+                    state: Some(new_state),
+                    players: room
+                        .get(Some(&user.0))
+                        .map(|g| g.players.iter().map(|p| p.into()).collect::<Vec<_>>()),
+                    ..Default::default()
+                });
 
-            Json(MessageResponse {
-                message: "left the game successfully".into(),
-                r#type: "success".into(),
+                Json(MessageResponse {
+                    message: "left the game successfully".into(),
+                    r#type: "success".into(),
+                })
             })
         })
+        .await
+        .map_err(|_| LeaveGameError {
+            message: "couldn't check local hit audio".into(),
+            http_status_code: 500,
+        })?
 }
 
 /// # Start a game
 ///
-/// Only the creator of a game can start it.
+/// Only the creator of a game can start it. The selected packs must contain enough
+/// hits with at least the configured duration of playable local audio.
 
 #[openapi(tag = "Games")]
 #[patch("/games/<game_id>/start")]
@@ -249,22 +241,39 @@ pub async fn start_game(
     queue: &State<Sender<GameEvent>>,
 ) -> Result<Json<MessageResponse>, StartGameError> {
     let game_svc = serv.game_service();
-    let games = game_svc.lock();
+    let plan = game_svc.room(game_id).await.prepare_start(&user.0)?;
+    let plan = rocket::tokio::task::spawn_blocking(move || plan.verify())
+        .await
+        .map_err(|_| StartGameError {
+            message: "couldn't check local hit audio".into(),
+            http_status_code: 500,
+        })??;
+    let game_id = game_id.to_owned();
+    let queue = queue.inner().clone();
+    game_svc
+        .room(&game_id)
+        .await
+        .blocking(move |room| {
+            room.commit_start(plan).map(|g| {
+                let _ = queue.send(GameEvent {
+                    game_id: game_id.clone(),
+                    event: "change_state".into(),
+                    state: Some(g.state),
+                    players: Some(g.players.iter().map(|p| p.into()).collect::<Vec<_>>()),
+                    ..Default::default()
+                });
 
-    games.start(game_id, &user.0).map(|g| {
-        let _ = queue.send(GameEvent {
-            game_id: game_id.into(),
-            event: "change_state".into(),
-            state: Some(g.state),
-            players: Some(g.players.iter().map(|p| p.into()).collect::<Vec<_>>()),
-            ..Default::default()
-        });
-
-        Json(MessageResponse {
-            message: "started game".into(),
-            r#type: "success".into(),
+                Json(MessageResponse {
+                    message: "started game".into(),
+                    r#type: "success".into(),
+                })
+            })
         })
-    })
+        .await
+        .map_err(|_| StartGameError {
+            message: "couldn't check local hit audio".into(),
+            http_status_code: 500,
+        })?
 }
 
 /// # Stop a game
@@ -279,23 +288,21 @@ pub async fn stop_game(
     serv: &State<ServiceStore>,
     queue: &State<Sender<GameEvent>>,
 ) -> Result<Json<MessageResponse>, StopGameError> {
-    serv.game_service()
-        .lock()
-        .stop(game_id, Some(&user.0))
-        .map(|g| {
-            let _ = queue.send(GameEvent {
-                game_id: game_id.into(),
-                event: "change_state".into(),
-                state: Some(GameState::Open),
-                players: Some(g.players.iter().map(|p| p.into()).collect::<Vec<_>>()),
-                ..Default::default()
-            });
+    let mut room = serv.game_service().room(game_id).await;
+    room.stop(Some(&user.0)).map(|g| {
+        let _ = queue.send(GameEvent {
+            game_id: game_id.into(),
+            event: "change_state".into(),
+            state: Some(GameState::Open),
+            players: Some(g.players.iter().map(|p| p.into()).collect::<Vec<_>>()),
+            ..Default::default()
+        });
 
-            Json(MessageResponse {
-                message: "stopped game".into(),
-                r#type: "success".into(),
-            })
+        Json(MessageResponse {
+            message: "stopped game".into(),
+            r#type: "success".into(),
         })
+    })
 }
 
 /// # Get all info about a certain game
@@ -305,16 +312,14 @@ pub async fn stop_game(
 
 #[openapi(tag = "Games")]
 #[get("/games/<game_id>")]
-pub fn get_game(
+pub async fn get_game(
     game_id: &str,
     user: Option<UserAuthenticator>,
     serv: &State<ServiceStore>,
 ) -> Result<Json<GamePayload>, GetGameError> {
-    let game_svc = serv.game_service();
-    let games = game_svc.lock();
-
-    match games.get(game_id, user.map(|u| u.0).as_ref()) {
-        Some(g) => Ok(Json((&g).into())),
+    let room = serv.game_service().room(game_id).await;
+    match room.get(user.map(|u| u.0).as_ref()) {
+        Some(g) => Ok(Json(g.into())),
         None => Err(GetGameError {
             message: "game id not found".into(),
             http_status_code: 404,
@@ -428,11 +433,10 @@ pub async fn events(
     }
 }
 
-/// # Get the audio file for a revealed hit
+/// # Get the audio file for the current or a revealed hit
 ///
-/// Retrieve the audio file for a specific revealed hit in a game.
 /// The audio files are trimmed (see FullHitPayload.playback_offset) and come in MP3 format.
-/// If no hit_id is specified, the last revealed hit will be fetched.
+/// If no hit_id is specified, the current hit will be fetched.
 /// You can provide any hit_id of a hit that is currently in a player's possession to fetch that one instead.
 
 #[openapi(tag = "Games")]
@@ -442,19 +446,35 @@ pub async fn hit(
     hit_id: PathBuf,
     serv: &State<ServiceStore>,
 ) -> Result<NamedFile, HitError> {
-    let hit = serv.game_service().lock().get_hit(
-        game_id,
-        hit_id.to_str().and_then(|h| Uuid::parse_str(h).ok()),
-    );
-
-    if let Ok(hit) = hit {
-        return NamedFile::open(&hit.file()).await.or(Err(HitError {
-            message: "hit file couldn't be found".into(),
-            http_status_code: 404,
-        }));
+    let hit_id = hit_id.to_str().and_then(|h| Uuid::parse_str(h).ok());
+    let (path, stamp) = serv
+        .game_service()
+        .room(game_id)
+        .await
+        .blocking(move |room| room.get_hit(hit_id))
+        .await
+        .map_err(|_| HitError {
+            message: "couldn't check local hit audio".into(),
+            http_status_code: 500,
+        })??;
+    let file = NamedFile::open(path).await.map_err(|_| HitError {
+        message: "hit file couldn't be found".into(),
+        http_status_code: 404,
+    })?;
+    // Validate the opened handle as well as the path, in case the asset was replaced
+    // after the game service checked it but before this request opened it.
+    if !file
+        .file()
+        .metadata()
+        .await
+        .is_ok_and(|metadata| stamp.matches(&metadata))
+    {
+        return Err(HitError {
+            message: "Hit audio changed; try again".into(),
+            http_status_code: 409,
+        });
     }
-
-    Err(hit.err().unwrap())
+    Ok(file)
 }
 
 /// # Guess a slot
@@ -470,7 +490,7 @@ pub async fn hit(
     format = "json",
     data = "<slot>"
 )]
-pub fn guess_slot(
+pub async fn guess_slot(
     game_id: &str,
     player_id: PathBuf,
     slot: Json<SlotPayload>,
@@ -479,61 +499,62 @@ pub fn guess_slot(
     queue: &State<Sender<GameEvent>>,
 ) -> Result<Json<MessageResponse>, GuessSlotError> {
     let player_id = player_id.to_str().and_then(|p| Uuid::parse_str(p).ok());
-    let state = serv
-        .game_service()
-        .lock()
-        .get(game_id, Some(&user.0))
-        .map(|g| g.state)
-        .unwrap_or(GameState::Guessing);
-    let game = serv
-        .game_service()
-        .lock()
-        .guess(game_id, &user.0, slot.id, player_id);
+    let game_id = game_id.to_owned();
+    let queue = queue.inner().clone();
+    serv.game_service()
+        .room(&game_id)
+        .await
+        .blocking(move |room| {
+            let state = room
+                .get(Some(&user.0))
+                .map(|game| game.state)
+                .unwrap_or(GameState::Guessing);
+            room.guess(&user.0, slot.id, player_id).map(|mut game| {
+                let _ = queue.send(GameEvent {
+                    game_id: game_id.clone(),
+                    event: "guess".into(),
+                    players: game
+                        .players
+                        .iter()
+                        .find(|p| p.id == player_id.unwrap_or(user.0.id))
+                        .map(|p| vec![p.into()]),
+                    ..Default::default()
+                });
 
-    game.map(|mut game| {
-        let _ = queue.send(GameEvent {
-            game_id: game_id.into(),
-            event: "guess".into(),
-            players: game
-                .players
-                .iter()
-                .find(|p| p.id == player_id.unwrap_or(user.0.id))
-                .map(|p| vec![p.into()]),
-            ..Default::default()
-        });
+                if state != game.state {
+                    let last_scored = game.last_scored.clone();
+                    let hit = game.hits_remaining.front().cloned();
+                    let winner = room.finish_if_won(&mut game);
 
-        if state != game.state {
-            let last_scored = game.last_scored.clone();
-            let hit = game.hits_remaining.front().cloned();
-            let winner = serv.game_service().lock().get_winner(&game);
+                    let _ = queue.send(GameEvent {
+                        game_id: game_id.clone(),
+                        event: "change_state".into(),
+                        state: Some(game.state),
+                        players: Some(game.players.iter().map(|p| p.into()).collect::<Vec<_>>()),
+                        hit: hit.and_then(|h| {
+                            if game.state == GameState::Intercepting {
+                                None
+                            } else {
+                                Some((&h).into())
+                            }
+                        }),
+                        last_scored: last_scored.map(|p| (&p).into()),
+                        winner: winner.as_ref().map(|p| p.into()),
+                        ..Default::default()
+                    });
+                }
 
-            if winner.is_some() {
-                game = serv.game_service().lock().stop(&game.id, None).unwrap();
-            }
-
-            let _ = queue.send(GameEvent {
-                game_id: game_id.into(),
-                event: "change_state".into(),
-                state: Some(game.state),
-                players: Some(game.players.iter().map(|p| p.into()).collect::<Vec<_>>()),
-                hit: hit.and_then(|h| {
-                    if game.state == GameState::Intercepting {
-                        None
-                    } else {
-                        Some((&h).into())
-                    }
-                }),
-                last_scored: last_scored.map(|p| (&p).into()),
-                winner: winner.as_ref().map(|p| p.into()),
-                ..Default::default()
-            });
-        }
-
-        Json(MessageResponse {
-            message: "guess submitted successfully".into(),
-            r#type: "success".into(),
+                Json(MessageResponse {
+                    message: "guess submitted successfully".into(),
+                    r#type: "success".into(),
+                })
+            })
         })
-    })
+        .await
+        .map_err(|_| GuessSlotError {
+            message: "couldn't check local hit audio".into(),
+            http_status_code: 500,
+        })?
 }
 
 /// # Confirm a guess
@@ -542,30 +563,39 @@ pub fn guess_slot(
 
 #[openapi(tag = "Games")]
 #[post("/games/<game_id>/confirm", format = "json", data = "<confirmation>")]
-pub fn confirm_slot(
+pub async fn confirm_slot(
     game_id: &str,
     confirmation: Json<ConfirmationPayload>,
     user: UserAuthenticator,
     serv: &State<ServiceStore>,
     queue: &State<Sender<GameEvent>>,
 ) -> Result<Json<MessageResponse>, ConfirmSlotError> {
+    let game_id = game_id.to_owned();
+    let queue = queue.inner().clone();
     serv.game_service()
-        .lock()
-        .confirm(game_id, &user.0, confirmation.confirm)
-        .map(|game| {
-            let _ = queue.send(GameEvent {
-                game_id: game_id.into(),
-                event: "change_state".into(),
-                state: Some(game.state),
-                players: Some(game.players.iter().map(|p| p.into()).collect::<Vec<_>>()),
-                ..Default::default()
-            });
+        .room(&game_id)
+        .await
+        .blocking(move |room| {
+            room.confirm(&user.0, confirmation.confirm).map(|game| {
+                let _ = queue.send(GameEvent {
+                    game_id: game_id.clone(),
+                    event: "change_state".into(),
+                    state: Some(game.state),
+                    players: Some(game.players.iter().map(|p| p.into()).collect::<Vec<_>>()),
+                    ..Default::default()
+                });
 
-            Json(MessageResponse {
-                message: "confirmation received".into(),
-                r#type: "success".into(),
+                Json(MessageResponse {
+                    message: "confirmation received".into(),
+                    r#type: "success".into(),
+                })
             })
         })
+        .await
+        .map_err(|_| ConfirmSlotError {
+            message: "couldn't check local hit audio".into(),
+            http_status_code: 500,
+        })?
 }
 
 /// # Skip a hit
@@ -575,7 +605,7 @@ pub fn confirm_slot(
 
 #[openapi(tag = "Games")]
 #[post("/games/<game_id>/skip/<player_id..>")]
-pub fn skip_hit(
+pub async fn skip_hit(
     game_id: &str,
     player_id: PathBuf,
     user: UserAuthenticator,
@@ -583,27 +613,36 @@ pub fn skip_hit(
     queue: &State<Sender<GameEvent>>,
 ) -> Result<Json<MessageResponse>, SkipHitError> {
     let player_id = player_id.to_str().and_then(|p| Uuid::parse_str(p).ok());
+    let game_id = game_id.to_owned();
+    let queue = queue.inner().clone();
     serv.game_service()
-        .lock()
-        .skip(game_id, &user.0, player_id)
-        .map(|(game, hit)| {
-            let _ = queue.send(GameEvent {
-                game_id: game_id.into(),
-                event: "skip".into(),
-                players: game
-                    .players
-                    .iter()
-                    .find(|p| p.id == player_id.unwrap_or(user.0.id))
-                    .map(|p| vec![p.into()]),
-                hit: Some((&hit).into()),
-                ..Default::default()
-            });
+        .room(&game_id)
+        .await
+        .blocking(move |room| {
+            room.skip(&user.0, player_id).map(|(game, hit)| {
+                let _ = queue.send(GameEvent {
+                    game_id: game_id.clone(),
+                    event: "skip".into(),
+                    players: game
+                        .players
+                        .iter()
+                        .find(|p| p.id == player_id.unwrap_or(user.0.id))
+                        .map(|p| vec![p.into()]),
+                    hit: Some((&hit).into()),
+                    ..Default::default()
+                });
 
-            Json(MessageResponse {
-                message: "skipped successfully".into(),
-                r#type: "success".into(),
+                Json(MessageResponse {
+                    message: "skipped successfully".into(),
+                    r#type: "success".into(),
+                })
             })
         })
+        .await
+        .map_err(|_| SkipHitError {
+            message: "couldn't check local hit audio".into(),
+            http_status_code: 500,
+        })?
 }
 
 /// # Claim a hit
@@ -613,7 +652,7 @@ pub fn skip_hit(
 
 #[openapi(tag = "Games")]
 #[post("/games/<game_id>/claim/<player_id..>")]
-pub fn claim_hit(
+pub async fn claim_hit(
     game_id: &str,
     player_id: PathBuf,
     user: UserAuthenticator,
@@ -621,44 +660,47 @@ pub fn claim_hit(
     queue: &State<Sender<GameEvent>>,
 ) -> Result<Json<MessageResponse>, ClaimHitError> {
     let player_id = player_id.to_str().and_then(|p| Uuid::parse_str(p).ok());
-    let res = serv
-        .game_service()
-        .lock()
-        .claim(game_id, &user.0, player_id);
+    let game_id = game_id.to_owned();
+    let queue = queue.inner().clone();
+    serv.game_service()
+        .room(&game_id)
+        .await
+        .blocking(move |room| {
+            room.claim(&user.0, player_id).map(|(mut game, hit)| {
+                let _ = queue.send(GameEvent {
+                    game_id: game_id.clone(),
+                    event: "claim".into(),
+                    players: game
+                        .players
+                        .iter()
+                        .find(|p| p.id == player_id.unwrap_or(user.0.id))
+                        .map(|p| vec![p.into()]),
+                    hit: Some((&hit).into()),
+                    ..Default::default()
+                });
 
-    res.map(|(mut game, hit)| {
-        let _ = queue.send(GameEvent {
-            game_id: game_id.into(),
-            event: "claim".into(),
-            players: game
-                .players
-                .iter()
-                .find(|p| p.id == player_id.unwrap_or(user.0.id))
-                .map(|p| vec![p.into()]),
-            hit: Some((&hit).into()),
-            ..Default::default()
-        });
+                if let Some(winner) = room.finish_if_won(&mut game) {
+                    let _ = queue.send(GameEvent {
+                        game_id: game_id.clone(),
+                        event: "change_state".into(),
+                        state: Some(game.state),
+                        players: Some(game.players.iter().map(|p| p.into()).collect::<Vec<_>>()),
+                        winner: Some((&winner).into()),
+                        ..Default::default()
+                    });
+                }
 
-        let winner = serv.game_service().lock().get_winner(&game);
-
-        if winner.is_some() {
-            game = serv.game_service().lock().stop(game_id, None).unwrap();
-
-            let _ = queue.send(GameEvent {
-                game_id: game_id.into(),
-                event: "change_state".into(),
-                state: Some(game.state),
-                players: Some(game.players.iter().map(|p| p.into()).collect::<Vec<_>>()),
-                winner: winner.as_ref().map(|p| p.into()),
-                ..Default::default()
-            });
-        }
-
-        Json(MessageResponse {
-            message: "claimed hit successfully".into(),
-            r#type: "success".into(),
+                Json(MessageResponse {
+                    message: "claimed hit successfully".into(),
+                    r#type: "success".into(),
+                })
+            })
         })
-    })
+        .await
+        .map_err(|_| ClaimHitError {
+            message: "couldn't check local hit audio".into(),
+            http_status_code: 500,
+        })?
 }
 
 /// # Update a game
@@ -667,27 +709,25 @@ pub fn claim_hit(
 
 #[openapi(tag = "Games")]
 #[patch("/games/<game_id>/update", format = "json", data = "<settings>")]
-pub fn update_game(
+pub async fn update_game(
     game_id: &str,
     settings: Json<GameSettingsPayload>,
     user: UserAuthenticator,
     serv: &State<ServiceStore>,
     queue: &State<Sender<GameEvent>>,
 ) -> Result<Json<MessageResponse>, UpdateGameError> {
-    serv.game_service()
-        .lock()
-        .update(game_id, &user.0, &settings)
-        .map(|_| {
-            let _ = queue.send(GameEvent {
-                game_id: game_id.into(),
-                event: "update".into(),
-                settings: Some(settings.into()),
-                ..Default::default()
-            });
+    let mut room = serv.game_service().room(game_id).await;
+    room.update(&user.0, &settings).map(|_| {
+        let _ = queue.send(GameEvent {
+            game_id: game_id.into(),
+            event: "update".into(),
+            settings: Some(settings.into()),
+            ..Default::default()
+        });
 
-            Json(MessageResponse {
-                message: "game updated successfully".into(),
-                r#type: "success".into(),
-            })
+        Json(MessageResponse {
+            message: "game updated successfully".into(),
+            r#type: "success".into(),
         })
+    })
 }

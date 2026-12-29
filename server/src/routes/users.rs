@@ -413,12 +413,9 @@ pub async fn logout(
     serv: &State<ServiceStore>,
     cookies: &CookieJar<'_>,
 ) -> Json<MessageResponse> {
-    let game_srv = serv.game_service();
-    let games = game_srv.lock();
-
-    for game in games.get_all(Some(&user.0)).iter() {
-        let _ = games.leave(&game.id, &user.0, None);
-    }
+    serv.game_service()
+        .leave_all(&user.0, || true, |_| {})
+        .await;
 
     let user_srv = serv.user_service();
     let users = user_srv.lock();

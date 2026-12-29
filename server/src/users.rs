@@ -1,6 +1,4 @@
-use crate::{
-    GlobalEvent, HitsterConfig, games::GameMode, responses::MessageResponse, services::ServiceStore,
-};
+use crate::{GlobalEvent, HitsterConfig, responses::MessageResponse, services::ServiceStore};
 use hitster_core::{Permissions, User};
 use rocket::{
     Data, State,
@@ -207,13 +205,10 @@ impl Fairing for UserCleanupService {
 
     async fn on_request(&self, req: &mut Request<'_>, _: &mut Data<'_>) {
         let mut token_updates = Vec::new();
-
+        let mut expired_users = Vec::new();
+        let svc = req.guard::<&State<ServiceStore>>().await.unwrap();
         {
-            let svc = req.guard::<&State<ServiceStore>>().await.unwrap();
-            let queue = req.guard::<&State<Sender<GlobalEvent>>>().await.unwrap();
             let usvc = svc.user_service();
-            let gsvc = svc.game_service();
-            let games = gsvc.lock();
             let users = usvc.lock();
 
             for user in users.get_all().iter() {
@@ -227,17 +222,39 @@ impl Fairing for UserCleanupService {
                     token_updates.push((updated.id.to_string(), tokens_json));
                 }
                 if logged_off {
-                    for game in games.get_all(Some(user)).iter() {
-                        let _ = games.leave(&game.id, user, None);
-                        if games.get(&game.id, Some(user)).is_none()
-                            && game.mode == GameMode::Public
-                        {
-                            let _ = queue.send(GlobalEvent::RemoveGame(game.id.clone()));
-                        }
-                    }
                     users.remove(user.id);
+                    expired_users.push(user.clone());
                 }
             }
+        }
+
+        // Token eviction must finish before authentication, but an expired player's
+        // room cleanup must not delay an unrelated request or hold the user lock.
+        if !expired_users.is_empty() {
+            let games = svc.game_service();
+            let users = svc.user_service();
+            let queue = req
+                .guard::<&State<Sender<GlobalEvent>>>()
+                .await
+                .unwrap()
+                .inner()
+                .clone();
+            rocket::tokio::spawn(async move {
+                for user in expired_users {
+                    let id = user.id;
+                    let users = users.clone();
+                    let queue = queue.clone();
+                    games
+                        .leave_all(
+                            &user,
+                            move || users.lock().get_by_id(id).is_none(),
+                            move |id| {
+                                let _ = queue.send(GlobalEvent::RemoveGame(id));
+                            },
+                        )
+                        .await;
+                }
+            });
         }
 
         let mut db = req.guard::<Connection<HitsterConfig>>().await.unwrap();
