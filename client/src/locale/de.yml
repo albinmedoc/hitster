@@ -109,6 +109,8 @@ gameEnded: Das Spiel ist vorbei!
 gameId: Spiel ID
 gameLobby: Spielelobby
 gameNotStarted: Das Spiel hat noch nicht begonnen.
+gameReconnecting: Verbindung wird wiederhergestellt…
+gameReconnectingHint: Sobald der Raum wieder aktuell ist, kannst du weiterspielen.
 gameRoom: Spielraum
 gameRoomHostContext: Du bist der Gastgeber
 gameRoomIdentity: Spielraum {{room}}
@@ -157,6 +159,12 @@ issueMessageLabel: Problembeschreibung
 issueMessagePlaceholder: Beschreibe das Problem mit diesem Hit.
 issues: Probleme
 issuesHeading: Probleme ({{count}})
+invitationCopy: Einladung kopieren
+invitationCopied: Einladung kopiert.
+invitationCopyError: Automatisches Kopieren nicht möglich. Kopiere den Einladungslink manuell.
+invitationLink: Einladungslink
+invitationQrCode: QR-Code für die Einladung
+invitePlayers: Spieler einladen
 joinGame: Spiel beitreten
 joinGameShortcut: Alt+Umschalt+J
 keyboardShortcut_one: Tastenkombination
@@ -269,12 +277,23 @@ ownedBy: >-
 pack_one: Pack
 pack_other: Packs
 password: Passwort
+playAgain: Noch einmal spielen
 playHit: Hit abspielen
 playOrStopHit: Hit abspielen oder stoppen
 playOrStopHitShortcut: Alt+Umschalt+H
 playbackOffset: Abspielbeginn
+playbackFailed: Audiowiedergabe fehlgeschlagen
+playbackLoading: Audio wird geladen…
 playbackPlaying: Wird gerade abgespielt
 playbackReady: Bereit zum Abspielen
+playbackReplace: Clip ersetzen
+playbackReplaceConfirm: Den geheimen Clip für alle im Raum ersetzen? Der aktuelle Zug und die Anzahl der Chips bleiben unverändert.
+playbackReplaceError: Der Clip konnte nicht ersetzt werden. Versuche es erneut.
+playbackReplaceStale: Die Runde oder der Clip hat sich geändert. Lade den Raum neu, falls das Problem weiterhin besteht.
+playbackReplaceSubmit: Ohne Chip ersetzen
+playbackReplaceUnavailable: Es ist kein anderer abspielbarer Clip verfügbar.
+playbackReplacing: Clip wird ersetzt…
+playbackRetry: Wiedergabe erneut versuchen
 playbackUnavailable: Der nächste Song wird vorbereitet
 playerCardLabel: Spieler {{player}}
 playerStatsNotification: '{{player}}: {{hits}} Hits, {{tokens}} Chips'
@@ -305,11 +324,17 @@ roomPlayerNameHint: Wähle den Namen, den andere in diesem Raum sehen (bis zu {{
 roomPlayerNameSubmitFailed: Der Vorgang konnte nicht abgeschlossen werden. Versuche es erneut.
 roomRoster: Spielerliste
 roomStatus: Raumstatus
+roundActionForPlayer: "Nächster Zug: {{player}}"
 roundActions: Rundenaktionen
+roundNextGuess: Wähle eine Stelle in der Zeitleiste und gib deinen Tipp ab.
+roundNextIntercept: Wähle eine freie Stelle oder verzichte auf den Einspruch.
+roundNextConfirm: Entscheide, ob {{player}} den Song kannte.
 roundStatusConfirming: '{{confirmer}} bestätigt, ob {{player}} den Song kannte'
 roundStatusGuessing: '{{player}} ordnet den unbekannten Song ein'
 roundStatusIntercepting: Nach {{player}}s Vermutung kann widersprochen werden
 roundStatusWaiting: Warten auf den nächsten Schritt in {{player}}s Runde
+roundYourMove: Dein Zug
+roundYourTurn: Du bist dran
 running: läuft
 save: Speichern
 search: Suche
@@ -343,6 +368,7 @@ startGameNotEnoughPlayers: Ein Spiel benötigt mindestens zwei Mitspieler
 startGameShortcut: Alt+Umschalt+S
 startPlaying: Spielen
 startTokens: Start-Chips
+startingGame: Spiel wird gestartet …
 state: Status
 statusHeading: Hitster ist derzeit nicht verfügbar
 statusPreparingText: >-

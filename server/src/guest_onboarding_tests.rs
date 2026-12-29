@@ -5,7 +5,7 @@ use rocket::{http::Status, local::asynchronous::Client};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-async fn client() -> Client {
+pub(crate) async fn client() -> Client {
     let config = Config::figment().merge((
         "databases",
         map!["hitster_config" => map!["url" => "sqlite::memory:"]],
@@ -30,7 +30,7 @@ async fn client() -> Client {
     .unwrap()
 }
 
-async fn guest(client: &Client) -> Value {
+pub(crate) async fn guest(client: &Client) -> Value {
     assert_eq!(
         client.get("/api/users/auth").dispatch().await.status(),
         Status::Ok

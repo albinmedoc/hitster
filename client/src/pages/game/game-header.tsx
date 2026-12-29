@@ -3,6 +3,7 @@ import { BsArrowLeft } from "react-icons/bs"
 import { Link } from "react-router"
 import StatusBadge from "../../components/status-badge"
 import { GameMode, GameState } from "../../entities"
+import RoomInvitation from "./room-invitation"
 
 interface GameHeaderProps {
     gameId: string
@@ -50,6 +51,9 @@ export default function GameHeader({
                     {isOpen ? t("open") : t("running")}
                 </StatusBadge>
             </div>
+            {isOpen && isParticipant && mode !== GameMode.Local && (
+                <RoomInvitation key={gameId} gameId={gameId} />
+            )}
         </header>
     )
 }

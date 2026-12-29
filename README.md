@@ -103,6 +103,10 @@ Hitster is a music quiz card game developed and released by Koninklijke Jumbo B.
 
 There is more to it, like tokens you can earn by also guessing title and artist of a hit, and paying them to intercept your opponents by correcting their guesses to earn their hit for your own. But see for yourself, you don't need to register, just visit the demo and play a game with at least one of your friends.
 
+In the waiting room of a public or private game, players can open **Invite players** to copy the direct room link or show a QR code. Guests who follow the link still join with a display name. Local games do not offer remote invitations.
+
+The client renders the QR code as inline SVG with `qrcode.react` (pinned to `4.2.0`, ISC license). The QR encodes the same URL as the copy button and never sends the link to a QR service.
+
 If the current hit's audio disappears during interception, neither intercepting nor opting out spends a token or resolves the round. Restore the audio and retry to keep the current game. Otherwise, the host can use **Stop Game**, then **Start Game** if the selected packs still have enough playable hits. Stopping resets the current game's progress.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

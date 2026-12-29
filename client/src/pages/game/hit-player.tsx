@@ -9,8 +9,10 @@ import { detect } from "detect-browser"
 import { Howl } from "howler"
 import {
     forwardRef,
+    useCallback,
     useEffect,
     useImperativeHandle,
+    useLayoutEffect,
     useRef,
     useState,
 } from "react"
@@ -21,16 +23,24 @@ import type { Hit } from "../../entities"
 import { Events, Sfx } from "../../events"
 import { useModalShown } from "../../hooks"
 
-interface HitPlayerTimers {
-    sfxTimer: ReturnType<typeof setTimeout> | null
-    stopTimer: ReturnType<typeof setTimeout> | null
-}
+const PLAYBACK_START_TIMEOUT = 15_000
+
+type PlaybackStatus = "ready" | "loading" | "playing" | "failed"
+const statusLabel = {
+    ready: "playbackReady",
+    loading: "playbackLoading",
+    playing: "playbackPlaying",
+    failed: "playbackFailed",
+} as const
 
 export type HitPlayerProps = {
     src: string
     duration: number
     onPlay?: () => void
+    onReplace?: () => void
     autoplay?: boolean
+    playbackBlocked?: boolean
+    canStartPlayback?: () => boolean
     shortcut?: string
     hit?: Hit | null
     sampleTitle?: string
@@ -52,7 +62,10 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
             src,
             duration,
             onPlay,
+            onReplace,
             autoplay,
+            playbackBlocked = false,
+            canStartPlayback,
             shortcut,
             hit,
             sampleTitle,
@@ -60,182 +73,166 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
         ref,
     ) {
         const player = useRef<Howl | null>(null)
-        const [playing, setPlaying] = useState(false)
-        const timers = useRef<HitPlayerTimers>({
-            sfxTimer: null,
-            stopTimer: null,
-        } satisfies HitPlayerTimers)
+        const [status, setStatus] = useState<PlaybackStatus>("ready")
+        const [failures, setFailures] = useState(0)
+        const [lastSource, setLastSource] = useState({ src, autoplay })
+        if (lastSource.src !== src || lastSource.autoplay !== autoplay) {
+            setLastSource({ src, autoplay })
+            setStatus("ready")
+            setFailures(0)
+        }
+        const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
         const playbackGeneration = useRef(0)
+        const autoplayConsidered = useRef(false)
         const { t } = useTranslation()
         const [volume] = useLocalStorage("musicVolume", "1.0")
         const [sfxVolume] = useLocalStorage("sfxVolume", "1.0")
         const modalShown = useModalShown()
 
-        const play = useEffectEvent(() => {
-            if (timers.current.stopTimer) {
-                clearTimeout(timers.current.stopTimer)
-                timers.current.stopTimer = null
+        const release = useCallback((playStopSfx = false) => {
+            playbackGeneration.current += 1
+            timers.current.forEach((timer) => clearTimeout(timer))
+            timers.current.clear()
+            const previous = player.current
+            player.current = null
+            if (previous) {
+                previous.pause()
+                previous.unload()
+                if (playStopSfx)
+                    EventManager.publish(Events.playSfx, { sfx: Sfx.stopHit })
             }
-            if (timers.current.sfxTimer) {
-                clearTimeout(timers.current.sfxTimer)
-                timers.current.sfxTimer = null
-            }
-            player.current?.stop()
-            const generation = ++playbackGeneration.current
+        }, [])
+
+        const stop = useCallback(() => {
+            release(true)
+            setStatus("ready")
+        }, [release])
+
+        const startAllowed = useEffectEvent(
+            () => !playbackBlocked && canStartPlayback?.() !== false,
+        )
+        const play = useEffectEvent((retry = false) => {
+            if (src === "" || !startAllowed()) return
+            release()
+            setStatus("loading")
+            const generation = playbackGeneration.current
             const plr = new Howl({
                 src: [withCacheBust(src)],
-                format: "audio/mpeg",
+                format: "mp3",
+                preload: false,
                 html5: true,
                 volume: parseFloat(volume),
             })
-            plr.once("end", () => {
-                if (
-                    playbackGeneration.current !== generation ||
-                    player.current !== plr
-                )
-                    return
-                setPlaying(false)
-            })
             player.current = plr
-            if (parseFloat(sfxVolume) > 0) {
-                const sfxTimer = setTimeout(() => {
-                    if (
-                        playbackGeneration.current !== generation ||
-                        player.current !== plr
-                    )
-                        return
-                    plr.play()
-                    if (timers.current.sfxTimer === sfxTimer)
-                        timers.current.sfxTimer = null
+            const isCurrent = () =>
+                playbackGeneration.current === generation &&
+                player.current === plr
+            const later = (callback: () => void, delay: number) => {
+                const timer = setTimeout(() => {
+                    if (!isCurrent()) return
+                    timers.current.delete(timer)
+                    callback()
+                }, delay)
+                timers.current.add(timer)
+                return timer
+            }
+            const fail = () => {
+                if (!isCurrent()) return
+                release()
+                setFailures((count) => count + 1)
+                setStatus("failed")
+            }
+            const startTimeout = later(fail, PLAYBACK_START_TIMEOUT)
+            plr.once("loaderror", fail)
+            plr.once("playerror", fail)
+            plr.once("end", () => {
+                if (isCurrent()) stop()
+            })
+            plr.once("play", () => {
+                if (!isCurrent()) return
+                clearTimeout(startTimeout)
+                timers.current.delete(startTimeout)
+                setStatus("playing")
+                setFailures(0)
+                if (duration > 0) later(stop, duration * 1000)
+            })
+            plr.load()
+            if (!isCurrent()) return
+            const playStartSfx = parseFloat(sfxVolume) > 0
+            // A manual retry should request playback in the user gesture.
+            if (playStartSfx && !retry)
+                later(() => {
+                    if (startAllowed()) plr.play()
+                    else {
+                        release()
+                        setStatus("ready")
+                    }
                 }, 250)
-                timers.current.sfxTimer = sfxTimer
+            else plr.play()
+            if (playStartSfx)
                 EventManager.publish(Events.playSfx, { sfx: Sfx.playHit })
-            } else {
-                plr.play()
-            }
-            if (duration > 0) {
-                const stopTimer = setTimeout(() => {
-                    if (
-                        playbackGeneration.current !== generation ||
-                        player.current !== plr
-                    )
-                        return
-                    if (timers.current.stopTimer === stopTimer)
-                        timers.current.stopTimer = null
-                    setPlaying(false)
-                }, duration * 1000)
-                timers.current.stopTimer = stopTimer
-            }
-            if (onPlay !== undefined) onPlay()
+            onPlay?.()
         })
 
-        const stop = () => {
-            playbackGeneration.current += 1
-            setPlaying(false)
-        }
+        useImperativeHandle(ref, () => ({ play, stop }))
 
-        useImperativeHandle(
-            ref,
-            () =>
-                ({
-                    play: play,
-                    stop: stop,
-                }) satisfies HitPlayerRef,
+        // A new source invalidates playback; a change in sync status alone
+        // must not stop (or restart) playback of the same source.
+        useLayoutEffect(
+            () => () => {
+                autoplayConsidered.current = false
+                release()
+            },
+            [autoplay, release, src],
         )
-
         useEffect(() => {
-            playbackGeneration.current += 1
-        }, [src])
-
-        useEffect(() => {
-            if (
-                src !== "" &&
-                navigator.userActivation.hasBeenActive &&
-                autoplay !== false
-            ) {
-                setPlaying(true)
-            } else {
-                setPlaying(false)
-            }
-        }, [autoplay, setPlaying, src])
-
-        useEffect(() => {
-            if (playing === true) {
+            if (autoplayConsidered.current || playbackBlocked) return
+            autoplayConsidered.current = true
+            if (navigator.userActivation?.hasBeenActive && autoplay !== false)
                 play()
-            } else {
-                playbackGeneration.current += 1
-                if (timers.current.stopTimer) {
-                    clearTimeout(timers.current.stopTimer)
-                    timers.current.stopTimer = null
-                }
-                if (timers.current.sfxTimer) {
-                    clearTimeout(timers.current.sfxTimer)
-                    timers.current.sfxTimer = null
-                }
-                player.current?.pause()
-                if (src !== "" && player.current !== null) {
-                    EventManager.publish(Events.playSfx, { sfx: Sfx.stopHit })
-                }
-                player.current = null
-            }
-        }, [src, playing])
+        }, [autoplay, playbackBlocked, src])
 
+        const toggle = useEffectEvent(() => {
+            if (player.current) stop()
+            else play(status === "failed")
+        })
+
+        const controlDisabled =
+            src === "" ||
+            (playbackBlocked && status !== "loading" && status !== "playing")
         useEffect(() => {
             const handlePlayOrStopHit = {
                 onPressed: (e: BrowserKeyComboEvent) => {
                     e.finalKeyEvent.preventDefault()
-                    if (playing) stop()
-                    else setPlaying(true)
+                    toggle()
                 },
             }
-
-            if (shortcut !== undefined && src !== "" && !modalShown) {
-                bindKeyCombo("alt + shift + h", handlePlayOrStopHit)
-            }
-
-            return () => {
-                unbindKeyCombo("alt + shift + h", handlePlayOrStopHit)
-            }
-        }, [playing, src, shortcut, modalShown])
+            if (shortcut === undefined || controlDisabled || modalShown) return
+            bindKeyCombo("alt + shift + h", handlePlayOrStopHit)
+            return () => unbindKeyCombo("alt + shift + h", handlePlayOrStopHit)
+        }, [controlDisabled, shortcut, modalShown])
 
         useEffect(() => {
             player.current?.volume(parseFloat(volume))
         }, [volume])
 
-        /* eslint-disable react-hooks/exhaustive-deps */
-        // eslint warns about timers.current most likely being reset already
-        // we however are using timers not for linking a node, but for storing timer ids
-
-        useEffect(() => {
-            return () => {
-                playbackGeneration.current += 1
-                if (timers.current.stopTimer) {
-                    clearTimeout(timers.current.stopTimer)
-                    timers.current.stopTimer = null
-                }
-                if (timers.current.sfxTimer) {
-                    clearTimeout(timers.current.sfxTimer)
-                    timers.current.sfxTimer = null
-                }
-                player.current?.pause()
-                player.current = null
-            }
-        }, [])
-
-        /* eslint-enable react-hooks/exhaustive-deps */
-
-        const toggle = () => {
-            if (playing) stop()
-            else setPlaying(true)
-        }
+        const controlLabel = t(
+            src === ""
+                ? "noHitAvailable"
+                : status === "loading" || status === "playing"
+                  ? "stopHit"
+                  : status === "failed"
+                    ? "playbackRetry"
+                    : "playHit",
+        )
 
         if (sampleTitle !== undefined) {
-            const label = playing ? t("stopHit") : t("playHit")
+            const label = src === "" ? t("playHit") : controlLabel
             return (
                 <Button
                     variant="outline-primary"
                     className="won-hit__play"
-                    disabled={src === ""}
+                    disabled={controlDisabled}
                     aria-label={`${label}: ${sampleTitle}`}
                     onClick={toggle}
                 >
@@ -268,30 +265,33 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
                     <p className="now-playing__state" aria-live="polite">
                         {src === ""
                             ? t("playbackUnavailable")
-                            : playing
-                              ? t("playbackPlaying")
-                              : t("playbackReady")}
+                            : t(statusLabel[status])}
                     </p>
                 </div>
                 <Button
                     className="now-playing__control"
-                    disabled={src === ""}
-                    aria-keyshortcuts={shortcut !== undefined ? shortcut : ""}
+                    disabled={controlDisabled}
+                    aria-keyshortcuts={!controlDisabled ? shortcut : undefined}
                     aria-label={
                         detect()?.name === "firefox" &&
                         shortcut !== undefined &&
-                        src !== ""
-                            ? `${shortcut} ${playing ? t("stopHit") : t("playHit")}`
+                        !controlDisabled
+                            ? `${shortcut} ${controlLabel}`
                             : ""
                     }
                     onClick={toggle}
                 >
-                    {src === ""
-                        ? t("noHitAvailable")
-                        : playing
-                          ? t("stopHit")
-                          : t("playHit")}
+                    {controlLabel}
                 </Button>
+                {onReplace && status === "failed" && failures >= 2 && (
+                    <Button
+                        className="now-playing__control"
+                        variant="outline-secondary"
+                        onClick={onReplace}
+                    >
+                        {t("playbackReplace")}
+                    </Button>
+                )}
             </article>
         )
     },

@@ -102,6 +102,8 @@ gameEnded: Spelet är slut!
 gameId: Spel-ID
 gameLobby: Spellobby
 gameNotStarted: Spelet har inte börjat ännu.
+gameReconnecting: Återansluter…
+gameReconnectingHint: Du kan fortsätta spela när rummet är uppdaterat.
 gameRoom: Spelrum
 gameRoomHostContext: Du är värd
 gameRoomIdentity: Spelrum {{room}}
@@ -147,6 +149,12 @@ issueMessageLabel: Beskrivning
 issueMessagePlaceholder: Beskriv problemet med låten.
 issues: Felrapporter
 issuesHeading: Felrapporter ({{count}})
+invitationCopy: Kopiera inbjudan
+invitationCopied: Inbjudan kopierad.
+invitationCopyError: Det gick inte att kopiera automatiskt. Kopiera inbjudningslänken manuellt.
+invitationLink: Inbjudningslänk
+invitationQrCode: QR-kod för inbjudan
+invitePlayers: Bjud in spelare
 joinGame: Gå med i spelet
 joinGameShortcut: Alt+Shift+J
 keyboardShortcut_one: Tangentbordsgenväg
@@ -252,12 +260,23 @@ ownedBy: >-
 pack_one: Låtpaket
 pack_other: Låtpaket
 password: Lösenord
+playAgain: Spela igen
 playHit: Spela låten
 playOrStopHit: Spela eller stoppa låten
 playOrStopHitShortcut: Alt+Shift+H
 playbackOffset: Startposition för uppspelning
+playbackFailed: Ljuduppspelningen misslyckades
+playbackLoading: Laddar ljud…
 playbackPlaying: Spelas nu
 playbackReady: Redo att spelas
+playbackReplace: Byt låtklipp
+playbackReplaceConfirm: Byta det hemliga låtklippet för alla i rummet? Turordningen och antalet brickor ändras inte.
+playbackReplaceError: Det gick inte att byta låtklipp. Försök igen.
+playbackReplaceStale: Rundan eller låtklippet har ändrats. Ladda om rummet om problemet kvarstår.
+playbackReplaceSubmit: Byt utan att använda en bricka
+playbackReplaceUnavailable: Det finns inget annat klipp som går att spela upp.
+playbackReplacing: Byter låtklipp…
+playbackRetry: Försök spela upp igen
 playbackUnavailable: Väntar på nästa låt
 playerCardLabel: Spelare {{player}}
 playerStatsNotification: '{{player}}: antal låtar {{hits}}, antal brickor {{tokens}}'
@@ -287,11 +306,17 @@ roomPlayerNameHint: Välj namnet som andra ser i det här rummet (högst {{max}}
 roomPlayerNameSubmitFailed: Det gick inte att fortsätta. Försök igen.
 roomRoster: Spelare i rummet
 roomStatus: Rummets status
+roundActionForPlayer: "Nästa drag: {{player}}"
 roundActions: Rundåtgärder
+roundNextGuess: Välj en plats på tidslinjen och skicka in din gissning.
+roundNextIntercept: Välj en ledig plats eller avstå från att utmana.
+roundNextConfirm: Avgör om {{player}} kände igen låten.
 roundStatusConfirming: '{{confirmer}} bekräftar om {{player}} kände igen låten'
 roundStatusGuessing: '{{player}} placerar den hemliga låten'
 roundStatusIntercepting: 'Det går nu att utmana {{player}}'
 roundStatusWaiting: 'Väntar på nästa drag. Det är {{player}} som har turen.'
+roundYourMove: Ditt drag
+roundYourTurn: Din tur
 running: Pågår
 save: Spara
 search: Sök
@@ -325,6 +350,7 @@ startGameNotEnoughPlayers: Minst två spelare behövs för att starta spelet
 startGameShortcut: Alt+Shift+S
 startPlaying: Börja spela
 startTokens: Brickor vid start
+startingGame: Startar spelet …
 state: Status
 statusHeading: Hitster är inte tillgängligt just nu
 statusPreparingText: >-

@@ -109,6 +109,8 @@ gameEnded: The game ended!
 gameId: Game ID
 gameLobby: Game Lobby
 gameNotStarted: The game hasn't started yet.
+gameReconnecting: Reconnecting…
+gameReconnectingHint: Room actions will resume when the room is up to date.
 gameRoom: Game room
 gameRoomHostContext: You are the host
 gameRoomIdentity: Game room {{room}}
@@ -154,6 +156,12 @@ issueMessageLabel: Issue message
 issueMessagePlaceholder: Describe the problem with this hit.
 issues: Issues
 issuesHeading: Issues ({{count}})
+invitationCopy: Copy invitation
+invitationCopied: Invitation copied.
+invitationCopyError: "Couldn't copy automatically. Copy the invitation link manually."
+invitationLink: Invitation link
+invitationQrCode: Invitation QR code
+invitePlayers: Invite players
 joinGame: Join game
 joinGameShortcut: Alt+Shift+J
 keyboardShortcut_one: Keyboard shortcut
@@ -263,12 +271,23 @@ ownedBy: >-
 pack_one: Pack
 pack_other: Packs
 password: Password
+playAgain: Play again
 playHit: Play hit
 playOrStopHit: Play or stop hit
 playOrStopHitShortcut: Alt+Shift+H
 playbackOffset: Playback offset
+playbackFailed: Audio playback failed
+playbackLoading: Loading audio…
 playbackPlaying: Playing now
 playbackReady: Ready to play
+playbackReplace: Replace clip
+playbackReplaceConfirm: Replace the mystery clip for everyone in this room? The turn and token balances will stay the same.
+playbackReplaceError: Could not replace the clip. Try again.
+playbackReplaceStale: The round or clip changed. If this keeps happening, reload the room.
+playbackReplaceSubmit: Replace without using a token
+playbackReplaceUnavailable: No other playable clip is available.
+playbackReplacing: Replacing clip…
+playbackRetry: Retry playback
 playbackUnavailable: Waiting for the next song
 playerCardLabel: Player {{player}}
 playerStatsNotification: '{{player}}: {{hits}} hits, {{tokens}} tokens'
@@ -299,11 +318,17 @@ roomPlayerNameHint: Choose the name other players will see in this room (up to {
 roomPlayerNameSubmitFailed: Could not continue. Try again.
 roomRoster: Room roster
 roomStatus: Room status
+roundActionForPlayer: "Next move: {{player}}"
 roundActions: Round actions
+roundNextGuess: Choose a spot on the timeline, then submit your guess.
+roundNextIntercept: Choose an open spot or skip your interception.
+roundNextConfirm: Decide whether {{player}} knew the song.
 roundStatusConfirming: '{{confirmer}} is confirming whether {{player}} knew the song'
 roundStatusGuessing: '{{player}} is placing the mystery song'
 roundStatusIntercepting: Interception is open after {{player}}'s guess
 roundStatusWaiting: Waiting for the next move on {{player}}'s turn
+roundYourMove: Your move
+roundYourTurn: Your turn
 running: Running
 save: Save
 search: Search
@@ -337,6 +362,7 @@ startGameNotEnoughPlayers: At least two players must be part of a game
 startGameShortcut: Alt+Shift+S
 startPlaying: Start playing
 startTokens: Start tokens
+startingGame: Starting game…
 state: State
 statusHeading: Hitster is currently unavailable
 statusPreparingText: >-

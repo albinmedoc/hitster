@@ -1,5 +1,5 @@
 import type { GameMode, GameSettings } from "../entities"
-import { Game, GamesResponse } from "../entities"
+import { ClipReplacement, Game, GamesResponse } from "../entities"
 import fetchAuth from "../fetch"
 
 export default class GameService {
@@ -10,9 +10,14 @@ export default class GameService {
         return GamesResponse.parse(await res.json()).games
     }
 
-    async get(game_id: string): Promise<Game | undefined> {
+    async get(
+        game_id: string,
+        signal?: AbortSignal,
+    ): Promise<Game | undefined> {
         const res = await fetch(`/api/games/${game_id}`, {
             method: "GET",
+            cache: "no-store",
+            signal,
         })
 
         if (res.status == 200) return Game.parse(await res.json())
@@ -77,12 +82,18 @@ export default class GameService {
         throw { message: (await res.json()).message, status: res.status }
     }
 
-    async guess(game_id: string, slot_id: number | null, player_id?: string) {
+    async guess(
+        game_id: string,
+        slot_id: number | null,
+        player_id?: string,
+        clip_id?: string,
+    ) {
         const res = await fetchAuth(
             `/api/games/${game_id}/guess/${player_id ?? ""}`,
             {
                 body: JSON.stringify({
                     id: slot_id,
+                    clip_id,
                 }),
                 headers: {
                     "Content-Type": "application/json",
@@ -123,6 +134,17 @@ export default class GameService {
 
         if (res.status == 200) return
         throw { message: (await res.json()).message, status: res.status }
+    }
+
+    async replaceClip(game_id: string, clip_id: string): Promise<string> {
+        const res = await fetchAuth(`/api/games/${game_id}/replace-clip`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ clip_id }),
+        })
+        if (!res.ok) throw { status: res.status }
+        return ClipReplacement.parse(await res.json()).clip_id
     }
 
     async claim(game_id: string, player_id?: string) {

@@ -1,0 +1,57 @@
+.room-invitation {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+
+.room-invitation :is(.btn, .form-control) {
+    min-height: 44px;
+}
+
+.room-invitation .btn {
+    max-width: 100%;
+    border-radius: 0.85rem;
+    font-weight: 800;
+}
+
+.room-invitation :is(.btn, .form-control):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+}
+
+.room-invitation__details {
+    display: grid;
+    gap: 1rem;
+    max-width: 42rem;
+    margin-top: 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid var(--hitster-border);
+    border-radius: 0.85rem;
+    background: var(--hitster-surface);
+}
+
+.room-invitation__link {
+    min-width: 0;
+}
+
+.room-invitation__link .btn {
+    margin-top: 0.5rem;
+}
+
+.room-invitation .room-invitation__status {
+    min-height: 1.5em;
+    margin: 0.5rem 0 0;
+}
+
+.room-invitation__qr {
+    display: block;
+    justify-self: center;
+    max-width: 100%;
+    height: auto;
+}
+
+@media (min-width: 36rem) {
+    .room-invitation__details {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
+    }
+}

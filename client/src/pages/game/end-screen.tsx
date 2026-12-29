@@ -1,3 +1,4 @@
+import Button from "react-bootstrap/Button"
 import Modal from "react-bootstrap/Modal"
 import Table from "react-bootstrap/Table"
 import { useTranslation } from "react-i18next"
@@ -8,11 +9,19 @@ export default function GameEndScreen({
     game,
     show,
     onHide,
+    onPlayAgain,
+    rematchPending,
+    rematchError,
+    reconnecting,
     winner,
 }: {
     game: Game
     show: boolean
     onHide: () => void
+    onPlayAgain?: () => void
+    rematchPending: boolean
+    rematchError: string | null
+    reconnecting: boolean
     winner: Player | null
 }) {
     const { t } = useTranslation()
@@ -55,7 +64,32 @@ export default function GameEndScreen({
                         ))}
                     </tbody>
                 </Table>
+                {rematchError && (
+                    <p role="alert" className="text-danger text-break mb-0">
+                        {rematchError}
+                    </p>
+                )}
             </Modal.Body>
+            {(onPlayAgain || rematchPending || reconnecting) && (
+                <Modal.Footer>
+                    <span role="status" className="me-auto">
+                        {reconnecting
+                            ? t("gameReconnecting")
+                            : rematchPending
+                              ? t("startingGame")
+                              : ""}
+                    </span>
+                    {onPlayAgain && (
+                        <Button
+                            type="button"
+                            onClick={onPlayAgain}
+                            disabled={rematchPending || reconnecting}
+                        >
+                            {t("playAgain")}
+                        </Button>
+                    )}
+                </Modal.Footer>
+            )}
         </Modal>
     )
 }

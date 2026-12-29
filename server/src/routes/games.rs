@@ -1,7 +1,7 @@
 use crate::{
     GlobalEvent,
     games::{
-        ConfirmationPayload, CreateGamePayload, GameEvent, GameMode, GamePayload,
+        ClipPayload, ConfirmationPayload, CreateGamePayload, GameEvent, GameMode, GamePayload,
         GameSettingsPayload, GameState, JoinGamePayload, SlotPayload,
     },
     responses::{
@@ -16,8 +16,9 @@ use rocket::{
     Shutdown, State,
     fs::NamedFile,
     futures::stream::Stream,
+    http::Status,
     response::{
-        status::{BadRequest, Created},
+        status::{BadRequest, Created, Custom},
         stream::{Event, EventStream},
     },
     serde::json::Json,
@@ -208,6 +209,7 @@ pub async fn leave_game(
                     game_id: game_id.clone(),
                     event: "change_state".into(),
                     state: Some(new_state),
+                    clip_id: room.get(Some(&user.0)).and_then(|g| g.clip_id),
                     players: room
                         .get(Some(&user.0))
                         .map(|g| g.players.iter().map(|p| p.into()).collect::<Vec<_>>()),
@@ -259,6 +261,7 @@ pub async fn start_game(
                     game_id: game_id.clone(),
                     event: "change_state".into(),
                     state: Some(g.state),
+                    clip_id: g.clip_id,
                     players: Some(g.players.iter().map(|p| p.into()).collect::<Vec<_>>()),
                     ..Default::default()
                 });
@@ -339,6 +342,11 @@ pub async fn get_game(
 ///     <th>Description</th>
 ///   </thead>
 ///   <tbody>
+///     <tr>
+///       <th>replace_clip</th>
+///       <td>clip_id</td>
+///       <td>Opaque playback identifier; also sent on start, turn advance and paid skip.</td>
+///     </tr>
 ///     <tr>
 ///       <th rowSpan="6">change_state</th>
 ///     </tr>
@@ -437,21 +445,30 @@ pub async fn events(
 ///
 /// The audio files are trimmed (see FullHitPayload.playback_offset) and come in MP3 format.
 /// If no hit_id is specified, the current hit will be fetched.
+/// Pass the current clip_id to bind the request (and any retries) to one clip.
 /// You can provide any hit_id of a hit that is currently in a player's possession to fetch that one instead.
 
 #[openapi(tag = "Games")]
-#[get("/games/<game_id>/hit/<hit_id..>")]
+#[get("/games/<game_id>/hit/<hit_id..>?<clip_id>")]
 pub async fn hit(
     game_id: &str,
     hit_id: PathBuf,
+    clip_id: Option<&str>,
     serv: &State<ServiceStore>,
 ) -> Result<NamedFile, HitError> {
     let hit_id = hit_id.to_str().and_then(|h| Uuid::parse_str(h).ok());
+    let clip_id = clip_id
+        .map(Uuid::parse_str)
+        .transpose()
+        .map_err(|_| HitError {
+            message: "invalid playback clip ID".into(),
+            http_status_code: 400,
+        })?;
     let (path, stamp) = serv
         .game_service()
         .room(game_id)
         .await
-        .blocking(move |room| room.get_hit(hit_id))
+        .blocking(move |room| room.get_hit(hit_id, clip_id))
         .await
         .map_err(|_| HitError {
             message: "couldn't check local hit audio".into(),
@@ -509,46 +526,49 @@ pub async fn guess_slot(
                 .get(Some(&user.0))
                 .map(|game| game.state)
                 .unwrap_or(GameState::Guessing);
-            room.guess(&user.0, slot.id, player_id).map(|mut game| {
-                let _ = queue.send(GameEvent {
-                    game_id: game_id.clone(),
-                    event: "guess".into(),
-                    players: game
-                        .players
-                        .iter()
-                        .find(|p| p.id == player_id.unwrap_or(user.0.id))
-                        .map(|p| vec![p.into()]),
-                    ..Default::default()
-                });
-
-                if state != game.state {
-                    let last_scored = game.last_scored.clone();
-                    let hit = game.hits_remaining.front().cloned();
-                    let winner = room.finish_if_won(&mut game);
-
+            room.guess(&user.0, slot.id, player_id, slot.clip_id)
+                .map(|mut game| {
                     let _ = queue.send(GameEvent {
                         game_id: game_id.clone(),
-                        event: "change_state".into(),
-                        state: Some(game.state),
-                        players: Some(game.players.iter().map(|p| p.into()).collect::<Vec<_>>()),
-                        hit: hit.and_then(|h| {
-                            if game.state == GameState::Intercepting {
-                                None
-                            } else {
-                                Some((&h).into())
-                            }
-                        }),
-                        last_scored: last_scored.map(|p| (&p).into()),
-                        winner: winner.as_ref().map(|p| p.into()),
+                        event: "guess".into(),
+                        players: game
+                            .players
+                            .iter()
+                            .find(|p| p.id == player_id.unwrap_or(user.0.id))
+                            .map(|p| vec![p.into()]),
                         ..Default::default()
                     });
-                }
 
-                Json(MessageResponse {
-                    message: "guess submitted successfully".into(),
-                    r#type: "success".into(),
+                    if state != game.state {
+                        let last_scored = game.last_scored.clone();
+                        let hit = game.hits_remaining.front().cloned();
+                        let winner = room.finish_if_won(&mut game);
+
+                        let _ = queue.send(GameEvent {
+                            game_id: game_id.clone(),
+                            event: "change_state".into(),
+                            state: Some(game.state),
+                            players: Some(
+                                game.players.iter().map(|p| p.into()).collect::<Vec<_>>(),
+                            ),
+                            hit: hit.and_then(|h| {
+                                if game.state == GameState::Intercepting {
+                                    None
+                                } else {
+                                    Some((&h).into())
+                                }
+                            }),
+                            last_scored: last_scored.map(|p| (&p).into()),
+                            winner: winner.as_ref().map(|p| p.into()),
+                            ..Default::default()
+                        });
+                    }
+
+                    Json(MessageResponse {
+                        message: "guess submitted successfully".into(),
+                        r#type: "success".into(),
+                    })
                 })
-            })
         })
         .await
         .map_err(|_| GuessSlotError {
@@ -581,6 +601,7 @@ pub async fn confirm_slot(
                     game_id: game_id.clone(),
                     event: "change_state".into(),
                     state: Some(game.state),
+                    clip_id: game.clip_id,
                     players: Some(game.players.iter().map(|p| p.into()).collect::<Vec<_>>()),
                     ..Default::default()
                 });
@@ -623,6 +644,7 @@ pub async fn skip_hit(
                 let _ = queue.send(GameEvent {
                     game_id: game_id.clone(),
                     event: "skip".into(),
+                    clip_id: game.clip_id,
                     players: game
                         .players
                         .iter()
@@ -642,6 +664,55 @@ pub async fn skip_hit(
         .map_err(|_| SkipHitError {
             message: "couldn't check local hit audio".into(),
             http_status_code: 500,
+        })?
+}
+
+/// # Replace a clip after a playback failure
+///
+/// The room host can replace the specified current clip before any guesses.
+/// This does not spend tokens and does not reveal either hit. A stale clip
+/// identifier returns 409 and no eligible replacement returns 422.
+#[openapi(tag = "Games")]
+#[post("/games/<game_id>/replace-clip", format = "json", data = "<clip>")]
+pub async fn replace_clip(
+    game_id: &str,
+    clip: Json<ClipPayload>,
+    user: UserAuthenticator,
+    serv: &State<ServiceStore>,
+    queue: &State<Sender<GameEvent>>,
+) -> Result<Json<ClipPayload>, Custom<Json<MessageResponse>>> {
+    let game_id = game_id.to_owned();
+    let queue = queue.inner().clone();
+    let error = |status, message| {
+        Custom(
+            status,
+            Json(MessageResponse {
+                message,
+                r#type: "error".into(),
+            }),
+        )
+    };
+    serv.game_service()
+        .room(&game_id)
+        .await
+        .blocking(move |room| {
+            let clip_id = room
+                .replace_clip(&user.0, clip.clip_id)
+                .map_err(|(status, message)| error(status, message))?;
+            let _ = queue.send(GameEvent {
+                game_id,
+                event: "replace_clip".into(),
+                clip_id: Some(clip_id),
+                ..Default::default()
+            });
+            Ok(Json(ClipPayload { clip_id }))
+        })
+        .await
+        .map_err(|_| {
+            error(
+                Status::InternalServerError,
+                "couldn't check local hit audio".into(),
+            )
         })?
 }
 

@@ -7,7 +7,14 @@ import {
 } from "@rwh/keystrokes"
 import deepcopy from "deep-copy"
 import { detect } from "detect-browser"
-import { useCallback, useEffect, useMemo, useRef } from "react"
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react"
 import Button from "react-bootstrap/Button"
 import ButtonGroup from "react-bootstrap/ButtonGroup"
 import Dropdown from "react-bootstrap/Dropdown"
@@ -54,21 +61,49 @@ import { deriveGameRoomState, deriveGameRoundState } from "./game/game-state"
 import { HitPlayer } from "./game/hit-player"
 import LeaveGameQuestion from "./game/leave-game-question"
 import PlayersModal, { type PlayerFocusRequest } from "./game/players-modal"
+import ReplaceClipDialog from "./game/replace-clip-dialog"
 import RoundPanel from "./game/round-panel"
 import GameSettings from "./game/settings"
 import SlotSelector from "./game/slot-selector"
+
+const RECOVERY_MUTATION_WAIT = 1000
 
 export default function Game() {
     const gameService = useMemo(() => new GameService(), [])
     const { user, showError } = useContext()
     const [game, setGame] = useImmer(useLoaderData() as GameEntity)
     const [hitSrc, setHitSrc] = useImmer("")
+    const [reconnecting, setReconnecting] = useState(false)
+    const [recoveryCount, setRecoveryCount] = useState(0)
+    const recoveringRef = useRef(false)
+    const pendingMutations = useRef(
+        new Map<Promise<void>, "start" | undefined>(),
+    )
+    const onMutationSettled = useRef<() => void>(undefined)
+    const trackMutation = useCallback(
+        async (request: () => Promise<void>, kind?: "start") => {
+            const pending = request()
+            pendingMutations.current.set(pending, kind)
+            try {
+                await pending
+            } finally {
+                if (pendingMutations.current.delete(pending))
+                    onMutationSettled.current?.()
+            }
+        },
+        [],
+    )
+    const mutationsAllowed = useCallback(() => !recoveringRef.current, [])
+    const [replacementFor, setReplacementFor] = useImmer<string | null>(null)
     const [showPlayers, setShowPlayers] = useImmer(false)
     const playersButton = useRef<HTMLButtonElement>(null)
     const playersOpener = useRef<HTMLElement | null>(null)
     const [playerFocusRequest, setPlayerFocusRequest] =
         useImmer<PlayerFocusRequest | null>(null)
     const [gameResult, setGameResult] = useImmer<GameEndedData | null>(null)
+    const rematchRequest = useRef<{ dismissed: boolean } | null>(null)
+    const [rematchPending, setRematchPending] = useImmer(false)
+    const [rematchError, setRematchError] = useImmer<string | null>(null)
     const [showSettings, setShowSettings] = useImmer<boolean>(false)
     const [showAddPlayer, setShowAddPlayer] = useImmer(false)
     const [showReportIssueModal, setShowReportIssueModal] = useImmer(false)
@@ -85,6 +120,16 @@ export default function Game() {
 
     if (showJoin && !roomState.canJoin) setShowJoin(false)
     if (showSettings && !roomState.isCreator) setShowSettings(false)
+    const replaceableClip =
+        !reconnecting &&
+        roomState.isCreator &&
+        game.state === GameState.Guessing &&
+        game.players.every((player) => player.guess === null)
+            ? (game.clip_id ?? null)
+            : null
+    const showReplacement =
+        replacementFor !== null && replacementFor === replaceableClip
+    if (replacementFor !== null && !showReplacement) setReplacementFor(null)
     if (
         showReportIssueModal &&
         (game.hit === null || game.state === GameState.Open)
@@ -97,6 +142,7 @@ export default function Game() {
         showSettings ||
         showAddPlayer ||
         showReportIssueModal ||
+        showReplacement ||
         showLeaveGameQuestion
     const showGameEnd =
         gameResult !== null && !roomOverlayOpen && !otherModalShown
@@ -131,6 +177,7 @@ export default function Game() {
     }, [showPlayers])
 
     const joinOrLeaveGame = useCallback(async () => {
+        if (!mutationsAllowed()) return
         if (game.players.some((p) => p.id === user?.id))
             if (game.state === "Open") await gameService.leave(game.id)
             else setShowLeaveGameQuestion(true)
@@ -140,30 +187,85 @@ export default function Game() {
         game.players,
         game.state,
         gameService,
+        mutationsAllowed,
         roomState.canJoin,
         setShowJoin,
         setShowLeaveGameQuestion,
         user,
     ])
 
-    const startOrStopGame = useCallback(async () => {
-        if (game.state === GameState.Open) {
-            try {
-                await gameService.start(game.id)
-            } catch (e) {
-                showError(
-                    (
-                        e as {
-                            message: string
-                            status: number
-                        }
-                    ).message,
-                )
+    const startGame = useCallback(
+        async (fromResults = false) => {
+            if (
+                !mutationsAllowed() ||
+                !roomState.canStart ||
+                rematchRequest.current
+            )
+                return
+
+            const request = fromResults ? { dismissed: false } : null
+            if (request) {
+                rematchRequest.current = request
+                setRematchPending(true)
+                setRematchError(null)
             }
-        } else {
-            await gameService.stop(game.id)
-        }
-    }, [game.id, game.state, gameService, showError])
+
+            try {
+                // Keep results pending until the stream or recovery confirms the start.
+                await trackMutation(() => gameService.start(game.id), "start")
+            } catch (error) {
+                if (request) {
+                    // A late failure cannot affect the next round's results.
+                    if (rematchRequest.current !== request) return
+                    rematchRequest.current = null
+                    setRematchPending(false)
+                    if (!request.dismissed) {
+                        setRematchError(getErrorMessage(error))
+                        return
+                    }
+                }
+                showError(getErrorMessage(error))
+            }
+        },
+        [
+            game.id,
+            gameService,
+            mutationsAllowed,
+            roomState.canStart,
+            setRematchError,
+            setRematchPending,
+            showError,
+            trackMutation,
+        ],
+    )
+
+    const reportActionError = useCallback(
+        (error: unknown) => showError(getErrorMessage(error)),
+        [showError],
+    )
+
+    const startOrStopGame = useCallback(async () => {
+        if (!mutationsAllowed()) return
+        if (game.state === GameState.Open) await startGame()
+        else
+            await trackMutation(() => gameService.stop(game.id)).catch(
+                reportActionError,
+            )
+    }, [
+        game.id,
+        game.state,
+        gameService,
+        mutationsAllowed,
+        reportActionError,
+        startGame,
+        trackMutation,
+    ])
+
+    const dismissResults = () => {
+        if (rematchRequest.current) rematchRequest.current.dismissed = true
+        setGameResult(null)
+        setRematchError(null)
+    }
 
     const canSkip = useCallback(() => {
         return (
@@ -182,41 +284,175 @@ export default function Game() {
         return p && p.tokens >= 3
     }
 
-    const reportActionError = useCallback(
-        (error: unknown) => showError(getErrorMessage(error)),
-        [showError],
-    )
+    const skipHit = useCallback(() => {
+        if (!mutationsAllowed()) return
+        return trackMutation(() =>
+            gameService.skip(
+                game.id,
+                game.mode === GameMode.Local
+                    ? game.players.find((p) => p.turn_player)?.id
+                    : undefined,
+            ),
+        ).catch(reportActionError)
+    }, [
+        game.id,
+        game.mode,
+        game.players,
+        gameService,
+        mutationsAllowed,
+        reportActionError,
+        trackMutation,
+    ])
 
-    const skipHit = useCallback(
-        () =>
-            gameService
-                .skip(
-                    game.id,
-                    game.mode === GameMode.Local
-                        ? game.players.find((p) => p.turn_player)?.id
-                        : undefined,
-                )
-                .catch(reportActionError),
-        [game.id, game.mode, game.players, gameService, reportActionError],
-    )
-
-    const claimHit = (playerId?: string) =>
-        gameService.claim(game.id, playerId).catch(reportActionError)
+    const claimHit = (playerId?: string) => {
+        if (!mutationsAllowed()) return
+        return trackMutation(() => gameService.claim(game.id, playerId)).catch(
+            reportActionError,
+        )
+    }
 
     const canStartOrStopGame = useCallback((): boolean => {
         return game.state === GameState.Open
-            ? roomState.canStart
+            ? roomState.canStart && !rematchPending
             : roomState.canStop
-    }, [game.state, roomState.canStart, roomState.canStop])
+    }, [game.state, rematchPending, roomState.canStart, roomState.canStop])
 
     useEffect(() => {
         const eventSource = new EventSource(`/api/games/${game.id}/events`)
+        const legacyHitSource = () =>
+            `/api/games/${game.id}/hit?key=${Math.random()}`
+        const reloadHit = () => setHitSrc(legacyHitSource())
+        const clearPendingRematch = () => {
+            rematchRequest.current = null
+            setRematchPending(false)
+        }
+        const clearResults = () => {
+            // An active room confirms the transition even if /start still
+            // has not responded. Its late completion no longer guards moves.
+            for (const [pending, kind] of pendingMutations.current)
+                if (kind === "start") pendingMutations.current.delete(pending)
+            clearPendingRematch()
+            setRematchError(null)
+            setGameResult(null)
+        }
+        let revision = 0
+        let controller: AbortController | undefined
+        let retry: ReturnType<typeof setTimeout> | undefined
+        let waitForMoves: ReturnType<typeof setTimeout> | undefined
+        let snapshotProvisional = false
 
-        eventSource.addEventListener("change_state", (e) => {
+        const cancelRecovery = () => {
+            controller?.abort()
+            controller = undefined
+            clearTimeout(retry)
+            clearTimeout(waitForMoves)
+            waitForMoves = undefined
+            snapshotProvisional = false
+        }
+
+        const recover = async (signal: AbortSignal) => {
+            snapshotProvisional = false
+            try {
+                const requestedAt = revision
+                const snapshot = await gameService.get(game.id, signal)
+                if (signal.aborted) return
+                if (!snapshot) throw new Error("Room snapshot unavailable")
+                // The stream has no sequence IDs. If any room event arrived
+                // during the read, fetch again rather than overwrite newer data
+                // or let a partial event stand in for the missed room state.
+                if (requestedAt !== revision) {
+                    void recover(signal)
+                    return
+                }
+
+                setGame(snapshot)
+                if (snapshot.state === GameState.Open) {
+                    // An Open snapshot taken before /start settles does not
+                    // prove the request failed; keep the duplicate guard.
+                    if (!pendingMutations.current.size) clearPendingRematch()
+                    setHitSrc("")
+                } else {
+                    clearResults()
+                    // The snapshot's clip ID drives playback. A roster-only
+                    // refresh must not restart audio, even for a legacy room.
+                    if (!snapshot.clip_id)
+                        setHitSrc((src) => src || legacyHitSource())
+                }
+                if (pendingMutations.current.size) {
+                    // Show the snapshot, but do not authorize overlapping moves
+                    // until another event or HTTP settlement can trigger a read.
+                    snapshotProvisional = true
+                    return
+                }
+                setRecoveryCount((count) => count + 1)
+                setReconnecting(false)
+            } catch {
+                if (!signal.aborted)
+                    retry = setTimeout(() => void recover(signal), 1000)
+            }
+        }
+
+        const readSnapshot = (signal: AbortSignal) => {
+            clearTimeout(waitForMoves)
+            waitForMoves = undefined
+            void recover(signal)
+        }
+        onMutationSettled.current = () => {
+            revision++
+            if (
+                controller &&
+                (snapshotProvisional ||
+                    (waitForMoves !== undefined &&
+                        !pendingMutations.current.size))
+            )
+                readSnapshot(controller.signal)
+        }
+
+        eventSource.addEventListener("open", () => {
+            if (!recoveringRef.current || controller) return
+            controller = new AbortController()
+            const { signal } = controller
+            // Prefer a read after in-flight moves settle, but a stalled HTTP
+            // response must not prevent us from reading committed room state.
+            if (pendingMutations.current.size)
+                waitForMoves = setTimeout(
+                    () => readSnapshot(signal),
+                    RECOVERY_MUTATION_WAIT,
+                )
+            else readSnapshot(signal)
+        })
+
+        eventSource.addEventListener("error", () => {
+            cancelRecovery()
+            recoveringRef.current = true
+            setReconnecting(true)
+            // Discard forms/confirmations based on stale room permissions.
+            setShowJoin(false)
+            setShowLeaveGameQuestion(false)
+            setShowSettings(false)
+            setShowAddPlayer(false)
+            setShowReportIssueModal(false)
+            setReplacementFor(null)
+        })
+
+        const listen = (
+            type: string,
+            handler: (event: MessageEvent) => void,
+        ) => {
+            eventSource.addEventListener(type, (event) => {
+                revision++
+                handler(event as MessageEvent)
+                if (controller && snapshotProvisional)
+                    void recover(controller.signal)
+            })
+        }
+
+        listen("change_state", (e) => {
             const ge = GameEvent.parse(JSON.parse(e.data))
 
             if (ge.state === GameState.Guessing) {
-                setHitSrc(`/api/games/${game.id}/hit?key=${Math.random()}`)
+                clearResults()
+                reloadHit()
             } else if (ge.state === GameState.Open) {
                 setHitSrc("")
             } else if (ge.state === GameState.Confirming) {
@@ -272,22 +508,29 @@ export default function Game() {
                 g.last_scored = ge.last_scored ?? null
                 g.state = ge.state as GameState
                 g.hit = ge.hit ?? null
+                if (
+                    ge.state === GameState.Open ||
+                    ge.state === GameState.Guessing
+                )
+                    g.clip_id = ge.clip_id ?? null
 
                 if (ge.players !== undefined) g.players = ge.players
             })
         })
 
-        eventSource.addEventListener("join", (e) => {
+        listen("join", (e) => {
             const ge = GameEvent.parse(JSON.parse(e.data))
             EventManager.publish(Events.joinedGame, {
                 player: (ge.players as Player[])[0],
             } satisfies JoinedGameData)
             setGame((g) => {
-                g.players.push((ge.players as Player[])[0])
+                const player = ge.players?.[0]
+                if (player && !g.players.some((p) => p.id === player.id))
+                    g.players.push(player)
             })
         })
 
-        eventSource.addEventListener("leave", (e) => {
+        listen("leave", (e) => {
             const ge = GameEvent.parse(JSON.parse(e.data))
             const player = ge.players?.[0]
             if (!player) return
@@ -299,17 +542,20 @@ export default function Game() {
                 if (index === -1) return
                 g.players.splice(index, 1)
 
-                if (g.players.filter((p) => !p.virtual).length === 0)
+                if (
+                    !recoveringRef.current &&
+                    g.players.filter((p) => !p.virtual).length === 0
+                )
                     navigate("/")
             })
         })
 
-        eventSource.addEventListener("guess", (e) => {
+        listen("guess", (e) => {
             const ge = GameEvent.parse(JSON.parse(e.data))
             setGame((g) => {
                 ge.players?.forEach((pe) => {
                     const idx = g.players.findIndex((p) => p.id === pe.id)
-                    g.players[idx] = pe
+                    if (idx !== -1) g.players[idx] = pe
                 })
             })
 
@@ -320,23 +566,32 @@ export default function Game() {
             }
         })
 
-        eventSource.addEventListener("skip", (e) => {
+        listen("skip", (e) => {
             const ge = GameEvent.parse(JSON.parse(e.data))
             EventManager.publish(Events.skippedHit, {
                 player: (ge.players as Player[])[0],
                 hit: ge.hit as Hit,
             } satisfies SkippedHitData)
             setGame((g) => {
+                g.clip_id = ge.clip_id ?? null
                 ge.players?.forEach((pe) => {
                     const idx = g.players.findIndex((p) => p.id === pe.id)
-                    g.players[idx] = pe
+                    if (idx !== -1) g.players[idx] = pe
                 })
             })
 
-            setHitSrc(`/api/games/${game.id}/hit?key=${Math.random()}`)
+            reloadHit()
         })
 
-        eventSource.addEventListener("claim", (e) => {
+        listen("replace_clip", (e) => {
+            const { clip_id } = GameEvent.parse(JSON.parse(e.data))
+            if (clip_id)
+                setGame((g) => {
+                    g.clip_id = clip_id
+                })
+        })
+
+        listen("claim", (e) => {
             const ge = GameEvent.parse(JSON.parse(e.data))
             EventManager.publish(Events.claimedHit, {
                 player: (ge.players as Player[])[0],
@@ -346,12 +601,12 @@ export default function Game() {
             setGame((g) => {
                 ge.players?.forEach((pe) => {
                     const idx = g.players.findIndex((p) => p.id === pe.id)
-                    g.players[idx] = pe
+                    if (idx !== -1) g.players[idx] = pe
                 })
             })
         })
 
-        eventSource.addEventListener("update", (e) => {
+        listen("update", (e) => {
             const ge = GameEvent.parse(JSON.parse(e.data))
             setGame((g) => {
                 if (ge.settings !== undefined) {
@@ -370,10 +625,12 @@ export default function Game() {
             },
         )
 
-        if (game.state !== GameState.Open)
-            setHitSrc(`/api/games/${game.id}/hit?key=${Math.random()}`)
+        if (game.state !== GameState.Open) reloadHit()
 
         return () => {
+            rematchRequest.current = null
+            onMutationSettled.current = undefined
+            cancelRecovery()
             eventSource.close()
             unsubscribeGameEnded()
         }
@@ -381,7 +638,20 @@ export default function Game() {
         // this is by way no good practice, please don't do this at home kids
         // we're waiting for useEffectEvent to become stable
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [navigate, setGame, setGameResult, setHitSrc])
+    }, [
+        navigate,
+        setGame,
+        setGameResult,
+        setHitSrc,
+        setRematchError,
+        setRematchPending,
+        setReplacementFor,
+    ])
+
+    useLayoutEffect(() => {
+        // Keep synchronous guards armed until the recovered render commits.
+        if (!reconnecting) recoveringRef.current = false
+    }, [reconnecting, recoveryCount])
 
     // register keystrokes
     useEffect(() => {
@@ -416,7 +686,7 @@ export default function Game() {
             },
         }
 
-        if (!backgroundBlocked) {
+        if (!backgroundBlocked && !reconnecting) {
             if (game.players.some((p) => p.id === user?.id))
                 bindKeyCombo("alt + shift + q", handleLeaveGame)
             else if (roomState.canJoin)
@@ -442,6 +712,7 @@ export default function Game() {
         game.players,
         joinOrLeaveGame,
         backgroundBlocked,
+        reconnecting,
         roomState.canJoin,
         roomState.isCreator,
         setShowSettings,
@@ -477,6 +748,28 @@ export default function Game() {
                 })
             else roundStatus = t("roundStatusWaiting", { player })
         }
+    }
+
+    let nextAction: string | undefined
+    if (reconnecting) {
+        roundStatus = t("gameReconnecting")
+        nextAction = t("gameReconnectingHint")
+    } else if (round.actionPlayer) {
+        const { action, actionPlayer } = round
+        const sharedMove =
+            game.mode === GameMode.Local && actionPlayer.id !== user?.id
+        roundStatus = sharedMove
+            ? t("roundActionForPlayer", { player: actionPlayer.name })
+            : action === PlayerState.Guessing
+              ? t("roundYourTurn")
+              : t("roundYourMove")
+        if (action === PlayerState.Guessing) nextAction = t("roundNextGuess")
+        else if (action === PlayerState.Intercepting)
+            nextAction = t("roundNextIntercept")
+        else if (action === PlayerState.Confirming)
+            nextAction = t("roundNextConfirm", {
+                player: turnPlayer?.name ?? t("noone"),
+            })
     }
 
     return (
@@ -516,14 +809,22 @@ export default function Game() {
                             mode={game.mode}
                             state={game.state}
                             playerCount={game.players.length}
-                            roomState={roomState}
+                            roomState={{
+                                ...roomState,
+                                canStart: roomState.canStart && !rematchPending,
+                            }}
+                            reconnecting={reconnecting}
                             showPlayers={showPlayers}
                             playersButtonRef={playersButton}
                             onOpenPlayers={openPlayers}
                             onJoinOrLeave={() => void joinOrLeaveGame()}
                             onStartOrStop={() => void startOrStopGame()}
-                            onOpenSettings={() => setShowSettings(true)}
-                            onAddLocalPlayer={() => setShowAddPlayer(true)}
+                            onOpenSettings={() => {
+                                if (mutationsAllowed()) setShowSettings(true)
+                            }}
+                            onAddLocalPlayer={() => {
+                                if (mutationsAllowed()) setShowAddPlayer(true)
+                            }}
                         />
                     </div>
                     {showPlayers && (
@@ -538,9 +839,14 @@ export default function Game() {
                                 setShowPlayers(false)
                                 setPlayerFocusRequest(null)
                             }}
-                            onKick={(playerId) =>
-                                void gameService.kickPlayer(game.id, playerId)
-                            }
+                            onKick={(playerId) => {
+                                if (mutationsAllowed())
+                                    void gameService.kickPlayer(
+                                        game.id,
+                                        playerId,
+                                    )
+                            }}
+                            mutationsDisabled={reconnecting}
                         />
                     )}
 
@@ -549,13 +855,16 @@ export default function Game() {
                             title={t("joinGame")}
                             action={t("joinGame")}
                             onHide={() => setShowJoin(false)}
-                            onSubmit={(name) => gameService.join(game.id, name)}
+                            onSubmit={async (name) => {
+                                if (mutationsAllowed())
+                                    await gameService.join(game.id, name)
+                            }}
                         />
                     )}
                     <LeaveGameQuestion
                         show={showLeaveGameQuestion}
                         onHide={(yes: boolean) => {
-                            if (yes && roomState.canLeave)
+                            if (yes && roomState.canLeave && mutationsAllowed())
                                 void (async () =>
                                     await gameService.leave(game.id))()
                             setShowLeaveGameQuestion(false)
@@ -577,7 +886,13 @@ export default function Game() {
 
                     <RoundPanel
                         status={roundStatus}
-                        hasTurn={game.state !== GameState.Open && !!turnPlayer}
+                        nextAction={nextAction}
+                        hasTurn={
+                            !reconnecting &&
+                            !round.actionPlayer &&
+                            game.state !== GameState.Open &&
+                            !!turnPlayer
+                        }
                         playback={
                             <>
                                 <h3 className="now-playing__heading">
@@ -655,23 +970,68 @@ export default function Game() {
                                     )}
                                 </p>
                                 <HitPlayer
-                                    src={hitSrc}
+                                    src={
+                                        game.clip_id
+                                            ? `/api/games/${game.id}/hit?clip_id=${game.clip_id}`
+                                            : hitSrc
+                                    }
                                     duration={
                                         game.state === GameState.Confirming
                                             ? 0
                                             : game.hit_duration
                                     }
                                     shortcut={t("playOrStopHitShortcut")}
+                                    playbackBlocked={reconnecting}
+                                    canStartPlayback={mutationsAllowed}
                                     hit={game.hit}
+                                    onReplace={
+                                        replaceableClip
+                                            ? () => {
+                                                  if (mutationsAllowed())
+                                                      setReplacementFor(
+                                                          replaceableClip,
+                                                      )
+                                              }
+                                            : undefined
+                                    }
                                 />
+                                {showReplacement && replacementFor && (
+                                    <ReplaceClipDialog
+                                        key={replacementFor}
+                                        onCancel={() => setReplacementFor(null)}
+                                        onConfirm={async () => {
+                                            if (!mutationsAllowed()) return
+                                            await trackMutation(async () => {
+                                                const clip =
+                                                    await gameService.replaceClip(
+                                                        game.id,
+                                                        replacementFor,
+                                                    )
+                                                if (!mutationsAllowed()) return
+                                                // SSE may already have moved to another clip.
+                                                setGame((g) => {
+                                                    if (
+                                                        g.id === game.id &&
+                                                        g.clip_id ===
+                                                            replacementFor
+                                                    )
+                                                        g.clip_id = clip
+                                                })
+                                            })
+                                        }}
+                                    />
+                                )}
                             </>
                         }
                         move={
                             <SlotSelector
-                                key={`${game.state}:${turnPlayer?.id ?? ""}:${round.action}:${round.actionPlayer?.id ?? ""}`}
+                                key={`${recoveryCount}:${game.clip_id ?? ""}:${game.state}:${turnPlayer?.id ?? ""}:${round.action}:${round.actionPlayer?.id ?? ""}`}
                                 game={game}
                                 round={round}
                                 backgroundBlocked={backgroundBlocked}
+                                mutationsDisabled={reconnecting}
+                                mutationsAllowed={mutationsAllowed}
+                                trackMutation={trackMutation}
                                 playersModalOpen={showPlayers}
                                 onReadPlayerStats={focusPlayerStats}
                                 onActionError={reportActionError}
@@ -684,7 +1044,9 @@ export default function Game() {
                                 game.hit !== null ? (
                                     <>
                                         <Button
+                                            disabled={reconnecting}
                                             onClick={() =>
+                                                mutationsAllowed() &&
                                                 setShowReportIssueModal(true)
                                             }
                                         >
@@ -701,7 +1063,7 @@ export default function Game() {
                                 ) : null}
                                 <Button
                                     className="me-2"
-                                    disabled={!canSkip()}
+                                    disabled={reconnecting || !canSkip()}
                                     aria-keyshortcuts={
                                         canSkip() ? t("skipHitShortcut") : ""
                                     }
@@ -730,6 +1092,7 @@ export default function Game() {
                                     <Button
                                         className="me-2"
                                         disabled={
+                                            reconnecting ||
                                             !canClaim(
                                                 game.players.find(
                                                     (p) => p.id === user?.id,
@@ -761,16 +1124,21 @@ export default function Game() {
                                                 : t("cannotClaimHit")
                                         }
                                         className="me-2"
-                                        disabled={game.players.every(
-                                            (p) => !canClaim(p),
-                                        )}
+                                        disabled={
+                                            reconnecting ||
+                                            game.players.every(
+                                                (p) => !canClaim(p),
+                                            )
+                                        }
                                     >
                                         {game.players.map((p) => (
                                             <Dropdown.Item
                                                 as="button"
                                                 eventKey={p.id}
                                                 key={p.id}
-                                                disabled={!canClaim(p)}
+                                                disabled={
+                                                    reconnecting || !canClaim(p)
+                                                }
                                                 onClick={() => claimHit(p.id)}
                                             >
                                                 {p.name}
@@ -786,7 +1154,15 @@ export default function Game() {
                             game={gameResult.game}
                             show={true}
                             winner={gameResult.winner}
-                            onHide={() => setGameResult(null)}
+                            onHide={dismissResults}
+                            onPlayAgain={
+                                roomState.canStart
+                                    ? () => void startGame(true)
+                                    : undefined
+                            }
+                            rematchPending={rematchPending}
+                            rematchError={rematchError}
+                            reconnecting={reconnecting}
                         />
                     ) : null}
                 </div>

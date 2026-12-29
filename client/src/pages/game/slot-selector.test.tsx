@@ -273,7 +273,12 @@ describe("SlotSelector timeline", () => {
         await userActions.click(
             screen.getByRole("button", { name: "Submit guess" }),
         )
-        expect(state.guess).toHaveBeenCalledWith("party-room", 1, undefined)
+        expect(state.guess).toHaveBeenCalledWith(
+            "party-room",
+            1,
+            undefined,
+            undefined,
+        )
     })
 
     it("allows an intercepting player to opt out with the exact local player identity", async () => {
@@ -310,7 +315,12 @@ describe("SlotSelector timeline", () => {
             screen.getByRole("button", { name: "Submit guess" }),
         )
 
-        expect(state.guess).toHaveBeenCalledWith("party-room", null, beaId)
+        expect(state.guess).toHaveBeenCalledWith(
+            "party-room",
+            null,
+            beaId,
+            undefined,
+        )
     })
 
     it("allows an intercepting player to submit the shortcut opt-out", async () => {
@@ -341,6 +351,7 @@ describe("SlotSelector timeline", () => {
             expect(state.guess).toHaveBeenCalledWith(
                 "party-room",
                 null,
+                undefined,
                 undefined,
             ),
         )
@@ -434,6 +445,7 @@ describe("SlotSelector timeline", () => {
             expect(state.guess).toHaveBeenCalledWith(
                 "party-room",
                 1,
+                undefined,
                 undefined,
             ),
         )

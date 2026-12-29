@@ -126,6 +126,7 @@ export const Game = z.object({
     start_tokens: z.number(),
     goal: z.number(),
     hit: z.nullable(Hit),
+    clip_id: z.uuid().nullish(),
     packs: z.array(z.string()),
     mode: z.nativeEnum(GameMode),
     last_scored: z.nullable(Player),
@@ -152,12 +153,15 @@ export const GameEvent = z.object({
     state: z.optional(z.nativeEnum(GameState)),
     players: z.optional(z.array(Player)),
     hit: z.optional(Hit),
+    clip_id: z.uuid().optional(),
     settings: z.optional(GameSettings),
     winner: z.optional(Player),
     last_scored: z.optional(Player),
 })
 
 export type GameEvent = z.infer<typeof GameEvent>
+
+export const ClipReplacement = z.object({ clip_id: z.uuid() })
 
 export const Pack = z.object({
     id: z.uuid(),
