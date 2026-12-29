@@ -21,6 +21,7 @@ const testState = vi.hoisted(() => ({
     bindings: new Map<string, { onPressed: (event: unknown) => void }>(),
     join: vi.fn<(gameId: string, playerName: string) => Promise<void>>(),
     guess: vi.fn(),
+    confirm: vi.fn(),
     skip: vi.fn(),
     claim: vi.fn(),
     kick: vi.fn(),
@@ -55,6 +56,7 @@ vi.mock("../services/games.service", () => ({
     default: class MockGameService {
         join = testState.join
         guess = testState.guess
+        confirm = testState.confirm
         leave = testState.leave
         start = vi.fn()
         stop = vi.fn()
@@ -188,13 +190,43 @@ beforeEach(() => {
     testState.bindings.clear()
     testState.join.mockReset().mockResolvedValue(undefined)
     testState.guess.mockReset().mockResolvedValue(undefined)
+    testState.confirm.mockReset().mockResolvedValue(undefined)
     testState.skip.mockReset().mockResolvedValue(undefined)
     testState.claim.mockReset().mockResolvedValue(undefined)
+    testState.showError.mockClear()
     testState.user = user()
     testState.game = game(GameState.Open)
     testState.hitPlayerProps = null
     MockEventSource.instances = []
     vi.stubGlobal("EventSource", MockEventSource)
+})
+
+describe("Playable audio error messages", () => {
+    it.each([
+        ["skip", "Skip this hit by paying one token"],
+        ["claim", "Claim a hit by paying 3 tokens"],
+        ["confirm", "Yes"],
+    ] as const)("shows a rejected %s message", async (action, label) => {
+        const confirming = action === "confirm"
+        const room = game(
+            confirming ? GameState.Confirming : GameState.Guessing,
+        )
+        room.players[0].state = confirming
+            ? PlayerState.Confirming
+            : PlayerState.Guessing
+        testState.user = { ...user(), id: hostId }
+        testState.game = room
+        const message =
+            "There is no other hit with at least 20 seconds of playable local audio"
+        testState[action].mockRejectedValueOnce({ message, status: 409 })
+        renderGame()
+
+        await userEvent.click(screen.getByRole("button", { name: label }))
+
+        await waitFor(() =>
+            expect(testState.showError).toHaveBeenCalledWith(message),
+        )
+    })
 })
 
 describe("Game join keyboard shortcut", () => {

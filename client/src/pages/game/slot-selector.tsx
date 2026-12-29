@@ -24,12 +24,14 @@ export default function SlotSelector({
     backgroundBlocked = false,
     playersModalOpen = false,
     onReadPlayerStats,
+    onActionError,
 }: {
     game: Game
     round: GameRoundState
     backgroundBlocked?: boolean
     playersModalOpen?: boolean
     onReadPlayerStats?: (playerId: string) => void
+    onActionError?: (error: unknown) => void
 }) {
     const { action, actionPlayer, turnPlayer, canUseTimeline } = round
     const modalShown = useModalShown()
@@ -60,11 +62,11 @@ export default function SlotSelector({
             try {
                 const gs = new GameService()
                 await gs.confirm(game.id, confirm)
-            } catch (e) {
-                console.log(e)
+            } catch (error) {
+                onActionError?.(error)
             }
         },
-        [action, canUseShortcuts, game.id],
+        [action, canUseShortcuts, game.id, onActionError],
     )
 
     const guess = useCallback(async () => {
@@ -85,8 +87,8 @@ export default function SlotSelector({
                 game.mode === GameMode.Local ? actionPlayer?.id : undefined,
             )
             setSelectedKeySlot("0")
-        } catch (e) {
-            console.log(e)
+        } catch (error) {
+            onActionError?.(error)
         }
     }, [
         actionPlayer,
@@ -96,6 +98,7 @@ export default function SlotSelector({
         game.id,
         game.mode,
         game.players,
+        onActionError,
         selectedSlot,
     ])
 

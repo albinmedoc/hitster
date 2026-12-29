@@ -45,6 +45,7 @@ import { useModalShown } from "../hooks"
 import PlayerNameModal from "../modals/player-name"
 import ReportHitIssueModal from "../modals/report-hit-issue"
 import GameService from "../services/games.service"
+import { getErrorMessage } from "../utils"
 import AddLocalPlayerScreen from "./game/add-local-player"
 import GameEndScreen from "./game/end-screen"
 import GameActions from "./game/game-actions"
@@ -181,16 +182,26 @@ export default function Game() {
         return p && p.tokens >= 3
     }
 
-    const skipHit = useCallback(
-        async () =>
-            await gameService.skip(
-                game.id,
-                game.mode === GameMode.Local
-                    ? game.players.find((p) => p.turn_player)?.id
-                    : undefined,
-            ),
-        [game.id, game.mode, game.players, gameService],
+    const reportActionError = useCallback(
+        (error: unknown) => showError(getErrorMessage(error)),
+        [showError],
     )
+
+    const skipHit = useCallback(
+        () =>
+            gameService
+                .skip(
+                    game.id,
+                    game.mode === GameMode.Local
+                        ? game.players.find((p) => p.turn_player)?.id
+                        : undefined,
+                )
+                .catch(reportActionError),
+        [game.id, game.mode, game.players, gameService, reportActionError],
+    )
+
+    const claimHit = (playerId?: string) =>
+        gameService.claim(game.id, playerId).catch(reportActionError)
 
     const canStartOrStopGame = useCallback((): boolean => {
         return game.state === GameState.Open
@@ -663,6 +674,7 @@ export default function Game() {
                                 backgroundBlocked={backgroundBlocked}
                                 playersModalOpen={showPlayers}
                                 onReadPlayerStats={focusPlayerStats}
+                                onActionError={reportActionError}
                             />
                         }
                         actions={
@@ -724,12 +736,7 @@ export default function Game() {
                                                 ),
                                             )
                                         }
-                                        onClick={async () =>
-                                            await gameService.claim(
-                                                game.id,
-                                                undefined,
-                                            )
-                                        }
+                                        onClick={() => claimHit()}
                                     >
                                         {canClaim(
                                             game.players.find(
@@ -764,12 +771,7 @@ export default function Game() {
                                                 eventKey={p.id}
                                                 key={p.id}
                                                 disabled={!canClaim(p)}
-                                                onClick={async () =>
-                                                    await gameService.claim(
-                                                        game.id,
-                                                        p.id,
-                                                    )
-                                                }
+                                                onClick={() => claimHit(p.id)}
                                             >
                                                 {p.name}
                                             </Dropdown.Item>

@@ -103,6 +103,8 @@ Hitster is a music quiz card game developed and released by Koninklijke Jumbo B.
 
 There is more to it, like tokens you can earn by also guessing title and artist of a hit, and paying them to intercept your opponents by correcting their guesses to earn their hit for your own. But see for yourself, you don't need to register, just visit the demo and play a game with at least one of your friends.
 
+If the current hit's audio disappears during interception, neither intercepting nor opting out spends a token or resolves the round. Restore the audio and retry to keep the current game. Otherwise, the host can use **Stop Game**, then **Start Game** if the selected packs still have enough playable hits. Stopping resets the current game's progress.
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 
