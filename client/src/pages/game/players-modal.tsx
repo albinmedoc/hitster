@@ -16,7 +16,12 @@ export type PlayerFocusRequest = { playerId: string }
 
 type PlayersModalProps = Pick<
     ComponentProps<typeof PlayerRoster>,
-    "gameId" | "players" | "currentUserId" | "isCreator" | "onKick"
+    | "gameId"
+    | "players"
+    | "currentUserId"
+    | "isCreator"
+    | "onKick"
+    | "mutationsDisabled"
 > & {
     focusRequest: PlayerFocusRequest | null
     hasActiveTurn: boolean

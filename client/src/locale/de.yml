@@ -109,6 +109,8 @@ gameEnded: Das Spiel ist vorbei!
 gameId: Spiel ID
 gameLobby: Spielelobby
 gameNotStarted: Das Spiel hat noch nicht begonnen.
+gameReconnecting: Verbindung wird wiederhergestellt…
+gameReconnectingHint: Sobald der Raum wieder aktuell ist, kannst du weiterspielen.
 gameRoom: Spielraum
 gameRoomHostContext: Du bist der Gastgeber
 gameRoomIdentity: Spielraum {{room}}
@@ -312,11 +314,17 @@ roomPlayerNameHint: Wähle den Namen, den andere in diesem Raum sehen (bis zu {{
 roomPlayerNameSubmitFailed: Der Vorgang konnte nicht abgeschlossen werden. Versuche es erneut.
 roomRoster: Spielerliste
 roomStatus: Raumstatus
+roundActionForPlayer: "Nächster Zug: {{player}}"
 roundActions: Rundenaktionen
+roundNextGuess: Wähle eine Stelle in der Zeitleiste und gib deinen Tipp ab.
+roundNextIntercept: Wähle eine freie Stelle oder verzichte auf den Einspruch.
+roundNextConfirm: Entscheide, ob {{player}} den Song kannte.
 roundStatusConfirming: '{{confirmer}} bestätigt, ob {{player}} den Song kannte'
 roundStatusGuessing: '{{player}} ordnet den unbekannten Song ein'
 roundStatusIntercepting: Nach {{player}}s Vermutung kann widersprochen werden
 roundStatusWaiting: Warten auf den nächsten Schritt in {{player}}s Runde
+roundYourMove: Dein Zug
+roundYourTurn: Du bist dran
 running: läuft
 save: Speichern
 search: Suche

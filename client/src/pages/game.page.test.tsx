@@ -19,6 +19,7 @@ const testState = vi.hoisted(() => ({
     game: null as GameEntity | null,
     user: null as User | null,
     bindings: new Map<string, { onPressed: (event: unknown) => void }>(),
+    get: vi.fn(),
     join: vi.fn<(gameId: string, playerName: string) => Promise<void>>(),
     guess: vi.fn(),
     confirm: vi.fn(),
@@ -55,6 +56,7 @@ vi.mock("../context", () => ({
 
 vi.mock("../services/games.service", () => ({
     default: class MockGameService {
+        get = testState.get
         join = testState.join
         guess = testState.guess
         confirm = testState.confirm
@@ -189,6 +191,7 @@ function pressShortcut(combo: string) {
 
 beforeEach(() => {
     testState.bindings.clear()
+    testState.get.mockReset()
     testState.join.mockReset().mockResolvedValue(undefined)
     testState.guess.mockReset().mockResolvedValue(undefined)
     testState.confirm.mockReset().mockResolvedValue(undefined)
@@ -201,6 +204,222 @@ beforeEach(() => {
     testState.hitPlayerProps = null
     MockEventSource.instances = []
     vi.stubGlobal("EventSource", MockEventSource)
+})
+
+describe("Game stream recovery", () => {
+    it("rereads a snapshot that raced an SSE handoff to a local interceptor", async () => {
+        const running = game(GameState.Guessing)
+        running.mode = GameMode.Local
+        running.players[0].state = PlayerState.Guessing
+        const slot = { id: 1, from_year: 0, to_year: 1980 }
+        running.players[0].slots = [slot]
+        const interceptor = {
+            ...player(outsiderId),
+            name: "Local interceptor",
+            creator: false,
+            turn_player: false,
+            virtual: true,
+            state: PlayerState.Intercepting,
+        }
+        const current = {
+            ...running,
+            state: GameState.Intercepting,
+            players: [
+                {
+                    ...running.players[0],
+                    state: PlayerState.Waiting,
+                    guess: slot,
+                },
+                interceptor,
+            ],
+        }
+        testState.game = running
+        testState.user = { ...user(), id: hostId }
+        let completeOld!: (snapshot: GameEntity) => void
+        let completeNew!: (snapshot: GameEntity) => void
+        testState.get
+            .mockReturnValueOnce(
+                new Promise((resolve) => {
+                    completeOld = resolve
+                }),
+            )
+            .mockReturnValueOnce(
+                new Promise((resolve) => {
+                    completeNew = resolve
+                }),
+            )
+        renderGame()
+
+        const stream = MockEventSource.instances[0]
+        stream.emit("error", {})
+        stream.emit("open", {})
+        stream.changeState(current.state, current.players)
+        await act(async () => completeOld(running))
+        expect(testState.get).toHaveBeenCalledTimes(2)
+        expect(screen.getByRole("status")).toHaveTextContent("Reconnecting…")
+        expect(
+            screen.getByRole("button", { name: "Submit guess" }),
+        ).toBeDisabled()
+        await act(async () => completeNew(current))
+
+        expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
+            "Next move: Local interceptor",
+        )
+        expect(testState.hitPlayerProps).toMatchObject({ hit: null })
+        pressShortcut("alt + shift + Enter")
+        expect(testState.guess).toHaveBeenCalledExactlyOnceWith(
+            "party-room",
+            null,
+            outsiderId,
+        )
+        expect(MockEventSource.instances).toEqual([stream])
+    })
+
+    it("does not submit a second interception before the room acknowledges the first", async () => {
+        const running = game(GameState.Intercepting)
+        running.players.push({
+            ...player(outsiderId),
+            creator: false,
+            turn_player: false,
+            state: PlayerState.Intercepting,
+        })
+        testState.game = running
+        let finish!: () => void
+        testState.guess.mockReturnValueOnce(
+            new Promise<void>((resolve) => {
+                finish = resolve
+            }),
+        )
+        renderGame()
+        const submit = screen.getByRole("button", { name: "Submit guess" })
+
+        pressShortcut("alt + shift + Enter")
+        await userEvent.click(submit)
+        expect(testState.guess).toHaveBeenCalledExactlyOnceWith(
+            "party-room",
+            null,
+            undefined,
+        )
+        await act(async () => finish())
+        pressShortcut("alt + shift + Enter")
+        expect(testState.guess).toHaveBeenCalledOnce()
+    })
+
+    it("waits for a pre-disconnect guess before taking the recovery snapshot", async () => {
+        const running = game(GameState.Intercepting)
+        const interceptor = {
+            ...player(outsiderId),
+            name: "Guest",
+            creator: false,
+            turn_player: false,
+            state: PlayerState.Intercepting,
+        }
+        running.players.push(interceptor)
+        testState.game = running
+        let finish!: () => void
+        testState.guess.mockReturnValueOnce(
+            new Promise<void>((resolve) => {
+                finish = resolve
+            }),
+        )
+        testState.get.mockResolvedValue({
+            ...running,
+            players: [
+                running.players[0],
+                { ...interceptor, state: PlayerState.Waiting },
+            ],
+        })
+        renderGame()
+        pressShortcut("alt + shift + Enter")
+
+        const stream = MockEventSource.instances[0]
+        stream.emit("error", {})
+        stream.emit("open", {})
+        expect(testState.get).not.toHaveBeenCalled()
+        await act(async () => finish())
+        expect(testState.get).toHaveBeenCalledOnce()
+        expect(
+            screen.queryByRole("button", { name: "Submit guess" }),
+        ).not.toBeInTheDocument()
+        pressShortcut("alt + shift + Enter")
+        expect(testState.guess).toHaveBeenCalledExactlyOnceWith(
+            "party-room",
+            null,
+            undefined,
+        )
+    })
+
+    it("keeps controls paused until an authoritative snapshot after reconnect, not first open", async () => {
+        const running = game(GameState.Guessing)
+        running.players[0].state = PlayerState.Guessing
+        running.players[0].slots = [{ id: 1, from_year: 0, to_year: 1980 }]
+        const refreshed = {
+            ...running,
+            players: [
+                ...running.players,
+                { ...player(outsiderId), turn_player: false },
+            ],
+        }
+        testState.game = running
+        testState.user = { ...user(), id: hostId }
+        let complete!: (snapshot: GameEntity) => void
+        testState.get.mockReturnValueOnce(
+            new Promise((resolve) => {
+                complete = resolve
+            }),
+        )
+        const actions = userEvent.setup()
+        const { unmount } = renderGame()
+        const stream = MockEventSource.instances[0]
+        const initialSource = testState.hitPlayerProps?.src
+        stream.emit("open", {})
+        expect(testState.get).not.toHaveBeenCalled()
+        expect(testState.hitPlayerProps?.src).toBe(initialSource)
+        await actions.click(screen.getByRole("radio", { name: /before 1980/ }))
+
+        stream.emit("error", {})
+        expect(screen.getByRole("status")).toHaveTextContent("Reconnecting…")
+        expect(
+            screen.getByRole("radio", { name: /before 1980/ }),
+        ).toBeDisabled()
+        await actions.click(
+            screen.getByRole("button", { name: "Submit guess" }),
+        )
+        pressShortcut("alt + shift + Enter")
+        pressShortcut("alt + shift + i")
+        expect(testState.guess).not.toHaveBeenCalled()
+        expect(testState.skip).not.toHaveBeenCalled()
+        expect(
+            screen.getByRole("button", { name: /Claim a hit/ }),
+        ).toBeDisabled()
+        expect(screen.getByRole("button", { name: /Players/ })).toBeEnabled()
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+
+        stream.emit("open", {})
+        expect(testState.get).toHaveBeenCalledOnce()
+        expect(screen.getByRole("status")).toHaveTextContent("Reconnecting…")
+        await act(async () => complete(refreshed))
+        expect(screen.getByRole("status")).not.toHaveTextContent(
+            "Reconnecting…",
+        )
+        expect(
+            screen.getByRole("button", { name: "Players (2)" }),
+        ).toBeVisible()
+        expect(screen.getByRole("button", { name: /Stop game/ })).toBeEnabled()
+        expect(testState.hitPlayerProps?.src).not.toBe(initialSource)
+        const slot = screen.getByRole("radio", { name: /before 1980/ })
+        expect(slot).not.toBeChecked()
+        await actions.click(slot)
+        pressShortcut("alt + shift + Enter")
+        expect(testState.guess).toHaveBeenCalledExactlyOnceWith(
+            "party-room",
+            1,
+            undefined,
+        )
+        expect(MockEventSource.instances).toEqual([stream])
+        unmount()
+        expect(stream.close).toHaveBeenCalledOnce()
+    })
 })
 
 describe("Playable audio error messages", () => {
@@ -300,7 +519,7 @@ describe("Game join keyboard shortcut", () => {
 })
 
 describe("Game active round composition", () => {
-    it("composes playback, timeline, and contextual actions in the round panel", () => {
+    it("leads with your turn and the next step before the playback card", () => {
         const runningGame = game(GameState.Guessing)
         runningGame.players[0].state = PlayerState.Guessing
         testState.user = { ...user(), id: hostId }
@@ -313,10 +532,17 @@ describe("Game active round composition", () => {
         ).toBeInTheDocument()
         expect(
             screen.getByRole("heading", {
-                name: "Host is placing the mystery song",
+                name: "Your turn",
             }),
         ).toBeInTheDocument()
-        expect(screen.getByText("Playback card")).toBeInTheDocument()
+        const nextStep = screen.getByText(
+            "Choose a spot on the timeline, then submit your guess.",
+        )
+        const playback = screen.getByText("Playback card")
+        expect(
+            nextStep.compareDocumentPosition(playback) &
+                Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy()
         expect(
             screen.getByRole("radiogroup", { name: "Timeline" }),
         ).toBeVisible()
@@ -515,7 +741,10 @@ describe("Game active round composition", () => {
         renderGame()
 
         expect(
-            screen.getByRole("heading", { name: /First interceptor/ }),
+            screen.getByRole("heading", {
+                level: 2,
+                name: "Next move: First interceptor",
+            }),
         ).toBeVisible()
         await actions.click(screen.getByRole("radio", { name: /before 1980/ }))
         expect(screen.getByRole("radio", { name: /before 1980/ })).toBeChecked()
@@ -525,7 +754,10 @@ describe("Game active round composition", () => {
         })
 
         expect(
-            screen.getByRole("heading", { name: /Second interceptor/ }),
+            screen.getByRole("heading", {
+                level: 2,
+                name: "Next move: Second interceptor",
+            }),
         ).toBeVisible()
         expect(
             screen.getByRole("radio", { name: "Don't intercept" }),
@@ -953,6 +1185,77 @@ describe("Play again", () => {
         expect(testState.showError).not.toHaveBeenCalled()
         await userEvent.click(button)
         expect(results.queryByRole("alert")).toBeNull()
+        expect(testState.start).toHaveBeenCalledTimes(2)
+    })
+
+    it("closes pending results when reconnect recovers a rematch without its start event", async () => {
+        const { room, stream, results } = finishGame(GameMode.Public)
+        let accept!: () => void
+        testState.start.mockReturnValueOnce(
+            new Promise<void>((resolve) => (accept = resolve)),
+        )
+        testState.get.mockResolvedValue({ ...room, state: GameState.Confirming })
+        await userEvent.click(
+            results.getByRole("button", { name: "Play again" }),
+        )
+
+        stream.emit("error", {})
+        stream.emit("open", {})
+        expect(testState.get).not.toHaveBeenCalled()
+        await act(async () => accept())
+
+        expect(testState.get).toHaveBeenCalledOnce()
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+        expect(screen.getByRole("button", { name: "Stop game" })).toBeEnabled()
+        expect(testState.start).toHaveBeenCalledExactlyOnceWith(room.id)
+        expect(MockEventSource.instances).toEqual([stream])
+
+        stream.changeState(GameState.Open, room.players)
+        const nextResults = within(
+            screen.getByRole("dialog", { name: "The game ended!" }),
+        )
+        expect(
+            nextResults.getByRole("button", { name: "Play again" }),
+        ).toBeEnabled()
+    })
+
+    it("blocks Play again as soon as the connection errors, until recovery completes", async () => {
+        const { room, stream, results } = finishGame(GameMode.Public)
+        let recover!: (snapshot: GameEntity) => void
+        testState.get.mockReturnValueOnce(
+            new Promise<GameEntity>((resolve) => (recover = resolve)),
+        )
+        const button = results.getByRole("button", { name: "Play again" })
+
+        act(() => {
+            stream.dispatchEvent(new Event("error"))
+            button.click()
+        })
+        expect(testState.start).not.toHaveBeenCalled()
+        expect(button).toBeDisabled()
+        expect(results.getByRole("status")).toHaveTextContent("Reconnecting…")
+
+        stream.emit("open", {})
+        expect(button).toBeDisabled()
+        await act(async () => recover({ ...room, state: GameState.Open }))
+
+        expect(button).toBeEnabled()
+        await userEvent.click(button)
+        expect(testState.start).toHaveBeenCalledExactlyOnceWith(room.id)
+    })
+
+    it("releases a pending start when recovery finds the room already open again", async () => {
+        const { room, stream, results } = finishGame(GameMode.Public)
+        const button = results.getByRole("button", { name: "Play again" })
+        await userEvent.click(button)
+        expect(button).toBeDisabled()
+
+        testState.get.mockResolvedValue({ ...room, state: GameState.Open })
+        stream.emit("error", {})
+        stream.emit("open", {})
+
+        await waitFor(() => expect(button).toBeEnabled())
+        await userEvent.click(button)
         expect(testState.start).toHaveBeenCalledTimes(2)
     })
 

@@ -910,6 +910,11 @@ body:has(.game-page):has(.modal[aria-modal="true"]) .Toastify__toast-container {
     letter-spacing: -0.035em;
 }
 
+.round-panel__next-action {
+    margin: 0.5rem 0 0;
+    overflow-wrap: anywhere;
+}
+
 .round-panel__playback,
 .round-panel__timeline,
 .round-panel__actions,
@@ -1132,8 +1137,10 @@ body:has(.game-page):has(.modal[aria-modal="true"]) .Toastify__toast-container {
 }
 
 .round-action-bar .btn {
+    min-width: 0;
     min-height: 48px;
     border-radius: 0.9rem;
+    overflow-wrap: anywhere;
     font-weight: 900;
 }
 

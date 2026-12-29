@@ -18,6 +18,7 @@ interface GameActionsProps {
     state: GameState
     playerCount: number
     roomState: GameRoomState
+    reconnecting?: boolean
     showPlayers: boolean
     playersButtonRef?: Ref<HTMLButtonElement>
     onOpenPlayers: (opener: HTMLButtonElement) => void
@@ -32,6 +33,7 @@ export default function GameActions({
     state,
     playerCount,
     roomState,
+    reconnecting = false,
     showPlayers,
     playersButtonRef,
     onOpenPlayers,
@@ -42,7 +44,8 @@ export default function GameActions({
 }: GameActionsProps) {
     const { t } = useTranslation()
     const isOpen = state === GameState.Open
-    const canStartOrStop = isOpen ? roomState.canStart : roomState.canStop
+    const canStartOrStop =
+        !reconnecting && (isOpen ? roomState.canStart : roomState.canStop)
     const startStopShortcut = isOpen
         ? t("startGameShortcut")
         : t("stopGameShortcut")
@@ -68,16 +71,19 @@ export default function GameActions({
                     <Button
                         variant="outline-primary"
                         onClick={onJoinOrLeave}
-                        aria-keyshortcuts={t("leaveGameShortcut")}
+                        disabled={reconnecting}
+                        aria-keyshortcuts={
+                            reconnecting ? undefined : t("leaveGameShortcut")
+                        }
                     >
                         {t("leaveGame")}
                     </Button>
                 ) : (
                     <Button
-                        disabled={!roomState.canJoin}
+                        disabled={reconnecting || !roomState.canJoin}
                         onClick={onJoinOrLeave}
                         aria-keyshortcuts={
-                            roomState.canJoin
+                            !reconnecting && roomState.canJoin
                                 ? t("joinGameShortcut")
                                 : undefined
                         }
@@ -126,7 +132,10 @@ export default function GameActions({
                     <Button
                         variant="outline-primary"
                         aria-haspopup="dialog"
-                        aria-keyshortcuts={t("gameSettingsShortcut")}
+                        disabled={reconnecting}
+                        aria-keyshortcuts={
+                            reconnecting ? undefined : t("gameSettingsShortcut")
+                        }
                         aria-label={
                             detect()?.name === "firefox"
                                 ? `${t("gameSettingsShortcut")} ${t("gameSettings")}`
@@ -143,7 +152,9 @@ export default function GameActions({
                     <div className="game-action-group">
                         <Button
                             variant="outline-primary"
-                            disabled={!roomState.canAddLocalPlayer}
+                            disabled={
+                                reconnecting || !roomState.canAddLocalPlayer
+                            }
                             aria-haspopup="dialog"
                             aria-describedby={
                                 addPlayerReason

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 
 export type RoundPanelProps = {
     status: ReactNode
+    nextAction?: string
     hasTurn: boolean
     playback: ReactNode
     move: ReactNode
@@ -11,6 +12,7 @@ export type RoundPanelProps = {
 
 export default function RoundPanel({
     status,
+    nextAction,
     hasTurn,
     playback,
     move,
@@ -48,11 +50,14 @@ export default function RoundPanel({
                         {t("currentTurn")}
                     </span>
                 )}
-                <h2 id="round-panel-title" ref={heading} tabIndex={-1}>
-                    <span role="status" aria-live="polite" aria-atomic="true">
+                <div role="status" aria-live="polite" aria-atomic="true">
+                    <h2 id="round-panel-title" ref={heading} tabIndex={-1}>
                         {status}
-                    </span>
-                </h2>
+                    </h2>
+                    {nextAction && (
+                        <p className="round-panel__next-action">{nextAction}</p>
+                    )}
+                </div>
             </header>
             <div
                 className="round-panel__playback"

@@ -10,9 +10,14 @@ export default class GameService {
         return GamesResponse.parse(await res.json()).games
     }
 
-    async get(game_id: string): Promise<Game | undefined> {
+    async get(
+        game_id: string,
+        signal?: AbortSignal,
+    ): Promise<Game | undefined> {
         const res = await fetch(`/api/games/${game_id}`, {
             method: "GET",
+            cache: "no-store",
+            signal,
         })
 
         if (res.status == 200) return Game.parse(await res.json())

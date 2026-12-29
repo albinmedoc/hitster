@@ -102,6 +102,8 @@ gameEnded: Spelet är slut!
 gameId: Spel-ID
 gameLobby: Spellobby
 gameNotStarted: Spelet har inte börjat ännu.
+gameReconnecting: Återansluter…
+gameReconnectingHint: Du kan fortsätta spela när rummet är uppdaterat.
 gameRoom: Spelrum
 gameRoomHostContext: Du är värd
 gameRoomIdentity: Spelrum {{room}}
@@ -294,11 +296,17 @@ roomPlayerNameHint: Välj namnet som andra ser i det här rummet (högst {{max}}
 roomPlayerNameSubmitFailed: Det gick inte att fortsätta. Försök igen.
 roomRoster: Spelare i rummet
 roomStatus: Rummets status
+roundActionForPlayer: "Nästa drag: {{player}}"
 roundActions: Rundåtgärder
+roundNextGuess: Välj en plats på tidslinjen och skicka in din gissning.
+roundNextIntercept: Välj en ledig plats eller avstå från att utmana.
+roundNextConfirm: Avgör om {{player}} kände igen låten.
 roundStatusConfirming: '{{confirmer}} bekräftar om {{player}} kände igen låten'
 roundStatusGuessing: '{{player}} placerar den hemliga låten'
 roundStatusIntercepting: 'Det går nu att utmana {{player}}'
 roundStatusWaiting: 'Väntar på nästa drag. Det är {{player}} som har turen.'
+roundYourMove: Ditt drag
+roundYourTurn: Din tur
 running: Pågår
 save: Spara
 search: Sök

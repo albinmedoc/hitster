@@ -12,6 +12,7 @@ export default function GameEndScreen({
     onPlayAgain,
     rematchPending,
     rematchError,
+    reconnecting,
     winner,
 }: {
     game: Game
@@ -20,6 +21,7 @@ export default function GameEndScreen({
     onPlayAgain?: () => void
     rematchPending: boolean
     rematchError: string | null
+    reconnecting: boolean
     winner: Player | null
 }) {
     const { t } = useTranslation()
@@ -68,16 +70,20 @@ export default function GameEndScreen({
                     </p>
                 )}
             </Modal.Body>
-            {(onPlayAgain || rematchPending) && (
+            {(onPlayAgain || rematchPending || reconnecting) && (
                 <Modal.Footer>
                     <span role="status" className="me-auto">
-                        {rematchPending ? t("startingGame") : ""}
+                        {reconnecting
+                            ? t("gameReconnecting")
+                            : rematchPending
+                              ? t("startingGame")
+                              : ""}
                     </span>
                     {onPlayAgain && (
                         <Button
                             type="button"
                             onClick={onPlayAgain}
-                            disabled={rematchPending}
+                            disabled={rematchPending || reconnecting}
                         >
                             {t("playAgain")}
                         </Button>

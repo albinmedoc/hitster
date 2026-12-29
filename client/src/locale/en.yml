@@ -109,6 +109,8 @@ gameEnded: The game ended!
 gameId: Game ID
 gameLobby: Game Lobby
 gameNotStarted: The game hasn't started yet.
+gameReconnecting: Reconnecting…
+gameReconnectingHint: Room actions will resume when the room is up to date.
 gameRoom: Game room
 gameRoomHostContext: You are the host
 gameRoomIdentity: Game room {{room}}
@@ -306,11 +308,17 @@ roomPlayerNameHint: Choose the name other players will see in this room (up to {
 roomPlayerNameSubmitFailed: Could not continue. Try again.
 roomRoster: Room roster
 roomStatus: Room status
+roundActionForPlayer: "Next move: {{player}}"
 roundActions: Round actions
+roundNextGuess: Choose a spot on the timeline, then submit your guess.
+roundNextIntercept: Choose an open spot or skip your interception.
+roundNextConfirm: Decide whether {{player}} knew the song.
 roundStatusConfirming: '{{confirmer}} is confirming whether {{player}} knew the song'
 roundStatusGuessing: '{{player}} is placing the mystery song'
 roundStatusIntercepting: Interception is open after {{player}}'s guess
 roundStatusWaiting: Waiting for the next move on {{player}}'s turn
+roundYourMove: Your move
+roundYourTurn: Your turn
 running: Running
 save: Save
 search: Search

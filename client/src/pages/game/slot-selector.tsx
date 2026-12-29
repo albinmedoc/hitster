@@ -5,7 +5,7 @@ import {
     unbindKeyCombo,
 } from "@rwh/keystrokes"
 import { detect } from "detect-browser"
-import React, { useCallback, useEffect, useMemo, useState } from "react"
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Button from "react-bootstrap/Button"
 import OverlayTrigger from "react-bootstrap/OverlayTrigger"
 import Tooltip from "react-bootstrap/Tooltip"
@@ -22,6 +22,9 @@ export default function SlotSelector({
     game,
     round,
     backgroundBlocked = false,
+    mutationsDisabled = false,
+    mutationsAllowed,
+    trackMutation,
     playersModalOpen = false,
     onReadPlayerStats,
     onActionError,
@@ -29,6 +32,9 @@ export default function SlotSelector({
     game: Game
     round: GameRoundState
     backgroundBlocked?: boolean
+    mutationsDisabled?: boolean
+    mutationsAllowed?: () => boolean
+    trackMutation?: (request: () => Promise<void>) => Promise<void>
     playersModalOpen?: boolean
     onReadPlayerStats?: (playerId: string) => void
     onActionError?: (error: unknown) => void
@@ -37,11 +43,14 @@ export default function SlotSelector({
     const modalShown = useModalShown()
     const otherModalShown = useModalShown(playersModalSelector)
     const canUseShortcuts = !backgroundBlocked && !modalShown
+    const canMakeMove = canUseShortcuts && !mutationsDisabled
     const canReadPlayerStats =
         game.state !== GameState.Open &&
         (canUseShortcuts || (playersModalOpen && !otherModalShown))
     const [selectedKeySlot, setSelectedKeySlot] = useState("0")
     const { t } = useTranslation()
+    const guessSent = useRef(false)
+    const [guessSubmitted, setGuessSubmitted] = useState(false)
     const guessedSlotIds = useMemo(
         () =>
             new Set(
@@ -58,19 +67,38 @@ export default function SlotSelector({
 
     const confirm = useCallback(
         async (confirm: boolean) => {
-            if (!canUseShortcuts || action !== PlayerState.Confirming) return
+            if (
+                !canMakeMove ||
+                mutationsAllowed?.() === false ||
+                action !== PlayerState.Confirming
+            )
+                return
             try {
                 const gs = new GameService()
-                await gs.confirm(game.id, confirm)
+                const request = () => gs.confirm(game.id, confirm)
+                await (trackMutation ? trackMutation(request) : request())
             } catch (error) {
                 onActionError?.(error)
             }
         },
-        [action, canUseShortcuts, game.id, onActionError],
+        [
+            action,
+            canMakeMove,
+            game.id,
+            mutationsAllowed,
+            onActionError,
+            trackMutation,
+        ],
     )
 
     const guess = useCallback(async () => {
-        if (!canUseShortcuts || !canUseTimeline) return
+        if (
+            !canMakeMove ||
+            mutationsAllowed?.() === false ||
+            !canUseTimeline ||
+            guessSent.current
+        )
+            return
 
         let slot: number | null =
             selectedSlot !== "0" ? parseInt(selectedSlot, 10) : null
@@ -79,27 +107,35 @@ export default function SlotSelector({
 
         if (action === PlayerState.Guessing && slot === null) return
 
+        guessSent.current = true
+        setGuessSubmitted(true)
         try {
             const gs = new GameService()
-            await gs.guess(
-                game.id,
-                slot,
-                game.mode === GameMode.Local ? actionPlayer?.id : undefined,
-            )
+            const request = () =>
+                gs.guess(
+                    game.id,
+                    slot,
+                    game.mode === GameMode.Local ? actionPlayer?.id : undefined,
+                )
+            await (trackMutation ? trackMutation(request) : request())
             setSelectedKeySlot("0")
         } catch (error) {
+            guessSent.current = false
+            setGuessSubmitted(false)
             onActionError?.(error)
         }
     }, [
         actionPlayer,
         canUseTimeline,
-        canUseShortcuts,
+        canMakeMove,
         action,
         game.id,
         game.mode,
         game.players,
         onActionError,
         selectedSlot,
+        mutationsAllowed,
+        trackMutation,
     ])
 
     useEffect(() => {
@@ -286,7 +322,7 @@ export default function SlotSelector({
             }
         }
 
-        if (canUseShortcuts) {
+        if (canMakeMove) {
             if (canUseTimeline) {
                 bindKeyCombo("alt + shift + ArrowUp", handlePreviousSlot)
                 bindKeyCombo("alt + shift + ArrowDown", handleNextSlot)
@@ -316,7 +352,7 @@ export default function SlotSelector({
         }
     }, [
         canReadPlayerStats,
-        canUseShortcuts,
+        canMakeMove,
         canUseTimeline,
         action,
         confirm,
@@ -384,6 +420,7 @@ export default function SlotSelector({
                     </p>
                     <Button
                         className="me-2"
+                        disabled={mutationsDisabled}
                         onClick={async () => await confirm(false)}
                         aria-keyshortcuts={t("noShortcut")}
                         aria-label={
@@ -396,6 +433,7 @@ export default function SlotSelector({
                     </Button>
                     <Button
                         className="me-2"
+                        disabled={mutationsDisabled}
                         onClick={async () => await confirm(true)}
                         aria-keyshortcuts={t("yesShortcut")}
                         aria-label={
@@ -424,6 +462,7 @@ export default function SlotSelector({
                                     name="timeline-slot"
                                     value="0"
                                     type="radio"
+                                    disabled={mutationsDisabled}
                                     checked={selectedSlot === "0"}
                                     onChange={(e) => {
                                         setSelectedKeySlot(e.target.value)
@@ -518,7 +557,10 @@ export default function SlotSelector({
                                                     id={`slot-${slot.id.toString()}`}
                                                     name="timeline-slot"
                                                     type="radio"
-                                                    disabled={disabled}
+                                                    disabled={
+                                                        mutationsDisabled ||
+                                                        disabled
+                                                    }
                                                     checked={isSelected}
                                                     onChange={(e) => {
                                                         const p = turnPlayer
@@ -625,18 +667,29 @@ export default function SlotSelector({
                     ) : null}
                     <div className="round-action-bar">
                         <Button
-                            disabled={!canSubmitGuess}
+                            disabled={
+                                mutationsDisabled ||
+                                guessSubmitted ||
+                                !canSubmitGuess
+                            }
                             onClick={guess}
                             aria-keyshortcuts={
-                                canSubmitGuess ? t("submitGuessShortcut") : ""
+                                canSubmitGuess &&
+                                !mutationsDisabled &&
+                                !guessSubmitted
+                                    ? t("submitGuessShortcut")
+                                    : ""
                             }
                             aria-label={
-                                detect()?.name === "firefox" && canSubmitGuess
+                                detect()?.name === "firefox" &&
+                                canSubmitGuess &&
+                                !mutationsDisabled &&
+                                !guessSubmitted
                                     ? `${t("submitGuessShortcut")} ${t("submitGuess")}`
                                     : ""
                             }
                         >
-                            {canSubmitGuess
+                            {canSubmitGuess || guessSubmitted
                                 ? t("submitGuess")
                                 : t("selectSlotFirst")}
                         </Button>

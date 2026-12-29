@@ -14,6 +14,7 @@ interface PlayerRosterProps {
     openedHitsPlayerId: string | null
     onShowHits: (playerId: string) => void
     onHideHits: () => void
+    mutationsDisabled?: boolean
     onKick: (playerId: string) => void
 }
 
@@ -27,6 +28,7 @@ export default function PlayerRoster({
     onShowHits,
     onHideHits,
     onKick,
+    mutationsDisabled = false,
 }: PlayerRosterProps) {
     const { t } = useTranslation()
 
@@ -108,7 +110,10 @@ export default function PlayerRoster({
                         {isCreator ? (
                             <Button
                                 variant="outline-danger"
-                                disabled={currentUserId === player.id}
+                                disabled={
+                                    mutationsDisabled ||
+                                    currentUserId === player.id
+                                }
                                 aria-label={t("kickPlayer", {
                                     player: player.name,
                                 })}
