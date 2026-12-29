@@ -186,6 +186,25 @@ describe("HitPlayer", () => {
         emit(2, "play")
         expect(vi.getTimerCount()).toBe(0)
     })
+    it("does not start a clip whose queued play reaches the reconnect window", () => {
+        vi.useFakeTimers()
+        audio.sfxVolume = "1.0"
+        const canStartPlayback = vi.fn(() => true)
+        render(
+            <HitPlayer
+                src="/hit-a"
+                duration={20}
+                canStartPlayback={canStartPlayback}
+            />,
+        )
+        act(() => screen.getByRole("button", { name: "Play hit" }).click())
+        canStartPlayback.mockReturnValue(false)
+        act(() => vi.advanceTimersByTime(250))
+        expect(audio.instances[0].play).not.toHaveBeenCalled()
+        expect(audio.instances[0].unload).toHaveBeenCalledOnce()
+        expect(vi.getTimerCount()).toBe(0)
+    })
+
     it("never plays a replaced source when its delayed start becomes stale", () => {
         vi.useFakeTimers()
         audio.sfxVolume = "1.0"
@@ -268,6 +287,67 @@ describe("HitPlayer", () => {
         expect(screen.getByText("David Bowie")).toBeInTheDocument()
         expect(screen.getByText("1977")).toBeInTheDocument()
         expect(screen.queryByText("Mystery song")).toBeNull()
+    })
+
+    it("keeps Stop usable while playback starts are blocked", () => {
+        const { rerender } = render(<HitPlayer src="/hit-a" duration={20} />)
+        act(() => screen.getByRole("button", { name: "Play hit" }).click())
+        emit(0, "play")
+
+        rerender(<HitPlayer src="/hit-a" duration={20} playbackBlocked />)
+        const stop = screen.getByRole("button", { name: "Stop hit" })
+        expect(audio.instances[0].pause).not.toHaveBeenCalled()
+        expect(stop).toBeEnabled()
+        act(() => stop.click())
+        expect(audio.instances[0].pause).toHaveBeenCalledOnce()
+        expect(screen.getByRole("button", { name: "Play hit" })).toBeDisabled()
+    })
+
+    it("blocks retries until playback starts are allowed again", () => {
+        const { rerender } = render(<HitPlayer src="/hit-a" duration={20} />)
+        act(() => screen.getByRole("button", { name: "Play hit" }).click())
+        emit(0, "playerror")
+
+        rerender(<HitPlayer src="/hit-a" duration={20} playbackBlocked />)
+        const retry = screen.getByRole("button", { name: "Retry playback" })
+        act(() => retry.click())
+        expect(audio.instances).toHaveLength(1)
+        expect(retry).toBeDisabled()
+
+        rerender(<HitPlayer src="/hit-a" duration={20} />)
+        act(() => retry.click())
+        expect(audio.instances[1].play).toHaveBeenCalledOnce()
+    })
+
+    it("autoplays only the final source after synchronization without replaying an unchanged clip", () => {
+        Object.defineProperty(navigator, "userActivation", {
+            configurable: true,
+            value: { hasBeenActive: true },
+        })
+        const { rerender } = render(<HitPlayer src="/hit-a" duration={20} />)
+        expect(audio.instances[0].play).toHaveBeenCalledOnce()
+
+        rerender(<HitPlayer src="/hit-a" duration={20} playbackBlocked />)
+        rerender(<HitPlayer src="/hit-a" duration={20} />)
+        expect(audio.instances).toHaveLength(1)
+        expect(audio.instances[0].pause).not.toHaveBeenCalled()
+
+        rerender(
+            <HitPlayer
+                src="/stale-intermediate"
+                duration={20}
+                playbackBlocked
+            />,
+        )
+        expect(audio.instances).toHaveLength(1)
+        expect(audio.instances[0].pause).toHaveBeenCalledOnce()
+
+        rerender(<HitPlayer src="/hit-b" duration={20} />)
+        expect(audio.options.map(({ src }) => src[0].split("?")[0])).toEqual([
+            "/hit-a",
+            "/hit-b",
+        ])
+        expect(audio.instances[1].play).toHaveBeenCalledOnce()
     })
 
     it("only loads won-hit samples on demand, stops peers after an update, and pauses on removal", async () => {

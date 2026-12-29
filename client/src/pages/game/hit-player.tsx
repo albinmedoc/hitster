@@ -39,6 +39,8 @@ export type HitPlayerProps = {
     onPlay?: () => void
     onReplace?: () => void
     autoplay?: boolean
+    playbackBlocked?: boolean
+    canStartPlayback?: () => boolean
     shortcut?: string
     hit?: Hit | null
     sampleTitle?: string
@@ -62,6 +64,8 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
             onPlay,
             onReplace,
             autoplay,
+            playbackBlocked = false,
+            canStartPlayback,
             shortcut,
             hit,
             sampleTitle,
@@ -79,6 +83,7 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
         }
         const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
         const playbackGeneration = useRef(0)
+        const autoplayConsidered = useRef(false)
         const { t } = useTranslation()
         const [volume] = useLocalStorage("musicVolume", "1.0")
         const [sfxVolume] = useLocalStorage("sfxVolume", "1.0")
@@ -103,8 +108,11 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
             setStatus("ready")
         }, [release])
 
+        const startAllowed = useEffectEvent(
+            () => !playbackBlocked && canStartPlayback?.() !== false,
+        )
         const play = useEffectEvent((retry = false) => {
-            if (src === "") return
+            if (src === "" || !startAllowed()) return
             release()
             setStatus("loading")
             const generation = playbackGeneration.current
@@ -152,7 +160,14 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
             if (!isCurrent()) return
             const playStartSfx = parseFloat(sfxVolume) > 0
             // A manual retry should request playback in the user gesture.
-            if (playStartSfx && !retry) later(() => plr.play(), 250)
+            if (playStartSfx && !retry)
+                later(() => {
+                    if (startAllowed()) plr.play()
+                    else {
+                        release()
+                        setStatus("ready")
+                    }
+                }, 250)
             else plr.play()
             if (playStartSfx)
                 EventManager.publish(Events.playSfx, { sfx: Sfx.playHit })
@@ -161,21 +176,30 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
 
         useImperativeHandle(ref, () => ({ play, stop }))
 
-        useLayoutEffect(() => {
-            if (
-                src !== "" &&
-                navigator.userActivation?.hasBeenActive &&
-                autoplay !== false
-            )
+        // A new source invalidates playback; a change in sync status alone
+        // must not stop (or restart) playback of the same source.
+        useLayoutEffect(
+            () => () => {
+                autoplayConsidered.current = false
+                release()
+            },
+            [autoplay, release, src],
+        )
+        useEffect(() => {
+            if (autoplayConsidered.current || playbackBlocked) return
+            autoplayConsidered.current = true
+            if (navigator.userActivation?.hasBeenActive && autoplay !== false)
                 play()
-            return () => release()
-        }, [autoplay, release, src])
+        }, [autoplay, playbackBlocked, src])
 
         const toggle = useEffectEvent(() => {
             if (player.current) stop()
             else play(status === "failed")
         })
 
+        const controlDisabled =
+            src === "" ||
+            (playbackBlocked && status !== "loading" && status !== "playing")
         useEffect(() => {
             const handlePlayOrStopHit = {
                 onPressed: (e: BrowserKeyComboEvent) => {
@@ -183,10 +207,10 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
                     toggle()
                 },
             }
-            if (shortcut === undefined || src === "" || modalShown) return
+            if (shortcut === undefined || controlDisabled || modalShown) return
             bindKeyCombo("alt + shift + h", handlePlayOrStopHit)
             return () => unbindKeyCombo("alt + shift + h", handlePlayOrStopHit)
-        }, [src, shortcut, modalShown])
+        }, [controlDisabled, shortcut, modalShown])
 
         useEffect(() => {
             player.current?.volume(parseFloat(volume))
@@ -208,7 +232,7 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
                 <Button
                     variant="outline-primary"
                     className="won-hit__play"
-                    disabled={src === ""}
+                    disabled={controlDisabled}
                     aria-label={`${label}: ${sampleTitle}`}
                     onClick={toggle}
                 >
@@ -246,12 +270,12 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
                 </div>
                 <Button
                     className="now-playing__control"
-                    disabled={src === ""}
-                    aria-keyshortcuts={shortcut !== undefined ? shortcut : ""}
+                    disabled={controlDisabled}
+                    aria-keyshortcuts={!controlDisabled ? shortcut : undefined}
                     aria-label={
                         detect()?.name === "firefox" &&
                         shortcut !== undefined &&
-                        src !== ""
+                        !controlDisabled
                             ? `${shortcut} ${controlLabel}`
                             : ""
                     }

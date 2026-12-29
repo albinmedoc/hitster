@@ -2,6 +2,7 @@ import { HelmetProvider } from "@dr.pogodin/react-helmet"
 import EventManager from "@lomray/event-manager"
 import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import i18n from "i18next"
 import { MemoryRouter } from "react-router"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
@@ -29,9 +30,12 @@ const testState = vi.hoisted(() => ({
     kick: vi.fn(),
     leave: vi.fn(),
     start: vi.fn<(gameId: string) => Promise<void>>(),
+    stop: vi.fn<(gameId: string) => Promise<void>>(),
     navigate: vi.fn(),
     showError: vi.fn(),
-    hitPlayerProps: null as Record<string, unknown> | null,
+    hitPlayerProps: null as import("./game/hit-player").HitPlayerProps | null,
+    realHitPlayer: false,
+    audioRequests: vi.fn(),
 }))
 
 vi.mock("@rwh/keystrokes", () => ({
@@ -63,7 +67,7 @@ vi.mock("../services/games.service", () => ({
         confirm = testState.confirm
         leave = testState.leave
         start = testState.start
-        stop = vi.fn()
+        stop = testState.stop
         skip = testState.skip
         replaceClip = testState.replaceClip
         claim = testState.claim
@@ -80,25 +84,44 @@ vi.mock("../focus-anchor", () => ({
 vi.mock("./game/add-local-player", () => ({ default: () => null }))
 
 vi.mock("./game/game-header", () => ({ default: () => null }))
-vi.mock("./game/hit-player", () => ({
-    HitPlayer: (props: Record<string, unknown>) => {
-        if (props.autoplay === false)
-            return (
-                <button data-source={props.src as string}>Play sample</button>
-            )
-        testState.hitPlayerProps = props
-        return (
-            <div>
-                Playback card
-                {typeof props.onReplace === "function" && (
-                    <button onClick={props.onReplace as () => void}>
-                        Replace clip
-                    </button>
-                )}
-            </div>
-        )
+vi.mock("howler", () => ({
+    Howl: class {
+        constructor(options: { src: string[] }) {
+            testState.audioRequests(options.src[0])
+        }
+        once = vi.fn()
+        load = vi.fn()
+        play = vi.fn()
+        pause = vi.fn()
+        unload = vi.fn()
     },
 }))
+vi.mock("./game/hit-player", async (importOriginal) => {
+    const { HitPlayer } =
+        await importOriginal<typeof import("./game/hit-player")>()
+    return {
+        HitPlayer: (props: React.ComponentProps<typeof HitPlayer>) => {
+            if (testState.realHitPlayer) return <HitPlayer {...props} />
+            if (props.autoplay === false)
+                return (
+                    <button data-source={props.src}>
+                        Play sample
+                    </button>
+                )
+            testState.hitPlayerProps = props
+            return (
+                <div>
+                    Playback card
+                    {typeof props.onReplace === "function" && (
+                        <button onClick={props.onReplace}>
+                            Replace clip
+                        </button>
+                    )}
+                </div>
+            )
+        },
+    }
+})
 
 vi.mock("./game/settings", () => ({ default: () => null }))
 
@@ -202,6 +225,8 @@ function pressShortcut(combo: string) {
 
 beforeEach(() => {
     testState.bindings.clear()
+    testState.realHitPlayer = false
+    testState.audioRequests.mockClear()
     testState.get.mockReset()
     testState.join.mockReset().mockResolvedValue(undefined)
     testState.guess.mockReset().mockResolvedValue(undefined)
@@ -210,6 +235,7 @@ beforeEach(() => {
     testState.replaceClip.mockReset()
     testState.claim.mockReset().mockResolvedValue(undefined)
     testState.start.mockReset().mockResolvedValue(undefined)
+    testState.stop.mockReset().mockResolvedValue(undefined)
     testState.showError.mockClear()
     testState.user = user()
     testState.game = game(GameState.Open)
@@ -456,9 +482,120 @@ describe("Game stream recovery", () => {
     )
 })
 
+describe("Recovery of unacknowledged moves", () => {
+    it("keeps Stop game guarded after a provisional active snapshot and handles its late error", async () => {
+        vi.useFakeTimers()
+        const running = game(GameState.Guessing)
+        running.players.push({ ...player(outsiderId), creator: false })
+        testState.game = running
+        testState.user = { ...user(), id: hostId }
+        let rejectStop!: (error: Error) => void
+        testState.stop.mockReturnValueOnce(
+            new Promise((_, reject) => (rejectStop = reject)),
+        )
+        testState.get.mockResolvedValue(running)
+        try {
+            renderGame()
+            const [stream] = MockEventSource.instances
+            const stop = screen.getByRole("button", { name: "Stop game" })
+            act(() => stop.click())
+            stream.emit("error", {})
+            stream.emit("open", {})
+            await act(async () => vi.advanceTimersByTimeAsync(2000))
+            expect(testState.get).toHaveBeenCalledOnce()
+            expect(stop).toBeDisabled()
+            act(() => stop.click())
+            pressShortcut("alt + shift + s")
+            expect(testState.stop).toHaveBeenCalledOnce()
+
+            await act(async () => rejectStop(new Error("Stop failed")))
+            expect(testState.get).toHaveBeenCalledTimes(2)
+            expect(testState.showError).toHaveBeenCalledWith("Stop failed")
+            expect(stop).toBeEnabled()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it("cancels the pending-move wait on successive errors and unmount", async () => {
+        vi.useFakeTimers()
+        const running = game(GameState.Guessing)
+        running.players.push({ ...player(outsiderId), creator: false })
+        testState.game = running
+        testState.user = { ...user(), id: hostId }
+        let settleStop!: () => void
+        testState.stop.mockReturnValueOnce(
+            new Promise((resolve) => (settleStop = resolve)),
+        )
+        try {
+            const { unmount } = renderGame()
+            const [stream] = MockEventSource.instances
+            act(() => screen.getByRole("button", { name: "Stop game" }).click())
+            stream.emit("error", {})
+            stream.emit("open", {})
+            stream.emit("error", {})
+            await act(async () => vi.advanceTimersByTimeAsync(2000))
+            expect(testState.get).not.toHaveBeenCalled()
+            stream.emit("open", {})
+            unmount()
+            await act(async () => {
+                settleStop()
+                await vi.advanceTimersByTimeAsync(2000)
+            })
+            expect(testState.get).not.toHaveBeenCalled()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+})
+
 describe("Playback recovery", () => {
     const clip = "00000000-0000-4000-8000-000000000010"
     const newClip = "00000000-0000-4000-8000-000000000011"
+
+    it.each(["en", "de", "sv"])(
+        "blocks stale playback by button and shortcut during a held snapshot (%s)",
+        async (locale) => {
+            await i18n.changeLanguage(locale)
+            try {
+                const running: GameEntity = {
+                    ...game(GameState.Guessing),
+                    clip_id: clip,
+                }
+                testState.game = running
+                testState.realHitPlayer = true
+                let recover!: (snapshot: GameEntity) => void
+                testState.get.mockReturnValueOnce(
+                    new Promise((resolve) => (recover = resolve)),
+                )
+                renderGame()
+                const [stream] = MockEventSource.instances
+                const play = screen.getByRole("button", {
+                    name: i18n.t("playHit"),
+                })
+
+                act(() => {
+                    stream.dispatchEvent(new Event("error"))
+                    play.click()
+                    pressShortcut("alt + shift + h")
+                })
+                stream.emit("open", {})
+                act(() => play.click())
+                pressShortcut("alt + shift + h")
+                expect(testState.audioRequests).not.toHaveBeenCalled()
+                expect(play).toBeDisabled()
+
+                await act(async () => recover({ ...running, clip_id: newClip }))
+                expect(play).toBeEnabled()
+                pressShortcut("alt + shift + h")
+                expect(testState.audioRequests).toHaveBeenCalledExactlyOnceWith(
+                    expect.stringContaining(`clip_id=${newClip}&cacheBust=`),
+                )
+            } finally {
+                await act(async () => i18n.changeLanguage("en"))
+            }
+        },
+    )
 
     function setup(host: boolean) {
         testState.game = {
@@ -1529,6 +1666,102 @@ describe("Play again", () => {
             nextResults.getByRole("button", { name: "Play again" }),
         ).toBeEnabled()
     })
+
+    it("recovers a committed rematch while its start response is still stalled", async () => {
+        vi.useFakeTimers()
+        const { room, stream, results } = finishGame(GameMode.Public)
+        let rejectStart!: (error: Error) => void
+        testState.start.mockReturnValueOnce(
+            new Promise<void>((_, reject) => (rejectStart = reject)),
+        )
+        const clip = "00000000-0000-4000-8000-000000000020"
+        testState.get.mockResolvedValue({
+            ...room,
+            state: GameState.Guessing,
+            clip_id: clip,
+        })
+        try {
+            act(() =>
+                results.getByRole("button", { name: "Play again" }).click(),
+            )
+            stream.emit("error", {})
+            stream.emit("open", {})
+            expect(testState.get).not.toHaveBeenCalled()
+            await act(async () => vi.advanceTimersByTimeAsync(2000))
+
+            expect(testState.get).toHaveBeenCalledOnce()
+            expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+            expect(
+                screen.getByRole("button", { name: "Stop game" }),
+            ).toBeEnabled()
+            expect(testState.hitPlayerProps?.src).toBe(
+                `/api/games/${room.id}/hit?clip_id=${clip}`,
+            )
+            expect(testState.start).toHaveBeenCalledExactlyOnceWith(room.id)
+
+            stream.changeState(GameState.Open, room.players)
+            await act(async () => rejectStart(new Error("Late start error")))
+            expect(
+                screen.getByRole("button", { name: "Play again" }),
+            ).toBeEnabled()
+            expect(testState.showError).not.toHaveBeenCalled()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it.each(["HTTP settlement", "SSE"])(
+        "keeps start guarded after an open snapshot until %s",
+        async (acknowledgment) => {
+            vi.useFakeTimers()
+            const { room, stream, results } = finishGame(GameMode.Public)
+            let settleStart!: () => void
+            testState.start.mockReturnValueOnce(
+                new Promise<void>((resolve) => (settleStart = resolve)),
+            )
+            const active = { ...room, state: GameState.Guessing }
+            testState.get.mockResolvedValueOnce({
+                ...room,
+                state: GameState.Open,
+            })
+            testState.get.mockResolvedValueOnce(active)
+            try {
+                const again = results.getByRole("button", {
+                    name: "Play again",
+                })
+                act(() => again.click())
+                stream.emit("error", {})
+                stream.emit("open", {})
+                await act(async () => vi.advanceTimersByTimeAsync(2000))
+
+                expect(testState.get).toHaveBeenCalledOnce()
+                expect(again).toBeDisabled()
+                act(() => again.click())
+                act(() =>
+                    results.getByRole("button", { name: "Close" }).click(),
+                )
+                const start = screen.getByRole("button", { name: "Start game" })
+                expect(start).toBeDisabled()
+                act(() => start.click())
+                pressShortcut("alt + shift + s")
+                expect(testState.start).toHaveBeenCalledExactlyOnceWith(room.id)
+
+                if (acknowledgment === "SSE") {
+                    await act(async () =>
+                        stream.changeState(GameState.Guessing, room.players),
+                    )
+                } else {
+                    await act(async () => settleStart())
+                }
+                expect(testState.get).toHaveBeenCalledTimes(2)
+                expect(
+                    screen.getByRole("button", { name: "Stop game" }),
+                ).toBeEnabled()
+            } finally {
+                vi.useRealTimers()
+            }
+        },
+    )
 
     it("blocks Play again as soon as the connection errors, until recovery completes", async () => {
         const { room, stream, results } = finishGame(GameMode.Public)

@@ -66,6 +66,8 @@ import RoundPanel from "./game/round-panel"
 import GameSettings from "./game/settings"
 import SlotSelector from "./game/slot-selector"
 
+const RECOVERY_MUTATION_WAIT = 1000
+
 export default function Game() {
     const gameService = useMemo(() => new GameService(), [])
     const { user, showError } = useContext()
@@ -74,16 +76,23 @@ export default function Game() {
     const [reconnecting, setReconnecting] = useState(false)
     const [recoveryCount, setRecoveryCount] = useState(0)
     const recoveringRef = useRef(false)
-    const pendingMutations = useRef(new Set<Promise<void>>())
-    const trackMutation = useCallback(async (request: () => Promise<void>) => {
-        const pending = request()
-        pendingMutations.current.add(pending)
-        try {
-            await pending
-        } finally {
-            pendingMutations.current.delete(pending)
-        }
-    }, [])
+    const pendingMutations = useRef(
+        new Map<Promise<void>, "start" | undefined>(),
+    )
+    const onMutationSettled = useRef<() => void>(undefined)
+    const trackMutation = useCallback(
+        async (request: () => Promise<void>, kind?: "start") => {
+            const pending = request()
+            pendingMutations.current.set(pending, kind)
+            try {
+                await pending
+            } finally {
+                if (pendingMutations.current.delete(pending))
+                    onMutationSettled.current?.()
+            }
+        },
+        [],
+    )
     const mutationsAllowed = useCallback(() => !recoveringRef.current, [])
     const [replacementFor, setReplacementFor] = useImmer<string | null>(null)
     const [showPlayers, setShowPlayers] = useImmer(false)
@@ -203,7 +212,7 @@ export default function Game() {
 
             try {
                 // Keep results pending until the stream or recovery confirms the start.
-                await trackMutation(() => gameService.start(game.id))
+                await trackMutation(() => gameService.start(game.id), "start")
             } catch (error) {
                 if (request) {
                     // A late failure cannot affect the next round's results.
@@ -230,15 +239,24 @@ export default function Game() {
         ],
     )
 
+    const reportActionError = useCallback(
+        (error: unknown) => showError(getErrorMessage(error)),
+        [showError],
+    )
+
     const startOrStopGame = useCallback(async () => {
         if (!mutationsAllowed()) return
         if (game.state === GameState.Open) await startGame()
-        else await trackMutation(() => gameService.stop(game.id))
+        else
+            await trackMutation(() => gameService.stop(game.id)).catch(
+                reportActionError,
+            )
     }, [
         game.id,
         game.state,
         gameService,
         mutationsAllowed,
+        reportActionError,
         startGame,
         trackMutation,
     ])
@@ -265,11 +283,6 @@ export default function Game() {
     const canClaim = (p?: Player) => {
         return p && p.tokens >= 3
     }
-
-    const reportActionError = useCallback(
-        (error: unknown) => showError(getErrorMessage(error)),
-        [showError],
-    )
 
     const skipHit = useCallback(() => {
         if (!mutationsAllowed()) return
@@ -314,6 +327,10 @@ export default function Game() {
             setRematchPending(false)
         }
         const clearResults = () => {
+            // An active room confirms the transition even if /start still
+            // has not responded. Its late completion no longer guards moves.
+            for (const [pending, kind] of pendingMutations.current)
+                if (kind === "start") pendingMutations.current.delete(pending)
             clearPendingRematch()
             setRematchError(null)
             setGameResult(null)
@@ -321,21 +338,21 @@ export default function Game() {
         let revision = 0
         let controller: AbortController | undefined
         let retry: ReturnType<typeof setTimeout> | undefined
+        let waitForMoves: ReturnType<typeof setTimeout> | undefined
+        let snapshotProvisional = false
 
         const cancelRecovery = () => {
             controller?.abort()
             controller = undefined
             clearTimeout(retry)
+            clearTimeout(waitForMoves)
+            waitForMoves = undefined
+            snapshotProvisional = false
         }
 
         const recover = async (signal: AbortSignal) => {
+            snapshotProvisional = false
             try {
-                // A move sent before the disconnect may still be committing.
-                // Do not reopen controls against a snapshot taken before it settles.
-                if (pendingMutations.current.size) {
-                    await Promise.allSettled(pendingMutations.current)
-                    if (signal.aborted) return
-                }
                 const requestedAt = revision
                 const snapshot = await gameService.get(game.id, signal)
                 if (signal.aborted) return
@@ -350,8 +367,9 @@ export default function Game() {
 
                 setGame(snapshot)
                 if (snapshot.state === GameState.Open) {
-                    // The start has settled, and the room may already have ended again.
-                    clearPendingRematch()
+                    // An Open snapshot taken before /start settles does not
+                    // prove the request failed; keep the duplicate guard.
+                    if (!pendingMutations.current.size) clearPendingRematch()
                     setHitSrc("")
                 } else {
                     clearResults()
@@ -359,6 +377,12 @@ export default function Game() {
                     // refresh must not restart audio, even for a legacy room.
                     if (!snapshot.clip_id)
                         setHitSrc((src) => src || legacyHitSource())
+                }
+                if (pendingMutations.current.size) {
+                    // Show the snapshot, but do not authorize overlapping moves
+                    // until another event or HTTP settlement can trigger a read.
+                    snapshotProvisional = true
+                    return
                 }
                 setRecoveryCount((count) => count + 1)
                 setReconnecting(false)
@@ -368,10 +392,34 @@ export default function Game() {
             }
         }
 
+        const readSnapshot = (signal: AbortSignal) => {
+            clearTimeout(waitForMoves)
+            waitForMoves = undefined
+            void recover(signal)
+        }
+        onMutationSettled.current = () => {
+            revision++
+            if (
+                controller &&
+                (snapshotProvisional ||
+                    (waitForMoves !== undefined &&
+                        !pendingMutations.current.size))
+            )
+                readSnapshot(controller.signal)
+        }
+
         eventSource.addEventListener("open", () => {
             if (!recoveringRef.current || controller) return
             controller = new AbortController()
-            void recover(controller.signal)
+            const { signal } = controller
+            // Prefer a read after in-flight moves settle, but a stalled HTTP
+            // response must not prevent us from reading committed room state.
+            if (pendingMutations.current.size)
+                waitForMoves = setTimeout(
+                    () => readSnapshot(signal),
+                    RECOVERY_MUTATION_WAIT,
+                )
+            else readSnapshot(signal)
         })
 
         eventSource.addEventListener("error", () => {
@@ -394,6 +442,8 @@ export default function Game() {
             eventSource.addEventListener(type, (event) => {
                 revision++
                 handler(event as MessageEvent)
+                if (controller && snapshotProvisional)
+                    void recover(controller.signal)
             })
         }
 
@@ -579,6 +629,7 @@ export default function Game() {
 
         return () => {
             rematchRequest.current = null
+            onMutationSettled.current = undefined
             cancelRecovery()
             eventSource.close()
             unsubscribeGameEnded()
@@ -930,6 +981,8 @@ export default function Game() {
                                             : game.hit_duration
                                     }
                                     shortcut={t("playOrStopHitShortcut")}
+                                    playbackBlocked={reconnecting}
+                                    canStartPlayback={mutationsAllowed}
                                     hit={game.hit}
                                     onReplace={
                                         replaceableClip
