@@ -269,6 +269,7 @@ ownedBy: >-
 pack_one: Pack
 pack_other: Packs
 password: Password
+playAgain: Play again
 playHit: Play hit
 playOrStopHit: Play or stop hit
 playOrStopHitShortcut: Alt+Shift+H
@@ -343,6 +344,7 @@ startGameNotEnoughPlayers: At least two players must be part of a game
 startGameShortcut: Alt+Shift+S
 startPlaying: Start playing
 startTokens: Start tokens
+startingGame: Starting game…
 state: State
 statusHeading: Hitster is currently unavailable
 statusPreparingText: >-

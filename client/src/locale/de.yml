@@ -275,6 +275,7 @@ ownedBy: >-
 pack_one: Pack
 pack_other: Packs
 password: Passwort
+playAgain: Noch einmal spielen
 playHit: Hit abspielen
 playOrStopHit: Hit abspielen oder stoppen
 playOrStopHitShortcut: Alt+Umschalt+H
@@ -349,6 +350,7 @@ startGameNotEnoughPlayers: Ein Spiel benötigt mindestens zwei Mitspieler
 startGameShortcut: Alt+Umschalt+S
 startPlaying: Spielen
 startTokens: Start-Chips
+startingGame: Spiel wird gestartet …
 state: Status
 statusHeading: Hitster ist derzeit nicht verfügbar
 statusPreparingText: >-

@@ -69,6 +69,9 @@ export default function Game() {
     const [playerFocusRequest, setPlayerFocusRequest] =
         useImmer<PlayerFocusRequest | null>(null)
     const [gameResult, setGameResult] = useImmer<GameEndedData | null>(null)
+    const rematchRequest = useRef<{ dismissed: boolean } | null>(null)
+    const [rematchPending, setRematchPending] = useImmer(false)
+    const [rematchError, setRematchError] = useImmer<string | null>(null)
     const [showSettings, setShowSettings] = useImmer<boolean>(false)
     const [showAddPlayer, setShowAddPlayer] = useImmer(false)
     const [showReportIssueModal, setShowReportIssueModal] = useImmer(false)
@@ -146,24 +149,57 @@ export default function Game() {
         user,
     ])
 
-    const startOrStopGame = useCallback(async () => {
-        if (game.state === GameState.Open) {
-            try {
-                await gameService.start(game.id)
-            } catch (e) {
-                showError(
-                    (
-                        e as {
-                            message: string
-                            status: number
-                        }
-                    ).message,
-                )
+    const startGame = useCallback(
+        async (fromResults = false) => {
+            if (!roomState.canStart || rematchRequest.current) return
+
+            const request = fromResults ? { dismissed: false } : null
+            if (request) {
+                rematchRequest.current = request
+                setRematchPending(true)
+                setRematchError(null)
             }
-        } else {
-            await gameService.stop(game.id)
-        }
-    }, [game.id, game.state, gameService, showError])
+
+            try {
+                // A successful rematch stays pending until SSE starts the round.
+                await gameService.start(game.id)
+            } catch (error) {
+                if (request) {
+                    // A late failure cannot affect the next round's results.
+                    if (rematchRequest.current !== request) return
+                    rematchRequest.current = null
+                    setRematchPending(false)
+                    if (!request.dismissed) {
+                        setRematchError(getErrorMessage(error))
+                        return
+                    }
+                }
+                showError(getErrorMessage(error))
+            }
+        },
+        [
+            game.id,
+            gameService,
+            roomState.canStart,
+            setRematchError,
+            setRematchPending,
+            showError,
+        ],
+    )
+
+    const startOrStopGame = useCallback(
+        () =>
+            game.state === GameState.Open
+                ? startGame()
+                : gameService.stop(game.id),
+        [game.id, game.state, gameService, startGame],
+    )
+
+    const dismissResults = () => {
+        if (rematchRequest.current) rematchRequest.current.dismissed = true
+        setGameResult(null)
+        setRematchError(null)
+    }
 
     const canSkip = useCallback(() => {
         return (
@@ -205,9 +241,9 @@ export default function Game() {
 
     const canStartOrStopGame = useCallback((): boolean => {
         return game.state === GameState.Open
-            ? roomState.canStart
+            ? roomState.canStart && !rematchPending
             : roomState.canStop
-    }, [game.state, roomState.canStart, roomState.canStop])
+    }, [game.state, rematchPending, roomState.canStart, roomState.canStop])
 
     useEffect(() => {
         const eventSource = new EventSource(`/api/games/${game.id}/events`)
@@ -216,6 +252,10 @@ export default function Game() {
             const ge = GameEvent.parse(JSON.parse(e.data))
 
             if (ge.state === GameState.Guessing) {
+                rematchRequest.current = null
+                setRematchPending(false)
+                setRematchError(null)
+                setGameResult(null)
                 setHitSrc(`/api/games/${game.id}/hit?key=${Math.random()}`)
             } else if (ge.state === GameState.Open) {
                 setHitSrc("")
@@ -374,6 +414,7 @@ export default function Game() {
             setHitSrc(`/api/games/${game.id}/hit?key=${Math.random()}`)
 
         return () => {
+            rematchRequest.current = null
             eventSource.close()
             unsubscribeGameEnded()
         }
@@ -381,7 +422,14 @@ export default function Game() {
         // this is by way no good practice, please don't do this at home kids
         // we're waiting for useEffectEvent to become stable
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [navigate, setGame, setGameResult, setHitSrc])
+    }, [
+        navigate,
+        setGame,
+        setGameResult,
+        setHitSrc,
+        setRematchError,
+        setRematchPending,
+    ])
 
     // register keystrokes
     useEffect(() => {
@@ -516,7 +564,10 @@ export default function Game() {
                             mode={game.mode}
                             state={game.state}
                             playerCount={game.players.length}
-                            roomState={roomState}
+                            roomState={{
+                                ...roomState,
+                                canStart: roomState.canStart && !rematchPending,
+                            }}
                             showPlayers={showPlayers}
                             playersButtonRef={playersButton}
                             onOpenPlayers={openPlayers}
@@ -786,7 +837,14 @@ export default function Game() {
                             game={gameResult.game}
                             show={true}
                             winner={gameResult.winner}
-                            onHide={() => setGameResult(null)}
+                            onHide={dismissResults}
+                            onPlayAgain={
+                                roomState.canStart
+                                    ? () => void startGame(true)
+                                    : undefined
+                            }
+                            rematchPending={rematchPending}
+                            rematchError={rematchError}
                         />
                     ) : null}
                 </div>

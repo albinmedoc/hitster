@@ -26,6 +26,7 @@ const testState = vi.hoisted(() => ({
     claim: vi.fn(),
     kick: vi.fn(),
     leave: vi.fn(),
+    start: vi.fn<(gameId: string) => Promise<void>>(),
     navigate: vi.fn(),
     showError: vi.fn(),
     hitPlayerProps: null as Record<string, unknown> | null,
@@ -58,7 +59,7 @@ vi.mock("../services/games.service", () => ({
         guess = testState.guess
         confirm = testState.confirm
         leave = testState.leave
-        start = vi.fn()
+        start = testState.start
         stop = vi.fn()
         skip = testState.skip
         claim = testState.claim
@@ -193,6 +194,7 @@ beforeEach(() => {
     testState.confirm.mockReset().mockResolvedValue(undefined)
     testState.skip.mockReset().mockResolvedValue(undefined)
     testState.claim.mockReset().mockResolvedValue(undefined)
+    testState.start.mockReset().mockResolvedValue(undefined)
     testState.showError.mockClear()
     testState.user = user()
     testState.game = game(GameState.Open)
@@ -860,7 +862,176 @@ describe("Players dialog", () => {
     })
 })
 
+describe("Play again", () => {
+    function finishGame(mode: GameMode, asHost = true) {
+        const room = game(GameState.Guessing)
+        room.mode = mode
+        room.players.push({
+            ...player(outsiderId),
+            creator: false,
+            name: "Guest",
+            virtual: mode === GameMode.Local,
+        })
+        testState.game = room
+        if (asHost) testState.user = { ...user(), id: hostId }
+        renderGame()
+        const [stream] = MockEventSource.instances
+        stream.changeState(GameState.Open, room.players)
+        const results = within(
+            screen.getByRole("dialog", { name: "The game ended!" }),
+        )
+        return { room, stream, results }
+    }
+
+    it.each([GameMode.Public, GameMode.Private, GameMode.Local])(
+        "starts a rematch in the existing %s room",
+        async (mode) => {
+            const { results } = finishGame(mode)
+            await userEvent.click(
+                results.getByRole("button", { name: "Play again" }),
+            )
+            expect(testState.start).toHaveBeenCalledExactlyOnceWith(
+                "party-room",
+            )
+        },
+    )
+
+    it("does not offer a remote guest a rematch or start shortcut", () => {
+        const { results } = finishGame(GameMode.Public, false)
+        expect(results.queryByRole("button", { name: "Play again" })).toBeNull()
+        pressShortcut("alt + shift + s")
+        expect(testState.start).not.toHaveBeenCalled()
+    })
+
+    it("uses the live roster, not the final scoreboard, to allow a rematch", () => {
+        const { room, stream, results } = finishGame(GameMode.Public)
+        stream.emit("leave", { players: [room.players[1]] })
+        expect(results.getByRole("row", { name: /^Guest/ })).toBeVisible()
+        expect(results.queryByRole("button", { name: "Play again" })).toBeNull()
+        stream.emit("join", { players: [room.players[1]] })
+        expect(
+            results.getByRole("button", { name: "Play again" }),
+        ).toBeEnabled()
+    })
+
+    it("blocks duplicate starts until SSE, even if the host dismisses the results", async () => {
+        const { room, stream, results } = finishGame(GameMode.Public)
+        let accept!: () => void
+        testState.start.mockReturnValueOnce(
+            new Promise((resolve) => (accept = resolve)),
+        )
+        const actions = userEvent.setup()
+        const button = results.getByRole("button", { name: "Play again" })
+        await actions.dblClick(button)
+        expect(results.getByRole("status")).toHaveTextContent("Starting game…")
+        expect(button).toBeDisabled()
+        await act(async () => accept())
+        expect(button).toBeDisabled()
+
+        await actions.click(results.getByRole("button", { name: "Close" }))
+        expect(
+            screen.getByRole("button", { name: "Start game" }),
+        ).toBeDisabled()
+        pressShortcut("alt + shift + s")
+        expect(testState.start).toHaveBeenCalledExactlyOnceWith(room.id)
+        stream.changeState(GameState.Guessing, room.players)
+        expect(screen.getByRole("button", { name: "Stop game" })).toBeEnabled()
+        expect(MockEventSource.instances).toEqual([stream])
+    })
+
+    it("keeps results visible and allows a retry after a failed start", async () => {
+        const { results } = finishGame(GameMode.Local)
+        testState.start.mockRejectedValueOnce({
+            message: "Not enough playable hits",
+        })
+        const button = results.getByRole("button", { name: "Play again" })
+        await userEvent.click(button)
+        expect(results.getByRole("alert")).toHaveTextContent(
+            "Not enough playable hits",
+        )
+        expect(button).toBeEnabled()
+        expect(testState.showError).not.toHaveBeenCalled()
+        await userEvent.click(button)
+        expect(results.queryByRole("alert")).toBeNull()
+        expect(testState.start).toHaveBeenCalledTimes(2)
+    })
+
+    it.each([true, false])(
+        "dismisses stale results when the game restarts (host: %s)",
+        async (asHost) => {
+            const { room, stream, results } = finishGame(
+                GameMode.Public,
+                asHost,
+            )
+            let reject!: (error: Error) => void
+            if (asHost) {
+                testState.start.mockReturnValueOnce(
+                    new Promise((_, fail) => (reject = fail)),
+                )
+                await userEvent.click(
+                    results.getByRole("button", { name: "Play again" }),
+                )
+            }
+            stream.changeState(GameState.Guessing, room.players)
+            expect(screen.queryByRole("dialog")).toBeNull()
+            stream.changeState(GameState.Open, room.players)
+            const nextResults = within(
+                screen.getByRole("dialog", { name: "The game ended!" }),
+            )
+            if (asHost) {
+                await act(async () => reject(new Error("Old request failed")))
+                expect(
+                    nextResults.getByRole("button", { name: "Play again" }),
+                ).toBeEnabled()
+            }
+            expect(nextResults.queryByRole("alert")).toBeNull()
+        },
+    )
+
+    it("reports a failed start in the lobby if the host closed the results", async () => {
+        const { results } = finishGame(GameMode.Public)
+        let reject!: (error: Error) => void
+        testState.start.mockReturnValueOnce(
+            new Promise((_, fail) => (reject = fail)),
+        )
+        const actions = userEvent.setup()
+        await actions.click(results.getByRole("button", { name: "Play again" }))
+        await actions.keyboard("{Escape}")
+        expect(screen.queryByRole("dialog")).toBeNull()
+        await act(async () => reject(new Error("Could not start")))
+        expect(testState.showError).toHaveBeenCalledExactlyOnceWith(
+            "Could not start",
+        )
+        expect(screen.getByRole("button", { name: "Start game" })).toBeEnabled()
+    })
+})
+
 describe("Compact room controls", () => {
+    it.each(["button", "shortcut"])(
+        "still starts a lobby game via the %s",
+        async (control) => {
+            const room = game(GameState.Open)
+            room.players.push({ ...player(outsiderId), creator: false })
+            testState.game = room
+            testState.user = { ...user(), id: hostId }
+            renderGame()
+            const [stream] = MockEventSource.instances
+
+            if (control === "button")
+                await userEvent.click(
+                    screen.getByRole("button", { name: "Start game" }),
+                )
+            else pressShortcut("alt + shift + s")
+
+            expect(testState.start).toHaveBeenCalledExactlyOnceWith(room.id)
+            stream.changeState(GameState.Guessing, room.players)
+            expect(
+                screen.getByRole("button", { name: "Stop game" }),
+            ).toBeEnabled()
+            expect(screen.queryByRole("dialog")).toBeNull()
+        },
+    )
+
     it("does not bind the creator settings shortcut for a signed-in noncreator", () => {
         testState.user = {
             ...user(),

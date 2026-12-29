@@ -258,6 +258,7 @@ ownedBy: >-
 pack_one: Låtpaket
 pack_other: Låtpaket
 password: Lösenord
+playAgain: Spela igen
 playHit: Spela låten
 playOrStopHit: Spela eller stoppa låten
 playOrStopHitShortcut: Alt+Shift+H
@@ -331,6 +332,7 @@ startGameNotEnoughPlayers: Minst två spelare behövs för att starta spelet
 startGameShortcut: Alt+Shift+S
 startPlaying: Börja spela
 startTokens: Brickor vid start
+startingGame: Startar spelet …
 state: Status
 statusHeading: Hitster är inte tillgängligt just nu
 statusPreparingText: >-
