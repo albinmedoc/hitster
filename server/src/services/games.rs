@@ -17,6 +17,7 @@ use rand::{
     prelude::SliceRandom,
     rng,
 };
+use rocket::http::Status;
 use rocket::tokio::{
     sync::{Mutex as RoomMutex, OwnedMutexGuard},
     task::{JoinError, spawn_blocking},
@@ -211,6 +212,7 @@ impl GameService {
             players: vec![player],
             state: GameState::Open,
             hits_remaining,
+            clip_id: None,
             hit_duration: 20,
             start_tokens: 2,
             goal: 10,
@@ -342,6 +344,7 @@ impl GameService {
     }
     fn reset_to_lobby(game: &mut Game) {
         game.state = GameState::Open;
+        game.clip_id = None;
         game.hit = None;
         game.last_scored = None;
         game.hits_remaining.clear();
@@ -546,6 +549,7 @@ impl LockedRoom {
                 } else if game.state != GameState::Open {
                     if let Some(next) = next {
                         next.advance(game);
+                        game.clip_id = Some(Uuid::new_v4());
                         for player in &mut game.players {
                             player.guess = None;
                             player.state = if player.turn_player {
@@ -657,6 +661,7 @@ impl LockedRoom {
         }
         room.lobby_revision += 1;
         game.hits_remaining = plan.fresh;
+        game.clip_id = Some(Uuid::new_v4());
         game.remembered_hits = plan.remembered.into();
         game.state = GameState::Guessing;
         game.players.shuffle(&mut rng());
@@ -712,7 +717,11 @@ impl LockedRoom {
         }
     }
 
-    pub(crate) fn get_hit(&self, hit_id: Option<Uuid>) -> Result<(PathBuf, AudioStamp), HitError> {
+    pub(crate) fn get_hit(
+        &self,
+        hit_id: Option<Uuid>,
+        clip_id: Option<Uuid>,
+    ) -> Result<(PathBuf, AudioStamp), HitError> {
         let game = self
             .room
             .as_ref()
@@ -724,6 +733,12 @@ impl LockedRoom {
         if game.state == GameState::Open {
             return Err(HitError {
                 message: "game currently isn't running".into(),
+                http_status_code: 409,
+            });
+        }
+        if clip_id.is_some() && (hit_id.is_some() || clip_id != game.clip_id) {
+            return Err(HitError {
+                message: "The playback clip changed".into(),
                 http_status_code: 409,
             });
         }
@@ -768,6 +783,7 @@ impl LockedRoom {
         user: &User,
         slot_id: Option<u8>,
         player_id: Option<Uuid>,
+        clip_id: Option<Uuid>,
     ) -> Result<Game, GuessSlotError> {
         let room = self.room.as_mut().map(|(_, room)| &mut **room);
 
@@ -775,6 +791,12 @@ impl LockedRoom {
             if !game.players.iter().any(|p| p.id == user.id) {
                 return Err(GuessSlotError {
                     message: "user is not part of this game".into(),
+                    http_status_code: 409,
+                });
+            } else if clip_id.is_some() && clip_id != game.clip_id {
+                return Err(GuessSlotError {
+                    message: "The playback clip changed; listen to the new clip before guessing"
+                        .into(),
                     http_status_code: 409,
                 });
             } else if player_id.is_some() && game.mode != GameMode::Local {
@@ -1045,6 +1067,7 @@ impl LockedRoom {
             }
 
             game.state = GameState::Guessing;
+            game.clip_id = Some(Uuid::new_v4());
             game.hit = None;
             game.last_scored = None;
             game.players.get_mut(turn_player_pos).unwrap().turn_player = false;
@@ -1134,6 +1157,7 @@ impl LockedRoom {
                 .cloned()
                 .ok_or_else(no_replacement)?;
             next.advance(game);
+            game.clip_id = Some(Uuid::new_v4());
             game.players[pos].tokens -= 1;
             game.remembered_hits.push(current.clone());
 
@@ -1147,6 +1171,54 @@ impl LockedRoom {
                 http_status_code: 404,
             })
         }
+    }
+
+    pub(crate) fn replace_clip(
+        &mut self,
+        user: &User,
+        expected: Uuid,
+    ) -> Result<Uuid, (Status, String)> {
+        let game = self
+            .room
+            .as_mut()
+            .and_then(|(_, room)| room.game.as_mut())
+            .ok_or_else(|| (Status::NotFound, "game not found".into()))?;
+        if !game.players.iter().any(|p| p.id == user.id && p.creator) {
+            return Err((
+                Status::Forbidden,
+                "only the room host can replace a clip".into(),
+            ));
+        }
+        if game.state != GameState::Guessing
+            || game.clip_id != Some(expected)
+            || game.players.iter().any(|p| p.guess.is_some())
+        {
+            return Err((
+                Status::Conflict,
+                "the round or playback clip changed".into(),
+            ));
+        }
+
+        // The host can report a browser-local failure even if the server file
+        // validates. Select a distinct playable clip before changing anything.
+        let next = self.service.next_hit(game).ok_or_else(|| {
+            (
+                Status::UnprocessableEntity,
+                no_replacement_message(game.hit_duration),
+            )
+        })?;
+        let discarded = game
+            .hits_remaining
+            .front()
+            .expect("validated current clip")
+            .id;
+        next.advance(game);
+        game.remembered_hits.retain(|hit| hit.id != discarded);
+        let replacement = Uuid::new_v4();
+        game.clip_id = Some(replacement);
+        self.service
+            .enqueue_availability_check(game.hits_remaining.front().cloned());
+        Ok(replacement)
     }
 
     pub fn claim(

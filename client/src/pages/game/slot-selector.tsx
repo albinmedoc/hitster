@@ -116,6 +116,7 @@ export default function SlotSelector({
                     game.id,
                     slot,
                     game.mode === GameMode.Local ? actionPlayer?.id : undefined,
+                    game.clip_id ?? undefined,
                 )
             await (trackMutation ? trackMutation(request) : request())
             setSelectedKeySlot("0")
@@ -130,6 +131,7 @@ export default function SlotSelector({
         canMakeMove,
         action,
         game.id,
+        game.clip_id,
         game.mode,
         game.players,
         onActionError,

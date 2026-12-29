@@ -276,8 +276,18 @@ playHit: Play hit
 playOrStopHit: Play or stop hit
 playOrStopHitShortcut: Alt+Shift+H
 playbackOffset: Playback offset
+playbackFailed: Audio playback failed
+playbackLoading: Loading audio…
 playbackPlaying: Playing now
 playbackReady: Ready to play
+playbackReplace: Replace clip
+playbackReplaceConfirm: Replace the mystery clip for everyone in this room? The turn and token balances will stay the same.
+playbackReplaceError: Could not replace the clip. Try again.
+playbackReplaceStale: The round or clip changed. If this keeps happening, reload the room.
+playbackReplaceSubmit: Replace without using a token
+playbackReplaceUnavailable: No other playable clip is available.
+playbackReplacing: Replacing clip…
+playbackRetry: Retry playback
 playbackUnavailable: Waiting for the next song
 playerCardLabel: Player {{player}}
 playerStatsNotification: '{{player}}: {{hits}} hits, {{tokens}} tokens'

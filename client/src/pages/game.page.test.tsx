@@ -24,6 +24,7 @@ const testState = vi.hoisted(() => ({
     guess: vi.fn(),
     confirm: vi.fn(),
     skip: vi.fn(),
+    replaceClip: vi.fn(),
     claim: vi.fn(),
     kick: vi.fn(),
     leave: vi.fn(),
@@ -64,6 +65,7 @@ vi.mock("../services/games.service", () => ({
         start = testState.start
         stop = vi.fn()
         skip = testState.skip
+        replaceClip = testState.replaceClip
         claim = testState.claim
         kickPlayer = testState.kick
     },
@@ -85,7 +87,16 @@ vi.mock("./game/hit-player", () => ({
                 <button data-source={props.src as string}>Play sample</button>
             )
         testState.hitPlayerProps = props
-        return <div>Playback card</div>
+        return (
+            <div>
+                Playback card
+                {typeof props.onReplace === "function" && (
+                    <button onClick={props.onReplace as () => void}>
+                        Replace clip
+                    </button>
+                )}
+            </div>
+        )
     },
 }))
 
@@ -196,6 +207,7 @@ beforeEach(() => {
     testState.guess.mockReset().mockResolvedValue(undefined)
     testState.confirm.mockReset().mockResolvedValue(undefined)
     testState.skip.mockReset().mockResolvedValue(undefined)
+    testState.replaceClip.mockReset()
     testState.claim.mockReset().mockResolvedValue(undefined)
     testState.start.mockReset().mockResolvedValue(undefined)
     testState.showError.mockClear()
@@ -271,6 +283,7 @@ describe("Game stream recovery", () => {
             "party-room",
             null,
             outsiderId,
+            undefined,
         )
         expect(MockEventSource.instances).toEqual([stream])
     })
@@ -298,6 +311,7 @@ describe("Game stream recovery", () => {
         expect(testState.guess).toHaveBeenCalledExactlyOnceWith(
             "party-room",
             null,
+            undefined,
             undefined,
         )
         await act(async () => finish())
@@ -346,79 +360,367 @@ describe("Game stream recovery", () => {
             "party-room",
             null,
             undefined,
+            undefined,
         )
     })
 
-    it("keeps controls paused until an authoritative snapshot after reconnect, not first open", async () => {
-        const running = game(GameState.Guessing)
-        running.players[0].state = PlayerState.Guessing
-        running.players[0].slots = [{ id: 1, from_year: 0, to_year: 1980 }]
-        const refreshed = {
-            ...running,
+    it.each([undefined, "00000000-0000-4000-8000-000000000010"])(
+        "keeps controls paused until reconnect recovery without restarting unchanged playback (clip: %s)",
+        async (clipId) => {
+            const running = game(GameState.Guessing)
+            running.clip_id = clipId
+            running.players[0].state = PlayerState.Guessing
+            running.players[0].slots = [{ id: 1, from_year: 0, to_year: 1980 }]
+            const refreshed = {
+                ...running,
+                players: [
+                    ...running.players,
+                    { ...player(outsiderId), turn_player: false },
+                ],
+            }
+            testState.game = running
+            testState.user = { ...user(), id: hostId }
+            let complete!: (snapshot: GameEntity) => void
+            testState.get.mockReturnValueOnce(
+                new Promise((resolve) => {
+                    complete = resolve
+                }),
+            )
+            const actions = userEvent.setup()
+            const { unmount } = renderGame()
+            const stream = MockEventSource.instances[0]
+            const initialSource = testState.hitPlayerProps?.src
+            stream.emit("open", {})
+            expect(testState.get).not.toHaveBeenCalled()
+            expect(testState.hitPlayerProps?.src).toBe(initialSource)
+            await actions.click(
+                screen.getByRole("radio", { name: /before 1980/ }),
+            )
+
+            act(() => {
+                stream.dispatchEvent(new Event("error"))
+                pressShortcut("alt + shift + Enter")
+                pressShortcut("alt + shift + i")
+            })
+            expect(screen.getByRole("status")).toHaveTextContent(
+                "Reconnecting…",
+            )
+            expect(
+                screen.getByRole("radio", { name: /before 1980/ }),
+            ).toBeDisabled()
+            await actions.click(
+                screen.getByRole("button", { name: "Submit guess" }),
+            )
+            pressShortcut("alt + shift + Enter")
+            pressShortcut("alt + shift + i")
+            expect(testState.guess).not.toHaveBeenCalled()
+            expect(testState.skip).not.toHaveBeenCalled()
+            expect(
+                screen.getByRole("button", { name: /Claim a hit/ }),
+            ).toBeDisabled()
+            expect(
+                screen.getByRole("button", { name: /Players/ }),
+            ).toBeEnabled()
+            expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+
+            stream.emit("open", {})
+            expect(testState.get).toHaveBeenCalledOnce()
+            expect(screen.getByRole("status")).toHaveTextContent(
+                "Reconnecting…",
+            )
+            await act(async () => complete(refreshed))
+            expect(screen.getByRole("status")).not.toHaveTextContent(
+                "Reconnecting…",
+            )
+            expect(
+                screen.getByRole("button", { name: "Players (2)" }),
+            ).toBeVisible()
+            expect(
+                screen.getByRole("button", { name: /Stop game/ }),
+            ).toBeEnabled()
+            expect(testState.hitPlayerProps?.src).toBe(initialSource)
+            const slot = screen.getByRole("radio", { name: /before 1980/ })
+            expect(slot).not.toBeChecked()
+            await actions.click(slot)
+            pressShortcut("alt + shift + Enter")
+            expect(testState.guess).toHaveBeenCalledExactlyOnceWith(
+                "party-room",
+                1,
+                undefined,
+                clipId,
+            )
+            expect(MockEventSource.instances).toEqual([stream])
+            unmount()
+            expect(stream.close).toHaveBeenCalledOnce()
+        },
+    )
+})
+
+describe("Playback recovery", () => {
+    const clip = "00000000-0000-4000-8000-000000000010"
+    const newClip = "00000000-0000-4000-8000-000000000011"
+
+    function setup(host: boolean) {
+        testState.game = {
+            ...game(GameState.Guessing),
+            clip_id: clip,
             players: [
-                ...running.players,
-                { ...player(outsiderId), turn_player: false },
+                { ...player(hostId), turn_player: false },
+                {
+                    ...player(outsiderId),
+                    creator: false,
+                    state: PlayerState.Guessing,
+                    slots: [{ id: 1, from_year: 0, to_year: 2000 }],
+                },
             ],
-        }
-        testState.game = running
-        testState.user = { ...user(), id: hostId }
-        let complete!: (snapshot: GameEntity) => void
-        testState.get.mockReturnValueOnce(
-            new Promise((resolve) => {
-                complete = resolve
+        } as GameEntity
+        if (host) testState.user = { ...user(), id: hostId }
+        renderGame()
+        return userEvent.setup()
+    }
+
+    it("only lets the host explicitly confirm replacement of the failed clip", async () => {
+        const actions = setup(true)
+        testState.replaceClip.mockResolvedValue(newClip)
+        const open = () =>
+            actions.click(screen.getByRole("button", { name: "Replace clip" }))
+        await open()
+        expect(testState.replaceClip).not.toHaveBeenCalled()
+        await actions.keyboard("{Escape}")
+        expect(testState.replaceClip).not.toHaveBeenCalled()
+        await open()
+        const confirm = screen.getByRole("button", {
+            name: "Replace without using a token",
+        })
+        await actions.dblClick(confirm)
+        expect(testState.replaceClip).toHaveBeenCalledExactlyOnceWith(
+            "party-room",
+            clip,
+        )
+        expect(testState.skip).not.toHaveBeenCalled()
+        expect(testState.hitPlayerProps).toMatchObject({
+            src: `/api/games/party-room/hit?clip_id=${newClip}`,
+            hit: null,
+        })
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    })
+
+    it("updates non-host playback from SSE without exposing recovery or hidden metadata", () => {
+        setup(false)
+        expect(
+            screen.queryByRole("button", { name: "Replace clip" }),
+        ).not.toBeInTheDocument()
+        MockEventSource.instances[0].emit("replace_clip", { clip_id: newClip })
+        expect(testState.hitPlayerProps).toMatchObject({
+            src: `/api/games/party-room/hit?clip_id=${newClip}`,
+            hit: null,
+        })
+        expect(testState.replaceClip).not.toHaveBeenCalled()
+    })
+
+    it("waits for replacement to settle before recovering a missed clip event", async () => {
+        const actions = setup(true)
+        let loseResponse!: (error: Error) => void
+        testState.replaceClip.mockReturnValueOnce(
+            new Promise<string>((_, reject) => {
+                loseResponse = reject
             }),
         )
-        const actions = userEvent.setup()
-        const { unmount } = renderGame()
+        testState.get.mockResolvedValue({ ...testState.game, clip_id: newClip })
+        await actions.click(
+            screen.getByRole("button", { name: "Replace clip" }),
+        )
+        await actions.click(
+            screen.getByRole("button", {
+                name: "Replace without using a token",
+            }),
+        )
+
         const stream = MockEventSource.instances[0]
-        const initialSource = testState.hitPlayerProps?.src
+        stream.emit("error", {})
         stream.emit("open", {})
         expect(testState.get).not.toHaveBeenCalled()
-        expect(testState.hitPlayerProps?.src).toBe(initialSource)
-        await actions.click(screen.getByRole("radio", { name: /before 1980/ }))
+        await act(async () => loseResponse(new Error("Connection lost")))
 
-        stream.emit("error", {})
-        expect(screen.getByRole("status")).toHaveTextContent("Reconnecting…")
-        expect(
-            screen.getByRole("radio", { name: /before 1980/ }),
-        ).toBeDisabled()
-        await actions.click(
-            screen.getByRole("button", { name: "Submit guess" }),
-        )
-        pressShortcut("alt + shift + Enter")
-        pressShortcut("alt + shift + i")
-        expect(testState.guess).not.toHaveBeenCalled()
-        expect(testState.skip).not.toHaveBeenCalled()
-        expect(
-            screen.getByRole("button", { name: /Claim a hit/ }),
-        ).toBeDisabled()
-        expect(screen.getByRole("button", { name: /Players/ })).toBeEnabled()
-        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-
-        stream.emit("open", {})
         expect(testState.get).toHaveBeenCalledOnce()
-        expect(screen.getByRole("status")).toHaveTextContent("Reconnecting…")
-        await act(async () => complete(refreshed))
-        expect(screen.getByRole("status")).not.toHaveTextContent(
-            "Reconnecting…",
+        expect(testState.replaceClip).toHaveBeenCalledExactlyOnceWith(
+            "party-room",
+            clip,
+        )
+        expect(testState.skip).not.toHaveBeenCalled()
+        expect(testState.hitPlayerProps).toMatchObject({
+            src: `/api/games/party-room/hit?clip_id=${newClip}`,
+            hit: null,
+        })
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    })
+
+    it("waits for the reconnect snapshot before applying a replacement response", async () => {
+        const actions = setup(true)
+        let accept!: (id: string) => void
+        let recover!: (room: GameEntity) => void
+        testState.replaceClip.mockReturnValueOnce(
+            new Promise<string>((resolve) => {
+                accept = resolve
+            }),
+        )
+        testState.get.mockReturnValueOnce(
+            new Promise<GameEntity>((resolve) => {
+                recover = resolve
+            }),
+        )
+        await actions.click(
+            screen.getByRole("button", { name: "Replace clip" }),
+        )
+        await actions.click(
+            screen.getByRole("button", {
+                name: "Replace without using a token",
+            }),
+        )
+
+        const stream = MockEventSource.instances[0]
+        stream.emit("error", {})
+        stream.emit("open", {})
+        await act(async () => accept(newClip))
+
+        expect(testState.get).toHaveBeenCalledOnce()
+        expect(testState.hitPlayerProps?.src).toBe(
+            `/api/games/party-room/hit?clip_id=${clip}`,
+        )
+        await act(async () => recover({ ...testState.game!, clip_id: newClip }))
+        expect(testState.hitPlayerProps?.src).toBe(
+            `/api/games/party-room/hit?clip_id=${newClip}`,
+        )
+        expect(testState.replaceClip).toHaveBeenCalledOnce()
+    })
+
+    it("rereads a reconnect snapshot that raced a replacement event", async () => {
+        setup(false)
+        let finishStaleRead!: (room: GameEntity) => void
+        testState.get
+            .mockReturnValueOnce(
+                new Promise<GameEntity>((resolve) => {
+                    finishStaleRead = resolve
+                }),
+            )
+            .mockResolvedValueOnce({ ...testState.game, clip_id: newClip })
+
+        const stream = MockEventSource.instances[0]
+        stream.emit("error", {})
+        stream.emit("open", {})
+        stream.emit("replace_clip", { clip_id: newClip })
+        await act(async () => finishStaleRead(testState.game!))
+
+        expect(testState.get).toHaveBeenCalledTimes(2)
+        expect(testState.hitPlayerProps?.src).toBe(
+            `/api/games/party-room/hit?clip_id=${newClip}`,
+        )
+        expect(testState.replaceClip).not.toHaveBeenCalled()
+    })
+
+    it("discards stale replacement confirmation and blocks its submit during reconnect", async () => {
+        const actions = setup(true)
+        await actions.click(
+            screen.getByRole("button", { name: "Replace clip" }),
+        )
+        const confirm = screen.getByRole("button", {
+            name: "Replace without using a token",
+        })
+
+        act(() => {
+            MockEventSource.instances[0].dispatchEvent(new Event("error"))
+            confirm.click()
+        })
+
+        expect(testState.replaceClip).not.toHaveBeenCalled()
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+        expect(
+            screen.queryByRole("button", { name: "Replace clip" }),
+        ).not.toBeInTheDocument()
+    })
+
+    it("invalidates an open confirmation when a guess arrives", async () => {
+        const actions = setup(true)
+        await actions.click(
+            screen.getByRole("button", { name: "Replace clip" }),
+        )
+        const guest = testState.game!.players[1]
+        MockEventSource.instances[0].emit("guess", {
+            players: [
+                { ...guest, guess: { id: 1, from_year: 0, to_year: 2000 } },
+            ],
+        })
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+        expect(
+            screen.queryByRole("button", { name: "Replace clip" }),
+        ).not.toBeInTheDocument()
+        expect(testState.replaceClip).not.toHaveBeenCalled()
+    })
+
+    it("ignores a delayed response after SSE advances playback again", async () => {
+        const actions = setup(true)
+        let resolveResponse!: (clip: string) => void
+        testState.replaceClip.mockReturnValue(
+            new Promise<string>((resolve) => {
+                resolveResponse = resolve
+            }),
+        )
+        await actions.click(
+            screen.getByRole("button", { name: "Replace clip" }),
+        )
+        await actions.click(
+            screen.getByRole("button", {
+                name: "Replace without using a token",
+            }),
         )
         expect(
-            screen.getByRole("button", { name: "Players (2)" }),
-        ).toBeVisible()
-        expect(screen.getByRole("button", { name: /Stop game/ })).toBeEnabled()
-        expect(testState.hitPlayerProps?.src).not.toBe(initialSource)
-        const slot = screen.getByRole("radio", { name: /before 1980/ })
-        expect(slot).not.toBeChecked()
-        await actions.click(slot)
+            screen.getByRole("button", { name: "Replacing clip…" }),
+        ).toBeDisabled()
+        const stream = MockEventSource.instances[0]
+        const latestClip = "00000000-0000-4000-8000-000000000012"
+        stream.emit("replace_clip", { clip_id: newClip })
+        stream.emit("replace_clip", { clip_id: latestClip })
+        await act(async () => resolveResponse(newClip))
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+        expect(testState.hitPlayerProps).toMatchObject({
+            src: `/api/games/party-room/hit?clip_id=${latestClip}`,
+        })
+    })
+
+    it("clears the draft on clip change and pins the guess to the new clip", async () => {
+        const actions = setup(false)
+        await actions.click(screen.getByRole("radio"))
+        expect(screen.getByRole("radio")).toBeChecked()
+        MockEventSource.instances[0].emit("replace_clip", { clip_id: newClip })
+        expect(screen.getByRole("radio")).not.toBeChecked()
+        await actions.click(screen.getByRole("radio"))
         pressShortcut("alt + shift + Enter")
         expect(testState.guess).toHaveBeenCalledExactlyOnceWith(
             "party-room",
             1,
             undefined,
+            newClip,
         )
-        expect(MockEventSource.instances).toEqual([stream])
-        unmount()
-        expect(stream.close).toHaveBeenCalledOnce()
+    })
+
+    it("keeps an unavailable replacement in the dialog and does not change the clip", async () => {
+        const actions = setup(true)
+        testState.replaceClip.mockRejectedValue({ status: 422 })
+        await actions.click(
+            screen.getByRole("button", { name: "Replace clip" }),
+        )
+        await actions.click(
+            screen.getByRole("button", {
+                name: "Replace without using a token",
+            }),
+        )
+        expect(screen.getByRole("alert")).toHaveTextContent(
+            "No other playable clip is available.",
+        )
+        expect(testState.hitPlayerProps).toMatchObject({
+            src: `/api/games/party-room/hit?clip_id=${clip}`,
+            hit: null,
+        })
     })
 })
 
@@ -769,6 +1071,7 @@ describe("Game active round composition", () => {
             "party-room",
             null,
             second.id,
+            undefined,
         )
     })
 
@@ -1194,7 +1497,12 @@ describe("Play again", () => {
         testState.start.mockReturnValueOnce(
             new Promise<void>((resolve) => (accept = resolve)),
         )
-        testState.get.mockResolvedValue({ ...room, state: GameState.Confirming })
+        const rematchClip = "00000000-0000-4000-8000-000000000020"
+        testState.get.mockResolvedValue({
+            ...room,
+            state: GameState.Confirming,
+            clip_id: rematchClip,
+        })
         await userEvent.click(
             results.getByRole("button", { name: "Play again" }),
         )
@@ -1207,6 +1515,9 @@ describe("Play again", () => {
         expect(testState.get).toHaveBeenCalledOnce()
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
         expect(screen.getByRole("button", { name: "Stop game" })).toBeEnabled()
+        expect(testState.hitPlayerProps?.src).toBe(
+            `/api/games/${room.id}/hit?clip_id=${rematchClip}`,
+        )
         expect(testState.start).toHaveBeenCalledExactlyOnceWith(room.id)
         expect(MockEventSource.instances).toEqual([stream])
 

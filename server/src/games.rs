@@ -12,6 +12,14 @@ use uuid::Uuid;
 pub struct SlotPayload {
     /// The slot ID for a certain player, or no slot at all
     pub id: Option<u8>,
+    /// Opaque identifier of the clip the player heard, when supplied by the client.
+    pub clip_id: Option<Uuid>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+pub struct ClipPayload {
+    /// Opaque identifier of the current playback clip, not a catalog hit ID.
+    pub clip_id: Uuid,
 }
 
 /// Game settings
@@ -105,6 +113,7 @@ pub struct Game {
     pub players: Vec<Player>,
     pub state: GameState,
     pub hits_remaining: VecDeque<Hit>,
+    pub clip_id: Option<Uuid>,
     pub hit_duration: u8,
     pub start_tokens: u8,
     pub goal: u8,
@@ -133,6 +142,8 @@ pub struct GamePayload {
     pub goal: u8,
     /// the currently revealed hit
     pub hit: Option<HitPayload>,
+    /// Opaque identifier of the current playback clip.
+    pub clip_id: Option<Uuid>,
     /// the pack IDs of packs hits get drawn from
     pub packs: Vec<Uuid>,
     /// the visibility scope of the game
@@ -151,6 +162,7 @@ impl From<&Game> for GamePayload {
             start_tokens: game.start_tokens,
             goal: game.goal,
             hit: game.hit.as_ref().map(|h| h.into()),
+            clip_id: game.clip_id,
             packs: game.packs.clone(),
             mode: game.mode,
             last_scored: game.last_scored.as_ref().map(|p| p.into()),
@@ -293,6 +305,8 @@ pub struct GameEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state: Option<GameState>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub clip_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hit: Option<HitPayload>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<GameSettingsPayload>,
@@ -309,6 +323,7 @@ impl Default for GameEvent {
             event: "".into(),
             players: None,
             state: None,
+            clip_id: None,
             hit: None,
             settings: None,
             winner: None,

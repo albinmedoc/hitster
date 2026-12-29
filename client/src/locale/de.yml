@@ -282,8 +282,18 @@ playHit: Hit abspielen
 playOrStopHit: Hit abspielen oder stoppen
 playOrStopHitShortcut: Alt+Umschalt+H
 playbackOffset: Abspielbeginn
+playbackFailed: Audiowiedergabe fehlgeschlagen
+playbackLoading: Audio wird geladen…
 playbackPlaying: Wird gerade abgespielt
 playbackReady: Bereit zum Abspielen
+playbackReplace: Clip ersetzen
+playbackReplaceConfirm: Den geheimen Clip für alle im Raum ersetzen? Der aktuelle Zug und die Anzahl der Chips bleiben unverändert.
+playbackReplaceError: Der Clip konnte nicht ersetzt werden. Versuche es erneut.
+playbackReplaceStale: Die Runde oder der Clip hat sich geändert. Lade den Raum neu, falls das Problem weiterhin besteht.
+playbackReplaceSubmit: Ohne Chip ersetzen
+playbackReplaceUnavailable: Es ist kein anderer abspielbarer Clip verfügbar.
+playbackReplacing: Clip wird ersetzt…
+playbackRetry: Wiedergabe erneut versuchen
 playbackUnavailable: Der nächste Song wird vorbereitet
 playerCardLabel: Spieler {{player}}
 playerStatsNotification: '{{player}}: {{hits}} Hits, {{tokens}} Chips'

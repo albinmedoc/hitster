@@ -11,14 +11,18 @@ const audio = vi.hoisted(() => ({
     options: [] as Array<{
         src: string[]
         format: string
+        preload: boolean
         html5: boolean
         volume: number
     }>,
+    failOnLoad: false,
     instances: [] as Array<{
+        load: ReturnType<typeof vi.fn>
         play: ReturnType<typeof vi.fn>
         pause: ReturnType<typeof vi.fn>
         stop: ReturnType<typeof vi.fn>
         once: ReturnType<typeof vi.fn>
+        unload: ReturnType<typeof vi.fn>
         volume: ReturnType<typeof vi.fn>
     }>,
 }))
@@ -29,16 +33,19 @@ vi.mock("howler", () => ({
         pause = vi.fn()
         stop = vi.fn()
         once = vi.fn()
+        load = vi.fn(() => {
+            if (audio.failOnLoad)
+                this.once.mock.calls.find(
+                    ([event]) => event === "loaderror",
+                )?.[1]()
+        })
+        unload = vi.fn()
         volume = vi.fn()
 
-        constructor(options: {
-            src: string[]
-            format: string
-            html5: boolean
-            volume: number
-        }) {
+        constructor(options: (typeof audio.options)[number]) {
             audio.options.push(options)
             audio.instances.push(this)
+            if (options.preload !== false) this.load()
         }
     },
 }))
@@ -66,6 +73,7 @@ const revealedHit: Hit = {
 beforeEach(() => {
     vi.useRealTimers()
     audio.sfxVolume = "0"
+    audio.failOnLoad = false
     audio.options.length = 0
     audio.instances.length = 0
     Object.defineProperty(navigator, "userActivation", {
@@ -75,6 +83,109 @@ beforeEach(() => {
 })
 
 describe("HitPlayer", () => {
+    function emit(index: number, event: string) {
+        const callback = audio.instances[index].once.mock.calls.find(
+            ([name]) => name === event,
+        )?.[1]
+        if (callback) act(() => callback())
+    }
+
+    it("uses Howler's MP3 format and handles a failure as soon as loading starts", () => {
+        audio.failOnLoad = true
+        render(
+            <HitPlayer
+                src="/api/games/party/hit?clip_id=opaque"
+                duration={20}
+            />,
+        )
+
+        act(() => screen.getByRole("button", { name: "Play hit" }).click())
+        expect(audio.options[0]).toMatchObject({
+            format: "mp3",
+            preload: false,
+        })
+        expect(
+            screen.getByRole("button", { name: "Retry playback" }),
+        ).toBeVisible()
+        expect(audio.instances[0].play).not.toHaveBeenCalled()
+    })
+
+    it("requests manual retry playback in the gesture even when the start sound is enabled", () => {
+        vi.useFakeTimers()
+        audio.sfxVolume = "1.0"
+        render(<HitPlayer src="/hit-a" duration={20} />)
+        act(() => screen.getByRole("button", { name: "Play hit" }).click())
+        emit(0, "playerror")
+
+        act(() =>
+            screen.getByRole("button", { name: "Retry playback" }).click(),
+        )
+        expect(audio.instances[1].play).toHaveBeenCalledOnce()
+    })
+
+    it("only announces playback after the player starts and times the clip from that callback", () => {
+        vi.useFakeTimers()
+        const { getByRole } = render(<HitPlayer src="/hit-a" duration={2} />)
+        act(() => getByRole("button", { name: "Play hit" }).click())
+        expect(screen.getByText("Loading audio…")).toBeInTheDocument()
+        act(() => vi.advanceTimersByTime(3000))
+        expect(screen.getByText("Loading audio…")).toBeInTheDocument()
+        emit(0, "play")
+        expect(screen.getByText("Playing now")).toBeInTheDocument()
+        act(() => vi.advanceTimersByTime(2000))
+        expect(screen.getByText("Ready to play")).toBeInTheDocument()
+        expect(audio.instances[0].pause).toHaveBeenCalledOnce()
+    })
+
+    it("retries the same source locally and offers recovery only after a retry fails", () => {
+        vi.useFakeTimers()
+        const recover = vi.fn()
+        render(
+            <HitPlayer
+                src="/hit-a?clip=original"
+                duration={20}
+                onReplace={recover}
+            />,
+        )
+        act(() => screen.getByRole("button", { name: "Play hit" }).click())
+        emit(0, "loaderror")
+        expect(screen.getByText("Audio playback failed")).toBeInTheDocument()
+        expect(
+            screen.queryByRole("button", { name: "Replace clip" }),
+        ).toBeNull()
+        act(() =>
+            screen.getByRole("button", { name: "Retry playback" }).click(),
+        )
+        expect(
+            audio.options.map(({ src }) => src[0].split("&cacheBust=")[0]),
+        ).toEqual(["/hit-a?clip=original", "/hit-a?clip=original"])
+        emit(0, "play")
+        expect(screen.getByText("Loading audio…")).toBeInTheDocument()
+        emit(1, "playerror")
+        act(() => screen.getByRole("button", { name: "Replace clip" }).click())
+        expect(recover).toHaveBeenCalledOnce()
+    })
+
+    it("ignores callbacks after cancellation and times out a stalled attempt", () => {
+        vi.useFakeTimers()
+        const { rerender, unmount } = render(
+            <HitPlayer src="/hit-a" duration={20} />,
+        )
+        act(() => screen.getByRole("button", { name: "Play hit" }).click())
+        act(() => screen.getByRole("button", { name: "Stop hit" }).click())
+        emit(0, "playerror")
+        expect(screen.getByText("Ready to play")).toBeInTheDocument()
+        act(() => screen.getByRole("button", { name: "Play hit" }).click())
+        act(() => vi.advanceTimersByTime(15000))
+        expect(screen.getByText("Audio playback failed")).toBeInTheDocument()
+        rerender(<HitPlayer src="/hit-b" duration={20} />)
+        emit(1, "play")
+        expect(screen.getByText("Ready to play")).toBeInTheDocument()
+        act(() => screen.getByRole("button", { name: "Play hit" }).click())
+        unmount()
+        emit(2, "play")
+        expect(vi.getTimerCount()).toBe(0)
+    })
     it("never plays a replaced source when its delayed start becomes stale", () => {
         vi.useFakeTimers()
         audio.sfxVolume = "1.0"
@@ -112,7 +223,7 @@ describe("HitPlayer", () => {
 
         await waitFor(() => expect(audio.instances).toHaveLength(1))
         expect(audio.options[0]).toMatchObject({
-            format: "audio/mpeg",
+            format: "mp3",
             html5: true,
             volume: 1,
         })

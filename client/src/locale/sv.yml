@@ -265,8 +265,18 @@ playHit: Spela låten
 playOrStopHit: Spela eller stoppa låten
 playOrStopHitShortcut: Alt+Shift+H
 playbackOffset: Startposition för uppspelning
+playbackFailed: Ljuduppspelningen misslyckades
+playbackLoading: Laddar ljud…
 playbackPlaying: Spelas nu
 playbackReady: Redo att spelas
+playbackReplace: Byt låtklipp
+playbackReplaceConfirm: Byta det hemliga låtklippet för alla i rummet? Turordningen och antalet brickor ändras inte.
+playbackReplaceError: Det gick inte att byta låtklipp. Försök igen.
+playbackReplaceStale: Rundan eller låtklippet har ändrats. Ladda om rummet om problemet kvarstår.
+playbackReplaceSubmit: Byt utan att använda en bricka
+playbackReplaceUnavailable: Det finns inget annat klipp som går att spela upp.
+playbackReplacing: Byter låtklipp…
+playbackRetry: Försök spela upp igen
 playbackUnavailable: Väntar på nästa låt
 playerCardLabel: Spelare {{player}}
 playerStatsNotification: '{{player}}: antal låtar {{hits}}, antal brickor {{tokens}}'

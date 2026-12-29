@@ -61,6 +61,7 @@ import { deriveGameRoomState, deriveGameRoundState } from "./game/game-state"
 import { HitPlayer } from "./game/hit-player"
 import LeaveGameQuestion from "./game/leave-game-question"
 import PlayersModal, { type PlayerFocusRequest } from "./game/players-modal"
+import ReplaceClipDialog from "./game/replace-clip-dialog"
 import RoundPanel from "./game/round-panel"
 import GameSettings from "./game/settings"
 import SlotSelector from "./game/slot-selector"
@@ -84,6 +85,7 @@ export default function Game() {
         }
     }, [])
     const mutationsAllowed = useCallback(() => !recoveringRef.current, [])
+    const [replacementFor, setReplacementFor] = useImmer<string | null>(null)
     const [showPlayers, setShowPlayers] = useImmer(false)
     const playersButton = useRef<HTMLButtonElement>(null)
     const playersOpener = useRef<HTMLElement | null>(null)
@@ -109,6 +111,16 @@ export default function Game() {
 
     if (showJoin && !roomState.canJoin) setShowJoin(false)
     if (showSettings && !roomState.isCreator) setShowSettings(false)
+    const replaceableClip =
+        !reconnecting &&
+        roomState.isCreator &&
+        game.state === GameState.Guessing &&
+        game.players.every((player) => player.guess === null)
+            ? (game.clip_id ?? null)
+            : null
+    const showReplacement =
+        replacementFor !== null && replacementFor === replaceableClip
+    if (replacementFor !== null && !showReplacement) setReplacementFor(null)
     if (
         showReportIssueModal &&
         (game.hit === null || game.state === GameState.Open)
@@ -121,6 +133,7 @@ export default function Game() {
         showSettings ||
         showAddPlayer ||
         showReportIssueModal ||
+        showReplacement ||
         showLeaveGameQuestion
     const showGameEnd =
         gameResult !== null && !roomOverlayOpen && !otherModalShown
@@ -293,8 +306,9 @@ export default function Game() {
 
     useEffect(() => {
         const eventSource = new EventSource(`/api/games/${game.id}/events`)
-        const reloadHit = () =>
-            setHitSrc(`/api/games/${game.id}/hit?key=${Math.random()}`)
+        const legacyHitSource = () =>
+            `/api/games/${game.id}/hit?key=${Math.random()}`
+        const reloadHit = () => setHitSrc(legacyHitSource())
         const clearPendingRematch = () => {
             rematchRequest.current = null
             setRematchPending(false)
@@ -341,7 +355,10 @@ export default function Game() {
                     setHitSrc("")
                 } else {
                     clearResults()
-                    reloadHit()
+                    // The snapshot's clip ID drives playback. A roster-only
+                    // refresh must not restart audio, even for a legacy room.
+                    if (!snapshot.clip_id)
+                        setHitSrc((src) => src || legacyHitSource())
                 }
                 setRecoveryCount((count) => count + 1)
                 setReconnecting(false)
@@ -367,6 +384,7 @@ export default function Game() {
             setShowSettings(false)
             setShowAddPlayer(false)
             setShowReportIssueModal(false)
+            setReplacementFor(null)
         })
 
         const listen = (
@@ -440,6 +458,11 @@ export default function Game() {
                 g.last_scored = ge.last_scored ?? null
                 g.state = ge.state as GameState
                 g.hit = ge.hit ?? null
+                if (
+                    ge.state === GameState.Open ||
+                    ge.state === GameState.Guessing
+                )
+                    g.clip_id = ge.clip_id ?? null
 
                 if (ge.players !== undefined) g.players = ge.players
             })
@@ -500,6 +523,7 @@ export default function Game() {
                 hit: ge.hit as Hit,
             } satisfies SkippedHitData)
             setGame((g) => {
+                g.clip_id = ge.clip_id ?? null
                 ge.players?.forEach((pe) => {
                     const idx = g.players.findIndex((p) => p.id === pe.id)
                     if (idx !== -1) g.players[idx] = pe
@@ -507,6 +531,14 @@ export default function Game() {
             })
 
             reloadHit()
+        })
+
+        listen("replace_clip", (e) => {
+            const { clip_id } = GameEvent.parse(JSON.parse(e.data))
+            if (clip_id)
+                setGame((g) => {
+                    g.clip_id = clip_id
+                })
         })
 
         listen("claim", (e) => {
@@ -562,6 +594,7 @@ export default function Game() {
         setHitSrc,
         setRematchError,
         setRematchPending,
+        setReplacementFor,
     ])
 
     useLayoutEffect(() => {
@@ -886,7 +919,11 @@ export default function Game() {
                                     )}
                                 </p>
                                 <HitPlayer
-                                    src={hitSrc}
+                                    src={
+                                        game.clip_id
+                                            ? `/api/games/${game.id}/hit?clip_id=${game.clip_id}`
+                                            : hitSrc
+                                    }
                                     duration={
                                         game.state === GameState.Confirming
                                             ? 0
@@ -894,12 +931,48 @@ export default function Game() {
                                     }
                                     shortcut={t("playOrStopHitShortcut")}
                                     hit={game.hit}
+                                    onReplace={
+                                        replaceableClip
+                                            ? () => {
+                                                  if (mutationsAllowed())
+                                                      setReplacementFor(
+                                                          replaceableClip,
+                                                      )
+                                              }
+                                            : undefined
+                                    }
                                 />
+                                {showReplacement && replacementFor && (
+                                    <ReplaceClipDialog
+                                        key={replacementFor}
+                                        onCancel={() => setReplacementFor(null)}
+                                        onConfirm={async () => {
+                                            if (!mutationsAllowed()) return
+                                            await trackMutation(async () => {
+                                                const clip =
+                                                    await gameService.replaceClip(
+                                                        game.id,
+                                                        replacementFor,
+                                                    )
+                                                if (!mutationsAllowed()) return
+                                                // SSE may already have moved to another clip.
+                                                setGame((g) => {
+                                                    if (
+                                                        g.id === game.id &&
+                                                        g.clip_id ===
+                                                            replacementFor
+                                                    )
+                                                        g.clip_id = clip
+                                                })
+                                            })
+                                        }}
+                                    />
+                                )}
                             </>
                         }
                         move={
                             <SlotSelector
-                                key={`${recoveryCount}:${game.state}:${turnPlayer?.id ?? ""}:${round.action}:${round.actionPlayer?.id ?? ""}`}
+                                key={`${recoveryCount}:${game.clip_id ?? ""}:${game.state}:${turnPlayer?.id ?? ""}:${round.action}:${round.actionPlayer?.id ?? ""}`}
                                 game={game}
                                 round={round}
                                 backgroundBlocked={backgroundBlocked}
