@@ -1,0 +1,395 @@
+Local: lokalt
+Private: privat
+Public: offentligt
+account: Konto
+action: Åtgärd
+activeRound: Pågående runda
+addPlayer: Lägg till lokal spelare
+addPlayerNotLocalGame: Du kan bara lägga till lokala spelare i ett lokalt spel
+addPlayerNotLocalGameShort: Lokala spelare är bara tillgängliga i lokala spel.
+addPlayerNotWaiting: Du kan bara lägga till lokala spelare när spelet inte pågår
+addPlayerNotWaitingShort: Lokala spelare kan bara läggas till när spelet inte pågår.
+afterYear: efter {{year}}
+allRightsReserved: Alla rättigheter förbehållna
+and: och
+artist: Artist
+ascending: Stigande
+automatic: Automatiskt
+available: Tillgängliga
+availableNow: Tillgängliga nu
+back: Tillbaka
+backToLobby: Tillbaka till lobbyn
+backToLobbyFromRoom: Tillbaka till lobbyn från rum {{room}}
+beforeYear: före {{year}}
+belongsTo: Koppling till
+betweenYears: mellan {{year1}} och {{year2}}
+browseHits: Bläddra bland låtar
+cancel: Avbryt
+cannotClaimHit: Du kan inte köpa en låt just nu
+cannotSkipHit: Du kan inte hoppa över låten just nu
+cannotSubmitGuess: Du kan inte skicka in en gissning just nu
+changelog: Ändringslogg
+chooseGame: Välj speltyp
+chooseGameDescription: Välj det upplägg som passar er bäst.
+claimHit: Köp en låt för 3 brickor
+claimHitNoToken: Du behöver 3 brickor för att köpa en låt
+close: Stäng
+colorScheme: Färgtema
+confirmHeading: >-
+    Bekräfta om <0>{{player}}</0> gissade rätt på låtens titel och artist. Var rättvis!
+confirmNo: Titeln och artisten gissades inte rätt
+confirmText: Gissade <0>{{player}}</0> rätt på artist och titel?
+confirmYes: Titeln och artisten gissades rätt
+createFirstGame: Skapa det första spelet
+createHit: Lägg till låt
+createNewGame: Skapa nytt spel
+createPack: Skapa låtpaket
+createdAt: Skapad
+creator: värd
+current: (aktuell)
+currentTurn: Vems tur är det?
+custom: Anpassad
+dark: Mörkt
+delete: Ta bort
+deleteHit: Ta bort låt
+deleteHitQuestion: Vill du verkligen ta bort den här låten?
+deleteIssue: Ta bort felrapport
+deleteIssueQuestion: Vill du verkligen ta bort den här felrapporten?
+deletePack: Ta bort låtpaket
+deletePackQuestion: Vill du verkligen ta bort det här låtpaketet?
+descending: Fallande
+dontIntercept: Avstå från att utmana
+downloadStarted: Nedladdningen har startat.
+downloaded_one: '{{hits}} nedladdad'
+downloaded_other: '{{hits}} nedladdade'
+downloading_one: '{{hits}} laddas ner'
+downloading_other: '{{hits}} laddas ner'
+dragCanceled: '{{draggable}} släpptes'
+dragEndNotOverDroppable: '{{draggable}} släpptes'
+dragEndOverDroppable: '{{draggable}} flyttades till positionen för {{droppable}}'
+dragNotOverDroppable: '{{draggable}} är inte längre över en släppzon'
+dragOverDroppable: '{{draggable}} flyttades över {{droppable}}'
+dragStart: Började dra {{draggable}}
+edit: Redigera
+editPack: Redigera låtpaket
+emptyLobbyDescription: Skapa ett rum och bjud in andra att gissa tillsammans.
+emptyLobbyTitle: Inga öppna spel ännu
+error: Fel
+exportHits: Exportera låtar
+features: Funktioner
+featuresList: >
+    <0>inget konto behövs – skapa ett spel och börja spela</0>
+
+    <0>spela offentligt med andra som är online, eller privat med dina vänner</0>
+
+    <0>spela lokalt med vänner och familj, som i kortspelet men utan fysiska kort</0>
+
+    <0>totalt {{hits}} låtar i {{packs}} låtpaket att gissa på</0>
+
+    <0>originalspelets kort innehåller några småfel, men vi rättar dem direkt</0>
+
+    <0>byggt med skärmläsarstöd så att seende och synskadade kan spela tillsammans</0>
+
+    <0>stöd för ljust och mörkt tema, med enhetens inställning som standard</0>
+filtered: Filtrerat
+finalScore: 'Här är slutresultatet:'
+first: Första
+game: Spel
+gameActions: 'Spelåtgärder:'
+gameActionsHeading: Rumskontroller
+gameAlreadyRunning: Spelet pågår redan
+gameEnded: Spelet är slut!
+gameId: Spel-ID
+gameLobby: Spellobby
+gameNotStarted: Spelet har inte börjat ännu.
+gameRoom: Spelrum
+gameRoomHostContext: Du är värd
+gameRoomIdentity: Spelrum {{room}}
+gameRoomParticipantContext: Du spelar i det här rummet
+gameRoomSpectatorContext: Du tittar på spelet i det här rummet
+gameSettings: Spelinställningar
+gameSettingsHitDuration: Hur många sekunder av låten ska spelas upp när spelarna gissar?
+gameSettingsHitGoal: Hur många låtar behöver en spelare placera rätt för att vinna?
+gameSettingsNotCreator: Bara värden kan ändra spelets inställningar
+gameSettingsPacks: 'Markera de låtpaket ni vill använda:'
+gameSettingsShortcut: Alt+Shift+E
+gameSettingsStartTokens: Hur många brickor ska varje spelare få när spelet börjar?
+game_one: Spel
+goal: Mål
+guess: '{{player}} gissar: {{guess}}'
+guessNothing: '{{player}} avstår från att utmana'
+guessText: Var på tidslinjen tror du att låten hör hemma?
+hasIssues: Bara låtar med felrapporter
+hitCreated: Låten har lagts till.
+hitDuration: Speltid per låt
+hitHeading: Vilken låt är det?
+hitNoGameRunning: Inget spel pågår, så det finns ingen låt att spela!
+hitRevealed: >-
+    <0>{{player}}</0> har rätt! Det är <1>{{title}}</1> med <2>{{artist}}</2>
+    från <3>{{year}}</3>. Nu kan du spela hela låten.
+hitRevealedBelonging: >-
+    <0>{{player}}</0> har rätt! Det är <1>{{title}}</1> med <2>{{artist}}</2>
+    från <3>{{year}}</3>. Du kanske känner igen låten från <4>{{belongs_to}}</4>.
+    Nu kan du spela hela låten.
+hitStatusFinishedMessage_one: '{{hits}} är nu tillgänglig.'
+hitStatusFinishedMessage_other: '{{hits}} är nu tillgängliga.'
+hitStatusFinishedTitle: 'Låtstatus: klart'
+hitStatusProcessingMessage: '{{downloading}}, {{processing}}, {{downloaded}}'
+hitStatusProcessingTitle: 'Låtstatus: förbereder låtar'
+hitUnknown: Låten är fortfarande hemlig. Vänta tills den avslöjas.
+hit_one: Låt
+hit_other: Låtar
+hitsForPlayer: Låtar för {{player}}
+host: Värd
+howToPlay: Så spelar du
+issue: För felrapporter och annan feedback, öppna ett <0>ärende på GitHub</0>.
+issueMessageLabel: Beskrivning
+issueMessagePlaceholder: Beskriv problemet med låten.
+issues: Felrapporter
+issuesHeading: Felrapporter ({{count}})
+joinGame: Gå med i spelet
+joinGameShortcut: Alt+Shift+J
+keyboardShortcut_one: Tangentbordsgenväg
+keyboardShortcut_other: Tangentbordsgenvägar
+kick: Ta bort från spelet
+kickPlayer: Ta bort {{player}} från spelet
+knownAs: Du visas just nu som {{username}}
+language: Språk
+last: Sista
+lastModified: Senast ändrad
+leaveGame: Lämna spelet
+leaveGameConfirmationHint: Du får bekräfta innan du lämnar.
+leaveGameQuestion: Vill du lämna spelet medan det fortfarande pågår?
+leaveGameShortcut: Alt+Shift+Q
+light: Ljust
+loading: Laddar …
+loadingGames: Laddar spel …
+lobbyDescription: Gå med i ett öppet rum eller skapa ett nytt och utmana dina vänner på musik.
+lobbyHeading: Dags för musikquiz
+localGame: Lokalt spel
+localGameDescription: Turas om att använda samma enhet när ni spelar tillsammans.
+localGameShortcut: Alt+Shift+L
+login: Logga in som administratör
+logout: Logga ut
+mainMenu: Huvudmeny
+manualAdvanced: >
+    Kan du redan grunderna? Här är några funktioner och inställningar som kan
+    göra spelet lättare eller svårare.
+
+    <ul>
+        <li>Under spelets inställningar kan du:
+            <ul>
+                <li>ändra hur många låtar som krävs för att vinna</li>
+                <li>ändra hur många brickor varje spelare börjar med</li>
+                <li>välja vilka låtpaket ni ska spela med</li>
+                <li>ställa in hur länge varje låt spelas när ni gissar</li>
+            </ul>
+        </li>
+        <li>På din tur kan du betala 3 brickor för att lägga en slumpmässig låt direkt på din tidslinje. Knappen finns bland spelåtgärderna.</li>
+        <li>I huvudmenyn hittar du en lista över spelets tangentbordsgenvägar.</li>
+    </ul>
+manualAdvancedTitle: Avancerat
+manualBasic: >
+    Så här spelar du:
+
+    <ol>
+        <li>Du börjar med ett slumpmässigt låtkort som alla kan se. Kortet visar låtens titel, artist och utgivningsår. Vissa kort visar också vilken film eller serie låten är känd från.</li>
+        <li>Varje runda börjar med att spelet drar ett dolt låtkort. Alla får lyssna på låten i så många sekunder som värden har ställt in. På din tur gissar du om den hemliga låten kom ut före eller efter låten på ditt första kort. Gissar du rätt får du kortet när låten avslöjas. Korten ligger i kronologisk ordning, så ju fler kort du samlar, desto mer exakt måste du gissa.</li>
+        <li>På din tur kan du få en bricka om du gissar rätt på både låtens titel och artist. Nästa spelare bekräftar gissningen i ett onlinespel. I ett lokalt spel är det värden som bekräftar den. Brickor kan användas för att utmana andras gissningar eller hoppa över låtar du inte känner igen.</li>
+        <li>När du har gissat kan de andra avstå eller betala en bricka för att utmana genom att välja en annan plats. Om du gissade fel får en utmanare kortet bara om den spelaren är ensam om att ha gissat rätt.</li>
+        <li>Rundan avslutas med att låten avslöjas. Den som gissade rätt får lägga kortet på sin tidslinje, men den vars tur det är har företräde. Tänk dig att du gissar före 1988 och någon annan utmanar med efter 1988. Om låten kom ut precis 1988 får du kortet eftersom det är din tur.</li>
+        <li>Den som först samlar så många låtkort som värden har ställt in vinner.</li>
+    </ol>
+
+
+    Kan du redan grunderna? Byt flik för att läsa om de avancerade funktionerna.
+manualBasicTitle: Grunderna
+message: Meddelande
+mode: Spelläge
+musicPartyEyebrow: Musik, minnen och vänskaplig tävling
+musicVolume: Musikvolym
+mysterySong: Hemlig låt
+mysterySongHint: Lyssna noga och placera låten på tidslinjen.
+name: Namn
+navigation: Navigering
+next: Nästa
+'no': Nej
+noHitAvailable: Ingen låt tillgänglig
+noIssues: Inga fel har rapporterats.
+noShortcut: Alt+Shift+N
+noone: ingen
+nooneWins: Ingen vann det här spelet.
+notLoggedIn: Inte inloggad
+nowPlaying: Spelas nu
+nowPlayingMystery: Hemlig låt
+nowPlayingRevealed: Låten har avslöjats
+occupiedBy: Vald av {{player}}
+open: Öppet
+openGames: Öppna spel
+otherClaimedHit: >-
+    <0>{{player}}</0> köpte en låt. Det var <1>{{title}}</1> med
+    <2>{{artist}}</2> från <3>{{year}}</3>.
+otherClaimedHitBelonging: >-
+    <0>{{player}}</0> köpte en låt. Det var <1>{{title}}</1> med
+    <2>{{artist}}</2> från <3>{{year}}</3>. Du kanske känner igen låten från
+    <4>{{belongs_to}}</4>.
+otherGuessHeading: Nu gissar du åt <0>{{player}}</0>
+otherInterceptHeading: Du kan nu utmana åt <0>{{player}}</0>
+otherJoinedGame: '{{player}} gick med i spelet'
+otherLeftGame: '{{player}} lämnade spelet'
+otherReceivedToken: '{{player}} fick en bricka för att ha gissat rätt på artist och titel'
+otherSkippedHit: >-
+    <0>{{player}}</0> hoppade över låten! Det var <1>{{title}}</1> med
+    <2>{{artist}}</2> från <3>{{year}}</3>.
+otherSkippedHitBelonging: >-
+    <0>{{player}}</0> hoppade över låten! Det var <1>{{title}}</1> med
+    <2>{{artist}}</2> från <3>{{year}}</3>. Du kanske känner igen låten från
+    <4>{{belongs_to}}</4>.
+otherWins: '{{player}} vann spelet!'
+ownedBy: >-
+    Den här inofficiella versionen bygger på kortspelet Hitster, som ägs av
+    <0>Koninklijke Jumbo B.V.</0>.
+pack_one: Låtpaket
+pack_other: Låtpaket
+password: Lösenord
+playHit: Spela låten
+playOrStopHit: Spela eller stoppa låten
+playOrStopHitShortcut: Alt+Shift+H
+playbackOffset: Startposition för uppspelning
+playbackPlaying: Spelas nu
+playbackReady: Redo att spelas
+playbackUnavailable: Väntar på nästa låt
+playerCardLabel: Spelare {{player}}
+playerStatsNotification: '{{player}}: antal låtar {{hits}}, antal brickor {{tokens}}'
+playersButton: Spelare ({{total}})
+player_one: Spelare
+player_other: Spelare
+previous: Föregående
+privateGame: Privat spel
+privateGameDescription: Dela rumskoden med de vänner du vill bjuda in.
+privateGameShortcut: Alt+Shift+R
+processing_one: '{{hits}} bearbetas'
+processing_other: '{{hits}} bearbetas'
+publicGame: Offentligt spel
+publicGameDescription: Vem som helst kan hitta rummet och gå med.
+publicGameShortcut: Alt+Shift+U
+randomPacksLabel: Välj slumpmässiga låtpaket
+rememberHits: Kom ihåg låtar mellan spelen?
+reorderHintARIA: Växla till fokusläge för att ändra ordningen
+reorderHintVisual: Dra och släpp för att ändra ordningen
+reorderInstructions: >-
+    Tryck på mellanslag för att börja ändra sorteringsordningen. Använd uppåt- och
+    nedåtpilarna för att flytta objektet. Tryck på mellanslag eller Enter för
+    att släppa det på den nya platsen, eller på Escape för att avbryta.
+reportIssue: Rapportera fel
+roomPlayerName: Ditt namn
+roomPlayerNameHint: Välj namnet som andra ser i det här rummet (högst {{max}} tecken).
+roomPlayerNameSubmitFailed: Det gick inte att fortsätta. Försök igen.
+roomRoster: Spelare i rummet
+roomStatus: Rummets status
+roundActions: Rundåtgärder
+roundStatusConfirming: '{{confirmer}} bekräftar om {{player}} kände igen låten'
+roundStatusGuessing: '{{player}} placerar den hemliga låten'
+roundStatusIntercepting: 'Det går nu att utmana {{player}}'
+roundStatusWaiting: 'Väntar på nästa drag. Det är {{player}} som har turen.'
+running: Pågår
+save: Spara
+search: Sök
+section: Avsnitt
+select: Välj
+selectAll: Välj alla
+selectNextSlot: Välj nästa plats
+selectNextSlotShortcut: Alt+Shift+Down arrow
+selectNoSlot: Avmarkera plats
+selectNoSlotShortcut: Alt+Shift+Backspace
+selectPreviousSlot: Välj föregående plats
+selectPreviousSlotShortcut: Alt+Shift+Up arrow
+selectSlotFirst: Välj en plats först
+selected: Vald
+settings: Inställningar
+sfxVolume: Volym för ljudeffekter
+showResults: Visar resultat {{start}}–{{end}} av {{total}}
+skip: Hoppa över
+skipHit: Hoppa över låten för en bricka
+skipHitNoToken: Du behöver en bricka för att hoppa över en låt
+skipHitNotGuessing: Bara den som gissar kan hoppa över låten
+skipHitShortcut: Alt+Shift+I
+sortBy: Sortera efter
+sortDirection: Sorteringsordning
+sortable: Går att sortera
+sourceCodeAvailableAt: Källkoden finns på <0>GitHub</0>
+speakPlayerInfo: Läs upp spelinfo för {{player}}
+speakPlayerInfoShortcut: Alt+Shift+{{player}}
+startGame: Starta spelet
+startGameNotEnoughPlayers: Minst två spelare behövs för att starta spelet
+startGameShortcut: Alt+Shift+S
+startPlaying: Börja spela
+startTokens: Brickor vid start
+state: Status
+statusHeading: Hitster är inte tillgängligt just nu
+statusPreparingText: >-
+    Hitster förbereder låtarna. Du skickas vidare automatiskt när det går att spela.
+statusProgressLabel: '{{downloaded}} av {{all}} låtar klara'
+statusTitle: Status
+stopGame: Avsluta spelet
+stopGameShortcut: Alt+Shift+S
+stopHit: Stoppa låten
+submitGuess: Skicka in gissning
+submitGuessShortcut: Alt+Shift+Return
+submitIssue: Skicka felrapport
+submitting: Skickar …
+timeline: Tidslinje
+timelineUnavailable: Det finns ingen tidslinje ännu.
+title: Titel
+token_one: Bricka
+token_other: Brickor
+type: Typ
+username: Användarnamn
+version: 'Version: {{version}}'
+viewGame: Visa spelet
+viewHits: Visa låtar
+viewHitsForPlayer: Visa låtar för {{player}}
+volume: Volym
+waitingForMove: Väntar på nästa drag
+waitingForPlayerHeading_one: Du väntar på att <0>{{player}}</0> ska göra sitt drag
+waitingForPlayerHeading_other: Du väntar på att <0>{{player}}</0> ska göra sitt drag
+waitingText: 'Det här är de möjliga platserna:'
+welcome: Välkommen
+welcomeDetailedGuide: Utförlig spelguide
+welcomeListenText: Lyssna utan att se låtens titel, artist eller utgivningsår.
+welcomeListenTitle: Lyssna på en hemlig låt
+welcomePacksError: Det gick inte att ladda låtpaketen. Försök igen.
+welcomePacksRetry: Försök igen
+welcomeStep: Steg {{current}} av {{total}}
+welcomeText: >-
+    Välkommen till den inofficiella nätversionen av Hitster! Här gäller det att
+    gissa när en låt släpptes. Läs vidare för att se hur det går till.
+welcomeTimelineText: Välj var låten hör hemma bland låtarna du redan har.
+welcomeTimelineTitle: Placera låten på tidslinjen
+welcomeWinText: Bygg din tidslinje och nå spelmålet före alla andra.
+welcomeWinTitle: Först till målet vinner
+year: År
+'yes': Ja
+yesShortcut: Alt+Shift+Y
+youClaimedHit: >-
+    Du köpte en låt. Det var <0>{{title}}</0> med <1>{{artist}}</1> från
+    <2>{{year}}</2>.
+youClaimedHitBelonging: >-
+    Du köpte en låt. Det var <0>{{title}}</0> med <1>{{artist}}</1> från
+    <2>{{year}}</2>. Du kanske känner igen låten från <3>{{belongs_to}}</3>.
+youGuessHeading: Nu är det din tur att gissa!
+youInterceptHeading: >-
+    Du kan utmana gissningen och välja en annan plats. Det kostar en bricka!
+youJoinedGame: Du gick med i spelet
+youLeftGame: Du lämnade spelet
+youReceivedToken: Du fick en bricka för att ha gissat rätt på artist och titel
+youSkippedHit: >-
+    Du hoppade över låten. Det var <0>{{title}}</0> med <1>{{artist}}</1> från
+    <2>{{year}}</2>.
+youSkippedHitBelonging: >-
+    Du hoppade över låten. Det var <0>{{title}}</0> med <1>{{artist}}</1> från
+    <2>{{year}}</2>. Du kanske känner igen låten från <3>{{belongs_to}}</3>.
+youWin: Grattis, du vann!
+yourControls: Dina kontroller
+youtubeUrl: YouTube-länk
+youtubeUrlInvalid: Ogiltig YouTube-länk
