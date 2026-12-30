@@ -1,8 +1,8 @@
 import EventManager from "@lomray/event-manager"
 import { useEffect } from "react"
-import Button from "react-bootstrap/Button"
-import Modal from "react-bootstrap/Modal"
 import { useTranslation } from "react-i18next"
+import { Button } from "../../components/ui/controls"
+import { Dialog } from "../../components/ui/overlays"
 import { Events } from "../../events"
 
 export default function LeaveGameQuestion({
@@ -19,21 +19,24 @@ export default function LeaveGameQuestion({
     }, [show])
 
     return (
-        <Modal show={show} onHide={() => {}}>
-            <Modal.Header>
-                <Modal.Title>{t("leaveGame")}</Modal.Title>
-            </Modal.Header>
-            <Modal.Body>
-                {show ? (
-                    <>
-                        <h2>{t("leaveGameQuestion")}</h2>
-                        <Button onClick={() => onHide(false)}>{t("no")}</Button>
-                        <Button onClick={() => onHide(true)}>{t("yes")}</Button>
-                    </>
-                ) : (
-                    ""
-                )}
-            </Modal.Body>
-        </Modal>
+        <Dialog
+            open={show}
+            onClose={() => {}}
+            title={t("leaveGame")}
+            description={t("leaveGameQuestion")}
+            dismissOnEscape={false}
+            dismissOnBackdrop={false}
+            bodyClassName="tw:hidden"
+            footer={
+                <>
+                    <Button variant="secondary" onClick={() => onHide(false)}>
+                        {t("no")}
+                    </Button>
+                    <Button variant="danger" onClick={() => onHide(true)}>
+                        {t("yes")}
+                    </Button>
+                </>
+            }
+        />
     )
 }

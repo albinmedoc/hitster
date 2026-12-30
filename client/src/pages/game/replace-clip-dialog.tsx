@@ -1,7 +1,7 @@
-import { useId, useRef, useState } from "react"
-import Button from "react-bootstrap/Button"
-import Modal from "react-bootstrap/Modal"
+import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { Button } from "../../components/ui/controls"
+import { Dialog } from "../../components/ui/overlays"
 
 export default function ReplaceClipDialog({
     onCancel,
@@ -10,7 +10,6 @@ export default function ReplaceClipDialog({
     onCancel: () => void
     onConfirm: () => Promise<void>
 }) {
-    const id = useId()
     const { t } = useTranslation()
     const submitting = useRef(false)
     const [pending, setPending] = useState(false)
@@ -41,36 +40,41 @@ export default function ReplaceClipDialog({
     }
 
     return (
-        <Modal
-            show
-            animation={false}
-            aria-labelledby={`${id}-title`}
-            aria-describedby={`${id}-body`}
-            onHide={() => {
+        <Dialog
+            open
+            title={t("playbackReplace")}
+            description={t("playbackReplaceConfirm")}
+            closeLabel={pending ? undefined : t("close")}
+            dismissOnEscape={!pending}
+            dismissOnBackdrop={!pending}
+            onClose={() => {
                 if (!submitting.current) onCancel()
             }}
+            bodyClassName={error ? undefined : "tw:hidden"}
+            footer={
+                <>
+                    <Button
+                        disabled={pending}
+                        variant="secondary"
+                        onClick={onCancel}
+                    >
+                        {t("cancel")}
+                    </Button>
+                    <Button disabled={pending} onClick={confirm}>
+                        {t(
+                            pending
+                                ? "playbackReplacing"
+                                : "playbackReplaceSubmit",
+                        )}
+                    </Button>
+                </>
+            }
         >
-            <Modal.Header closeButton={!pending} closeLabel={t("close")}>
-                <Modal.Title id={`${id}-title`}>
-                    {t("playbackReplace")}
-                </Modal.Title>
-            </Modal.Header>
-            <Modal.Body>
-                <p id={`${id}-body`}>{t("playbackReplaceConfirm")}</p>
-                {error && <p role="alert">{t(error)}</p>}
-            </Modal.Body>
-            <Modal.Footer>
-                <Button
-                    disabled={pending}
-                    variant="secondary"
-                    onClick={onCancel}
-                >
-                    {t("cancel")}
-                </Button>
-                <Button disabled={pending} onClick={confirm}>
-                    {t(pending ? "playbackReplacing" : "playbackReplaceSubmit")}
-                </Button>
-            </Modal.Footer>
-        </Modal>
+            {error && (
+                <p role="alert" className="tw:m-0! tw:text-danger">
+                    {t(error)}
+                </p>
+            )}
+        </Dialog>
     )
 }

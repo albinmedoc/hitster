@@ -27,6 +27,7 @@ export default function HitsView({
                         <div className="won-hit__details">
                             <strong>{hit.year}</strong>
                             <Link
+                                className="tw:ui-focus tw:min-h-target tw:min-w-target"
                                 to={`/hits/${hit.id}`}
                                 target="_blank"
                                 rel="noopener noreferrer"

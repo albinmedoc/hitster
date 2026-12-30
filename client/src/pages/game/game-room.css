@@ -1,0 +1,283 @@
+@reference "../../foundation.css";
+
+/* The room owns these panels. The portal's Players panel is scoped separately. */
+.game-page {
+    @apply tw:grid tw:min-w-0 tw:gap-4 tw:text-ink;
+}
+
+.game-page :is(.game-header, .game-actions, .round-panel) {
+    @apply tw:min-w-0 tw:rounded-panel tw:border tw:border-solid tw:border-line tw:bg-surface tw:p-4;
+    box-shadow: none;
+}
+
+.game-page .game-header {
+    @apply tw:grid tw:gap-3;
+    background-image: none;
+}
+
+.game-page .game-header__back {
+    @apply tw:justify-self-start tw:self-start;
+}
+
+.game-page
+    :is(.game-header__eyebrow, .game-section__eyebrow, .now-playing__eyebrow) {
+    @apply tw:text-xs tw:font-semibold tw:tracking-wider tw:text-accent tw:uppercase;
+}
+
+.game-page .game-header h1 {
+    @apply tw:mt-1 tw:mb-0 tw:leading-tight tw:font-semibold tw:tracking-tight tw:wrap-anywhere;
+    font-size: clamp(1.5rem, 6vw, 2.5rem);
+}
+
+.game-page .game-header__identity p {
+    @apply tw:mt-1 tw:mb-0 tw:text-muted;
+}
+
+.game-page .game-header__badges {
+    @apply tw:flex tw:flex-wrap tw:gap-2;
+}
+
+.game-page .game-page__overview {
+    @apply tw:min-w-0;
+}
+
+.game-page .game-actions__buttons {
+    @apply tw:flex tw:flex-wrap tw:items-start tw:gap-2;
+}
+
+.game-page .game-action-group {
+    @apply tw:grid tw:max-w-full tw:justify-items-start tw:gap-1;
+}
+
+.game-page .game-action-group small {
+    @apply tw:max-w-56 tw:text-sm tw:leading-snug tw:wrap-anywhere tw:text-muted;
+}
+
+.game-page .game-actions__note {
+    @apply tw:mt-2 tw:mb-0 tw:text-sm tw:text-muted;
+}
+
+.game-page .round-panel {
+    @apply tw:grid tw:max-w-full tw:gap-4;
+}
+
+.game-page .round-panel__status {
+    @apply tw:min-w-0 tw:rounded-control tw:bg-surface-raised tw:p-4;
+    background-image: none;
+}
+
+.game-page .round-panel__status h2 {
+    @apply tw:mt-1 tw:mb-0 tw:leading-tight tw:font-semibold tw:tracking-tight tw:wrap-anywhere;
+    font-size: clamp(1.25rem, 5vw, 1.875rem);
+}
+
+.game-page .round-panel__next-action {
+    @apply tw:mt-2 tw:mb-0 tw:wrap-anywhere tw:text-muted;
+}
+
+.game-page
+    :is(
+        .round-panel__playback,
+        .round-panel__timeline,
+        .round-panel__actions,
+        .now-playing
+    ) {
+    @apply tw:min-w-0 tw:max-w-full;
+}
+
+.game-page .round-panel__playback > p {
+    @apply tw:wrap-anywhere tw:text-muted;
+}
+
+.game-page .now-playing__heading {
+    @apply tw:mt-0 tw:mb-2 tw:text-base tw:font-semibold tw:text-ink;
+}
+
+.game-page .now-playing {
+    @apply tw:grid tw:grid-cols-[3.5rem_minmax(0,1fr)] tw:items-center tw:gap-3 tw:rounded-control tw:border tw:border-solid tw:border-line tw:bg-surface-raised tw:p-3;
+    background-image: none;
+}
+
+.game-page .now-playing__art {
+    @apply tw:grid tw:size-14 tw:place-items-center tw:rounded-full tw:bg-accent tw:text-2xl tw:font-bold tw:text-on-accent;
+    background-image: none;
+    box-shadow: none;
+}
+
+.game-page .now-playing__copy {
+    @apply tw:min-w-0 tw:wrap-anywhere;
+}
+
+.game-page .now-playing h3 {
+    @apply tw:my-0.5 tw:text-xl tw:leading-tight tw:font-semibold tw:tracking-tight tw:wrap-anywhere;
+}
+
+.game-page .now-playing p {
+    @apply tw:mt-1 tw:mb-0 tw:text-sm tw:text-muted;
+}
+
+.game-page .now-playing .now-playing__artist {
+    @apply tw:font-semibold tw:text-ink!;
+}
+
+.game-page .now-playing .now-playing__year {
+    @apply tw:font-semibold tw:tabular-nums tw:text-ink!;
+}
+
+.game-page .now-playing .now-playing__state {
+    @apply tw:font-medium;
+}
+
+.game-page .now-playing__control {
+    @apply tw:col-span-full tw:min-h-12 tw:wrap-anywhere;
+}
+
+.game-page .timeline-panel__title {
+    @apply tw:m-0 tw:text-lg tw:font-semibold tw:wrap-anywhere;
+}
+
+.game-page :is(.timeline-panel__hint, .timeline-empty) {
+    @apply tw:mt-1 tw:mb-3 tw:wrap-anywhere tw:text-muted;
+}
+
+.game-page .timeline-scroll {
+    @apply tw:flex tw:max-w-full tw:items-stretch tw:gap-2 tw:overflow-x-auto tw:px-2 tw:pt-2 tw:pb-3;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: inline proximity;
+    scrollbar-color: var(--ui-accent) var(--ui-surface-raised);
+}
+
+.game-page .timeline-slot {
+    @apply tw:relative tw:flex tw:w-40 tw:shrink-0 tw:snap-center;
+}
+
+.game-page .timeline-slot__input {
+    @apply tw:sr-only;
+}
+
+.game-page .timeline-slot__target {
+    @apply tw:grid tw:min-h-12 tw:w-full tw:cursor-pointer tw:grid-cols-[auto_minmax(0,1fr)] tw:content-center tw:gap-x-2 tw:gap-y-1 tw:rounded-control tw:border-2 tw:border-solid tw:border-control tw:bg-surface tw:p-3 tw:wrap-anywhere;
+}
+
+.game-page .timeline-slot__input:focus-visible + .timeline-slot__target {
+    outline: 2px solid var(--ui-focus);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px var(--ui-surface);
+}
+
+.game-page .timeline-slot--selected .timeline-slot__target {
+    @apply tw:border-accent tw:bg-surface-raised;
+}
+
+.game-page .timeline-slot--occupied .timeline-slot__target {
+    @apply tw:cursor-not-allowed tw:border-dashed tw:bg-surface-raised;
+}
+
+.game-page .timeline-slot__marker {
+    @apply tw:row-span-2 tw:self-center tw:text-lg tw:font-bold tw:text-accent;
+}
+
+.game-page .timeline-slot__range {
+    @apply tw:font-semibold tw:tabular-nums;
+}
+
+.game-page .timeline-slot__state {
+    @apply tw:text-xs tw:font-medium tw:text-muted;
+}
+
+.game-page .timeline-year {
+    @apply tw:grid tw:min-w-12 tw:place-items-center tw:text-sm tw:font-semibold tw:tabular-nums tw:text-ink;
+}
+
+.game-page .round-action-bar {
+    @apply tw:sticky tw:bottom-0 tw:z-[2] tw:m-0 tw:grid tw:gap-2 tw:bg-surface tw:pt-3;
+    padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
+    background-image: none;
+}
+
+.game-page .round-action-bar--confirm {
+    @apply tw:grid-cols-2;
+}
+
+.game-page .round-action-bar--confirm .timeline-panel__hint {
+    @apply tw:col-span-full;
+}
+
+.players-modal .player-roster__list {
+    @apply tw:grid tw:gap-3;
+}
+
+.players-modal .player-card {
+    @apply tw:grid tw:min-w-0 tw:gap-3 tw:rounded-control tw:border tw:border-solid tw:border-line tw:bg-surface-raised tw:p-3;
+}
+
+.players-modal .player-card__identity {
+    @apply tw:flex tw:min-w-0 tw:items-center tw:gap-3;
+}
+
+.players-modal .player-card__color {
+    @apply tw:h-10 tw:w-2 tw:shrink-0 tw:rounded-full;
+    background: var(--player-color);
+}
+
+.players-modal .player-card h3 {
+    @apply tw:m-0 tw:text-lg tw:font-semibold tw:wrap-anywhere;
+}
+
+.players-modal .player-card__context {
+    @apply tw:flex tw:flex-wrap tw:gap-x-2 tw:gap-y-1 tw:text-sm tw:font-medium tw:text-muted;
+}
+
+.players-modal .player-card__context span {
+    @apply tw:inline-flex tw:items-center tw:gap-1;
+}
+
+.players-modal .player-card__stats {
+    @apply tw:m-0 tw:grid tw:grid-cols-2 tw:gap-2;
+}
+
+.players-modal .player-card__stats > div {
+    @apply tw:rounded-control tw:bg-surface tw:p-2 tw:wrap-anywhere;
+}
+
+.players-modal .player-card__stats dt {
+    @apply tw:text-xs tw:font-medium tw:text-muted;
+}
+
+.players-modal .player-card__stats dd {
+    @apply tw:mt-1 tw:mb-0 tw:font-semibold tw:tabular-nums;
+}
+
+.players-modal .player-card__actions {
+    @apply tw:flex tw:flex-wrap tw:gap-2;
+}
+
+.players-modal .won-hits {
+    @apply tw:col-span-full tw:m-0 tw:grid tw:list-none tw:gap-2 tw:p-0;
+}
+
+.players-modal .won-hit {
+    @apply tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:border-0 tw:border-t tw:border-solid tw:border-line tw:pt-2;
+}
+
+.players-modal .won-hit__details {
+    @apply tw:grid tw:min-w-0 tw:flex-[1_1_10rem] tw:wrap-anywhere;
+}
+
+.players-modal .won-hit__details a {
+    @apply tw:flex tw:max-w-full tw:items-center tw:justify-self-start tw:text-accent;
+}
+
+@media (min-width: 62rem) {
+    .game-page .game-header {
+        @apply tw:grid-cols-[auto_minmax(0,1fr)_auto] tw:items-center tw:px-6;
+    }
+
+    .game-page .game-header__badges {
+        @apply tw:justify-end;
+    }
+
+    .players-modal[data-ui-overlay] .player-card {
+        @apply tw:grid-cols-[minmax(0,1fr)_minmax(7rem,0.65fr)_minmax(0,auto)] tw:items-center;
+    }
+}

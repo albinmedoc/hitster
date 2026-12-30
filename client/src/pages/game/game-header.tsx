@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next"
 import { BsArrowLeft } from "react-icons/bs"
 import { Link } from "react-router"
-import StatusBadge from "../../components/status-badge"
+import { buttonClass } from "../../components/ui/button-class"
 import { GameMode, GameState } from "../../entities"
 import RoomInvitation from "./room-invitation"
 
@@ -31,7 +31,7 @@ export default function GameHeader({
     return (
         <header className="game-header">
             <Link
-                className="game-header__back"
+                className={`game-header__back ${buttonClass("ghost")}`}
                 to="/"
                 aria-label={t("backToLobbyFromRoom", { room: gameId })}
             >
@@ -44,12 +44,14 @@ export default function GameHeader({
                 <p>{context}</p>
             </div>
             <div className="game-header__badges" aria-label={t("roomStatus")}>
-                <StatusBadge tone="neutral">
+                <span className="tw:rounded-full tw:bg-surface-raised tw:px-3 tw:py-1 tw:text-sm tw:font-semibold tw:text-ink">
                     {t(`${mode.toLowerCase()}Game`)}
-                </StatusBadge>
-                <StatusBadge tone={isOpen ? "success" : "warm"}>
+                </span>
+                <span
+                    className={`tw:rounded-full tw:bg-surface-raised tw:px-3 tw:py-1 tw:text-sm tw:font-semibold ${isOpen ? "tw:text-success" : "tw:text-warning"}`}
+                >
                     {isOpen ? t("open") : t("running")}
-                </StatusBadge>
+                </span>
             </div>
             {isOpen && isParticipant && mode !== GameMode.Local && (
                 <RoomInvitation key={gameId} gameId={gameId} />

@@ -6,10 +6,8 @@ import {
 } from "@rwh/keystrokes"
 import { detect } from "detect-browser"
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import Button from "react-bootstrap/Button"
-import OverlayTrigger from "react-bootstrap/OverlayTrigger"
-import Tooltip from "react-bootstrap/Tooltip"
 import { Trans, useTranslation } from "react-i18next"
+import { Button, Choice } from "../../components/ui/controls"
 import type { Game, Slot } from "../../entities"
 import { GameMode, GameState, PlayerState } from "../../entities"
 import { Events, NotificationData, SlotSelectedData } from "../../events"
@@ -17,6 +15,7 @@ import { useModalShown } from "../../hooks"
 import GameService from "../../services/games.service"
 import type { GameRoundState } from "./game-state"
 import { playersModalSelector } from "./players-modal"
+import TimelineSlotCard from "./timeline-slot-card"
 
 export default function SlotSelector({
     game,
@@ -421,7 +420,8 @@ export default function SlotSelector({
                         />
                     </p>
                     <Button
-                        className="me-2"
+                        variant="secondary"
+                        className="tw:min-h-12 tw:wrap-anywhere"
                         disabled={mutationsDisabled}
                         onClick={async () => await confirm(false)}
                         aria-keyshortcuts={t("noShortcut")}
@@ -434,7 +434,7 @@ export default function SlotSelector({
                         {t("no")}
                     </Button>
                     <Button
-                        className="me-2"
+                        className="tw:min-h-12 tw:wrap-anywhere"
                         disabled={mutationsDisabled}
                         onClick={async () => await confirm(true)}
                         aria-keyshortcuts={t("yesShortcut")}
@@ -456,42 +456,40 @@ export default function SlotSelector({
                         aria-label={t("timeline")}
                     >
                         {action === PlayerState.Intercepting ? (
-                            <label className="timeline-opt-out">
-                                <input
-                                    className="form-check-input"
-                                    id="slot-0"
-                                    key="slot-0"
-                                    name="timeline-slot"
-                                    value="0"
-                                    type="radio"
-                                    disabled={mutationsDisabled}
-                                    checked={selectedSlot === "0"}
-                                    onChange={(e) => {
-                                        setSelectedKeySlot(e.target.value)
+                            <Choice
+                                className="timeline-opt-out tw:mb-3 tw:flex! tw:min-h-12 tw:cursor-pointer tw:rounded-control tw:border tw:border-solid tw:border-control! tw:bg-surface-raised! tw:px-3 tw:py-2 tw:wrap-anywhere"
+                                label={t("dontIntercept")}
+                                id="slot-0"
+                                key="slot-0"
+                                name="timeline-slot"
+                                value="0"
+                                type="radio"
+                                disabled={mutationsDisabled}
+                                checked={selectedSlot === "0"}
+                                onChange={(e) => {
+                                    setSelectedKeySlot(e.target.value)
 
-                                        const p = turnPlayer
-                                        if (!p || p.slots.length === 0) return
+                                    const p = turnPlayer
+                                    if (!p || p.slots.length === 0) return
 
-                                        EventManager.publish(
-                                            Events.slotSelected,
-                                            {
-                                                unavailable: true,
-                                                slot: null,
-                                                from_year: p.slots[0].to_year,
-                                                to_year:
-                                                    p.slots[p.slots.length - 1]
-                                                        .from_year,
-                                                slot_count: p.slots.length,
-                                            } satisfies SlotSelectedData,
-                                        )
-                                    }}
-                                />
-                                <span>{t("dontIntercept")}</span>
-                            </label>
+                                    EventManager.publish(Events.slotSelected, {
+                                        unavailable: true,
+                                        slot: null,
+                                        from_year: p.slots[0].to_year,
+                                        to_year:
+                                            p.slots[p.slots.length - 1]
+                                                .from_year,
+                                        slot_count: p.slots.length,
+                                    } satisfies SlotSelectedData)
+                                }}
+                            />
                         ) : (
                             ""
                         )}
-                        <div className="timeline-scroll" tabIndex={0}>
+                        <div
+                            className="timeline-scroll tw:ui-focus"
+                            tabIndex={0}
+                        >
                             {turnPlayer?.slots.map((slot) => {
                                 const occupiedBy = game.players.find(
                                     (p) => p.guess?.id === slot.id,
@@ -516,137 +514,99 @@ export default function SlotSelector({
                                         year2: slot.to_year,
                                     })
 
+                                const description = occupiedBy
+                                    ? t("occupiedBy", {
+                                          player: occupiedBy.name,
+                                      })
+                                    : isSelected
+                                      ? t("selected")
+                                      : t("available")
+                                const accessibleName = `${text}. ${description}`
                                 return (
                                     <React.Fragment key={`slot-${slot.id}`}>
-                                        <OverlayTrigger
-                                            overlay={(props) =>
-                                                disabled ? (
-                                                    <Tooltip
-                                                        id={`slot-tooltip-${slot.id}`}
-                                                        {...props}
-                                                        className="opacity-100"
-                                                    >
-                                                        {" "}
-                                                        <div>
-                                                            {game.players.find(
-                                                                (p) =>
-                                                                    p.guess
-                                                                        ?.id ===
-                                                                    slot.id,
-                                                            )?.name ?? <div />}
-                                                        </div>
-                                                    </Tooltip>
-                                                ) : (
-                                                    <div />
-                                                )
-                                            }
+                                        <TimelineSlotCard
+                                            label={accessibleName}
+                                            occupant={occupiedBy?.name}
+                                            className={`timeline-slot${
+                                                isSelected
+                                                    ? " timeline-slot--selected"
+                                                    : ""
+                                            }${
+                                                occupiedBy
+                                                    ? " timeline-slot--occupied"
+                                                    : ""
+                                            }`}
                                         >
-                                            <div
-                                                className={`timeline-slot${
-                                                    isSelected
-                                                        ? " timeline-slot--selected"
-                                                        : ""
-                                                }${
-                                                    occupiedBy
-                                                        ? " timeline-slot--occupied"
-                                                        : ""
-                                                }`}
-                                            >
-                                                <input
-                                                    className="timeline-slot__input"
-                                                    value={slot.id.toString()}
-                                                    key={`slot-${slot.id.toString()}`}
-                                                    id={`slot-${slot.id.toString()}`}
-                                                    name="timeline-slot"
-                                                    type="radio"
-                                                    disabled={
-                                                        mutationsDisabled ||
-                                                        disabled
-                                                    }
-                                                    checked={isSelected}
-                                                    onChange={(e) => {
-                                                        const p = turnPlayer
-                                                        if (
-                                                            !p ||
-                                                            p.slots.length === 0
-                                                        )
-                                                            return
-                                                        const s = p.slots.find(
-                                                            (s) =>
-                                                                s.id ===
-                                                                parseInt(
-                                                                    e.target
-                                                                        .value,
-                                                                    10,
-                                                                ),
-                                                        ) as Slot
+                                            <input
+                                                className="timeline-slot__input"
+                                                value={slot.id.toString()}
+                                                key={`slot-${slot.id.toString()}`}
+                                                id={`slot-${slot.id.toString()}`}
+                                                name="timeline-slot"
+                                                type="radio"
+                                                disabled={
+                                                    mutationsDisabled ||
+                                                    disabled
+                                                }
+                                                checked={isSelected}
+                                                onChange={(e) => {
+                                                    const p = turnPlayer
+                                                    if (
+                                                        !p ||
+                                                        p.slots.length === 0
+                                                    )
+                                                        return
+                                                    const s = p.slots.find(
+                                                        (s) =>
+                                                            s.id ===
+                                                            parseInt(
+                                                                e.target.value,
+                                                                10,
+                                                            ),
+                                                    ) as Slot
 
-                                                        EventManager.publish(
-                                                            Events.slotSelected,
-                                                            {
-                                                                unavailable: false,
-                                                                slot: s,
-                                                                from_year:
-                                                                    p.slots[0]
-                                                                        .to_year,
-                                                                to_year:
-                                                                    p.slots[
-                                                                        p.slots
-                                                                            .length -
-                                                                            1
-                                                                    ].from_year,
-                                                                slot_count:
+                                                    EventManager.publish(
+                                                        Events.slotSelected,
+                                                        {
+                                                            unavailable: false,
+                                                            slot: s,
+                                                            from_year:
+                                                                p.slots[0]
+                                                                    .to_year,
+                                                            to_year:
+                                                                p.slots[
                                                                     p.slots
-                                                                        .length,
-                                                            } satisfies SlotSelectedData,
-                                                        )
-                                                        setSelectedKeySlot(
-                                                            e.target.value,
-                                                        )
-                                                    }}
-                                                    aria-label={`${text}. ${
-                                                        occupiedBy
-                                                            ? t("occupiedBy", {
-                                                                  player: occupiedBy.name,
-                                                              })
-                                                            : isSelected
-                                                              ? t("selected")
-                                                              : t("available")
-                                                    }`}
-                                                    style={
-                                                        disabled
-                                                            ? {
-                                                                  pointerEvents:
-                                                                      "none",
-                                                              }
-                                                            : {}
-                                                    }
-                                                />
-                                                <label
-                                                    className="timeline-slot__target"
-                                                    htmlFor={`slot-${slot.id.toString()}`}
+                                                                        .length -
+                                                                        1
+                                                                ].from_year,
+                                                            slot_count:
+                                                                p.slots.length,
+                                                        } satisfies SlotSelectedData,
+                                                    )
+                                                    setSelectedKeySlot(
+                                                        e.target.value,
+                                                    )
+                                                }}
+                                                aria-label={accessibleName}
+                                            />
+                                            <label
+                                                className="timeline-slot__target"
+                                                htmlFor={`slot-${slot.id.toString()}`}
+                                            >
+                                                <span
+                                                    className="timeline-slot__marker"
+                                                    aria-hidden="true"
                                                 >
-                                                    <span
-                                                        className="timeline-slot__marker"
-                                                        aria-hidden="true"
-                                                    >
-                                                        {isSelected ? "✓" : "♪"}
-                                                    </span>
-                                                    <span className="timeline-slot__range">
-                                                        {text}
-                                                    </span>
-                                                    <span className="timeline-slot__state">
-                                                        {occupiedBy
-                                                            ? t("occupiedBy", {
-                                                                  player: occupiedBy.name,
-                                                              })
-                                                            : isSelected
-                                                              ? t("selected")
-                                                              : t("available")}
-                                                    </span>
-                                                </label>
-                                            </div>
-                                        </OverlayTrigger>
+                                                    {isSelected ? "✓" : "♪"}
+                                                </span>
+                                                <span className="timeline-slot__range">
+                                                    {text}
+                                                </span>
+                                                <span className="timeline-slot__state">
+                                                    {description}
+                                                </span>
+                                            </label>
+                                        </TimelineSlotCard>
                                         {slot.to_year !== 0 ? (
                                             <div
                                                 className="timeline-year"
@@ -669,6 +629,7 @@ export default function SlotSelector({
                     ) : null}
                     <div className="round-action-bar">
                         <Button
+                            className="tw:min-h-12 tw:wrap-anywhere"
                             disabled={
                                 mutationsDisabled ||
                                 guessSubmitted ||

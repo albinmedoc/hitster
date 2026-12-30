@@ -15,15 +15,12 @@ import {
     useRef,
     useState,
 } from "react"
-import Button from "react-bootstrap/Button"
-import ButtonGroup from "react-bootstrap/ButtonGroup"
-import Dropdown from "react-bootstrap/Dropdown"
-import DropdownButton from "react-bootstrap/DropdownButton"
 import { Trans, useTranslation } from "react-i18next"
 import { Link, useLoaderData, useNavigate } from "react-router"
 import { titleCase } from "title-case"
 import { useImmer } from "use-immer"
 import PageShell from "../components/page-shell"
+import { Button } from "../components/ui/controls"
 import { useContext } from "../context"
 import {
     Game as GameEntity,
@@ -57,9 +54,11 @@ import AddLocalPlayerScreen from "./game/add-local-player"
 import GameEndScreen from "./game/end-screen"
 import GameActions from "./game/game-actions"
 import GameHeader from "./game/game-header"
+import "./game/game-room.css"
 import { deriveGameRoomState, deriveGameRoundState } from "./game/game-state"
 import { HitPlayer } from "./game/hit-player"
 import LeaveGameQuestion from "./game/leave-game-question"
+import LocalClaimDisclosure from "./game/local-claim-disclosure"
 import PlayersModal, { type PlayerFocusRequest } from "./game/players-modal"
 import ReplaceClipDialog from "./game/replace-clip-dialog"
 import RoundPanel from "./game/round-panel"
@@ -164,17 +163,15 @@ export default function Game() {
         [openPlayers, setPlayerFocusRequest],
     )
 
-    useEffect(() => {
-        if (showPlayers || !playersOpener.current) return
+    const restorePlayersFocus = useCallback(() => {
         const opener = playersOpener.current
         playersOpener.current = null
-        // Players has no exit animation. Wait for its unmount/focus-trap cleanup,
-        // and only restore lost focus, never focus another control has acquired.
+        // The overlay's focus scope has released; don't disturb a new owner.
         if (document.activeElement !== document.body) return
-        if (opener.isConnected) opener.focus()
+        if (opener?.isConnected) opener.focus()
         if (document.activeElement === document.body)
             playersButton.current?.focus()
-    }, [showPlayers])
+    }, [])
 
     const joinOrLeaveGame = useCallback(async () => {
         if (!mutationsAllowed()) return
@@ -835,6 +832,7 @@ export default function Game() {
                             isCreator={roomState.isCreator}
                             hasActiveTurn={game.state !== GameState.Open}
                             focusRequest={playerFocusRequest}
+                            onExit={restorePlayersFocus}
                             onHide={() => {
                                 setShowPlayers(false)
                                 setPlayerFocusRequest(null)
@@ -1038,12 +1036,13 @@ export default function Game() {
                             />
                         }
                         actions={
-                            <div className="round-actions">
+                            <div className="round-actions tw:grid tw:grid-cols-[minmax(0,1fr)] tw:gap-2.5 tw:[&>button]:min-h-12 tw:[&>button]:w-full tw:[&>button]:wrap-anywhere">
                                 {user?.permissions.write_issues &&
                                 game.state !== GameState.Open &&
                                 game.hit !== null ? (
                                     <>
                                         <Button
+                                            variant="secondary"
                                             disabled={reconnecting}
                                             onClick={() =>
                                                 mutationsAllowed() &&
@@ -1062,7 +1061,7 @@ export default function Game() {
                                     </>
                                 ) : null}
                                 <Button
-                                    className="me-2"
+                                    variant="secondary"
                                     disabled={reconnecting || !canSkip()}
                                     aria-keyshortcuts={
                                         canSkip() ? t("skipHitShortcut") : ""
@@ -1090,7 +1089,7 @@ export default function Game() {
                                 </Button>
                                 {game.mode !== GameMode.Local ? (
                                     <Button
-                                        className="me-2"
+                                        variant="secondary"
                                         disabled={
                                             reconnecting ||
                                             !canClaim(
@@ -1114,37 +1113,30 @@ export default function Game() {
                                               : t("cannotClaimHit")}
                                     </Button>
                                 ) : (
-                                    <DropdownButton
-                                        as={ButtonGroup}
-                                        title={
+                                    <LocalClaimDisclosure
+                                        label={
                                             game.players.every((p) =>
                                                 canClaim(p),
                                             )
                                                 ? t("claimHit")
                                                 : t("cannotClaimHit")
                                         }
-                                        className="me-2"
                                         disabled={
+                                            backgroundBlocked ||
                                             reconnecting ||
                                             game.players.every(
                                                 (p) => !canClaim(p),
                                             )
                                         }
-                                    >
-                                        {game.players.map((p) => (
-                                            <Dropdown.Item
-                                                as="button"
-                                                eventKey={p.id}
-                                                key={p.id}
-                                                disabled={
-                                                    reconnecting || !canClaim(p)
-                                                }
-                                                onClick={() => claimHit(p.id)}
-                                            >
-                                                {p.name}
-                                            </Dropdown.Item>
-                                        ))}
-                                    </DropdownButton>
+                                        choices={game.players.map((player) => ({
+                                            id: player.id,
+                                            name: player.name,
+                                            disabled:
+                                                reconnecting ||
+                                                !canClaim(player),
+                                        }))}
+                                        onClaim={claimHit}
+                                    />
                                 )}
                             </div>
                         }

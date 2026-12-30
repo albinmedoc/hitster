@@ -1,8 +1,7 @@
-import { useMemo, useState } from "react"
-import Button from "react-bootstrap/Button"
-import Form from "react-bootstrap/Form"
-import Modal from "react-bootstrap/Modal"
+import { useId, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { Button, Field, Input } from "../../components/ui/controls"
+import { Dialog } from "../../components/ui/overlays"
 import type { Game } from "../../entities"
 import GameService from "../../services/games.service"
 
@@ -18,41 +17,47 @@ export default function AddLocalPlayer({
     const gameService = useMemo(() => new GameService(), [])
     const { t } = useTranslation()
     const [name, setName] = useState("")
+    const formId = useId()
+    const nameInput = useRef<HTMLInputElement>(null)
 
     return (
-        <Modal show={show} onHide={onHide}>
-            <Modal.Header closeButton closeLabel={t("close")}>
-                <Modal.Title>{t("addPlayer")}</Modal.Title>
-            </Modal.Header>
-            <Modal.Body>
-                <h2 className="h4">{t("addPlayer")}</h2>
-                <Form>
-                    <Form.Group
-                        className="mb-2"
-                        controlId="formLocalPlayerName"
-                    >
-                        <Form.Label>{t("name")}</Form.Label>
-                        <Form.Control
-                            type="input"
-                            placeholder={t("name")}
+        <Dialog
+            open={show}
+            onClose={onHide}
+            title={t("addPlayer")}
+            closeLabel={t("close")}
+            onOpen={() => nameInput.current?.focus()}
+            footer={
+                <Button form={formId} type="submit" disabled={name === ""}>
+                    {t("addPlayer")}
+                </Button>
+            }
+        >
+            <form
+                id={formId}
+                onSubmit={async (event) => {
+                    event.preventDefault()
+                    if (name === "") return
+                    await gameService.addPlayer(game.id, name)
+                    onHide()
+                }}
+            >
+                <Field id="formLocalPlayerName" label={t("name")}>
+                    {(attrs) => (
+                        <Input
+                            {...attrs}
+                            ref={nameInput}
+                            name="name"
+                            type="text"
+                            required
                             value={name}
-                            onChange={(e) => setName(e.currentTarget.value)}
+                            onChange={(event) =>
+                                setName(event.currentTarget.value)
+                            }
                         />
-                    </Form.Group>
-                    <Button
-                        type="submit"
-                        variant="primary"
-                        disabled={name === ""}
-                        onClick={async (e) => {
-                            e.preventDefault()
-                            await gameService.addPlayer(game.id, name)
-                            onHide()
-                        }}
-                    >
-                        {t("addPlayer")}
-                    </Button>
-                </Form>
-            </Modal.Body>
-        </Modal>
+                    )}
+                </Field>
+            </form>
+        </Dialog>
     )
 }
