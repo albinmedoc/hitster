@@ -1,5 +1,6 @@
 import gitVersion from "@corteks/gitversion"
 import ViteYaml from "@modyfi/vite-plugin-yaml"
+import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react-swc"
 import { defineConfig } from "vite"
 import checker from "vite-plugin-checker"
@@ -30,6 +31,7 @@ export default defineConfig(async () => {
             css: true,
         },
         plugins: [
+            tailwindcss(),
             ViteYaml(),
             react(),
             checker({

@@ -91,8 +91,9 @@ body:has(.game-page) {
     min-width: 0;
 }
 
-/* Keep game notifications below the Bootstrap modal backdrop (1050). */
-body:has(.game-page):has(.modal[aria-modal="true"]) .Toastify__toast-container {
+/* Keep notifications below the active overlay so they cannot intercept its controls. */
+body:has(.game-page):has(.modal[aria-modal="true"]) .Toastify__toast-container,
+body:has([data-ui-overlay]) .Toastify__toast-container {
     z-index: 1049;
 }
 

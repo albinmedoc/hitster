@@ -6,7 +6,7 @@ import Spinner from "react-bootstrap/Spinner"
 import { useCookies } from "react-cookie"
 import { useTranslation } from "react-i18next"
 import { Outlet } from "react-router"
-import usePrefersColorScheme from "use-prefers-color-scheme"
+
 import AppShell from "./components/app-shell"
 import type { Context } from "./context"
 import {
@@ -29,6 +29,7 @@ import WelcomeModal from "./modals/welcome"
 import Navigation from "./navigation"
 import NotificationPlayer from "./notification-player"
 import SfxPlayer from "./sfx-player"
+import { useAppTheme } from "./theme"
 import { refreshUserAuth } from "./user-auth"
 
 function parseCookieUser(cookieUser: unknown): User | null {
@@ -57,9 +58,9 @@ export default function Layout() {
     const user = useMemo(() => parseCookieUser(cookieUser), [cookieUser])
     const userId = user?.id
     const userValidUntil = user?.valid_until.getTime() ?? null
-    const [colorScheme] = useLocalStorage("colorScheme", "auto")
+    useAppTheme()
     const [welcome, setWelcome] = useLocalStorage("welcome")
-    const prefersColorScheme = usePrefersColorScheme()
+
     const [error, setError] = useState<string | undefined>(undefined)
     const hasValidatedStartupAuth = useRef(false)
 
@@ -139,13 +140,7 @@ export default function Layout() {
 
     useEffect(() => {
         document.documentElement.lang = language
-        document.documentElement.dataset.bsTheme =
-            colorScheme !== "auto"
-                ? colorScheme
-                : prefersColorScheme === "dark"
-                  ? "dark"
-                  : "light"
-    }, [language, colorScheme, prefersColorScheme])
+    }, [language])
 
     if (user === null) {
         return (

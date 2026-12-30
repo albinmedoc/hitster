@@ -32,7 +32,7 @@ export const useRevalidateOnInterval = ({
 }
 
 const visibleOverlaySelector =
-    '.modal[aria-modal="true"], .modal.show, .modal.showing, .offcanvas.show, .offcanvas.showing, .offcanvas.hiding'
+    '[data-ui-overlay], .modal[aria-modal="true"], .modal.show, .modal.showing, .offcanvas.show, .offcanvas.showing, .offcanvas.hiding'
 
 const hasVisibleOverlay = (ignoredSelector?: string): boolean =>
     Array.from(
