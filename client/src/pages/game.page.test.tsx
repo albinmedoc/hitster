@@ -1637,6 +1637,8 @@ describe("Players dialog", () => {
 })
 
 describe("Start game from the lobby", () => {
+    const clip = "00000000-0000-4000-8000-000000000020"
+
     function openLobby() {
         const room = game(GameState.Open)
         room.players.push(
@@ -1680,6 +1682,216 @@ describe("Start game from the lobby", () => {
         )
         expect(screen.getByRole("button", { name: "Stop game" })).toBeEnabled()
         expect(screen.queryByText("Starting game…")).not.toBeInTheDocument()
+    })
+
+    it("recovers a successful start when the open stream misses Guessing", async () => {
+        vi.useFakeTimers()
+        try {
+            const room = openLobby()
+            const [stream] = MockEventSource.instances
+            stream.emit("open", {})
+            const start = screen.getByRole("button", { name: "Start game" })
+            let reply!: (game: GameEntity) => void
+            testState.get.mockReturnValueOnce(
+                new Promise((resolve) => (reply = resolve)),
+            )
+            await act(async () => start.click())
+            expect(testState.get).not.toHaveBeenCalled()
+            await act(async () => vi.advanceTimersByTimeAsync(1000))
+            expect(testState.get).toHaveBeenCalledExactlyOnceWith(
+                room.id,
+                expect.any(AbortSignal),
+            )
+            expect(start).toBeDisabled()
+            pressShortcut("alt + shift + s")
+            expect(testState.start).toHaveBeenCalledExactlyOnceWith(room.id)
+            const running = {
+                ...room,
+                state: GameState.Guessing,
+                clip_id: clip,
+            }
+            await act(async () => reply(running))
+            expect(
+                screen.getByRole("button", { name: "Stop game" }),
+            ).toBeEnabled()
+            expect(screen.queryByText("Starting game…")).not.toBeInTheDocument()
+            expect(testState.hitPlayerProps?.src).toBe(
+                `/api/games/${room.id}/hit?clip_id=${clip}`,
+            )
+
+            // A delayed copy of the transition must not replace the newer roster.
+            stream.emit("change_state", {
+                state: GameState.Guessing,
+                clip_id: clip,
+                players: room.players.slice(0, 2),
+            })
+            expect(
+                screen.getByRole("button", { name: "Players (3)" }),
+            ).toBeVisible()
+            expect(testState.hitPlayerProps?.src).toBe(
+                `/api/games/${room.id}/hit?clip_id=${clip}`,
+            )
+            expect(MockEventSource.instances).toEqual([stream])
+            expect(stream.close).not.toHaveBeenCalled()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it.each(["before", "during"])(
+        "keeps the SSE transition received %s the fallback read",
+        async (timing) => {
+            vi.useFakeTimers()
+            try {
+                const room = openLobby()
+                const [stream] = MockEventSource.instances
+                let reply!: (game: GameEntity) => void
+                testState.get.mockReturnValueOnce(
+                    new Promise((resolve) => (reply = resolve)),
+                )
+                await act(async () =>
+                    screen.getByRole("button", { name: "Start game" }).click(),
+                )
+                if (timing === "during") {
+                    await act(async () => vi.advanceTimersByTimeAsync(1000))
+                    expect(testState.get).toHaveBeenCalledOnce()
+                }
+                stream.emit("change_state", {
+                    state: GameState.Guessing,
+                    clip_id: clip,
+                    players: room.players,
+                })
+                if (timing === "during") {
+                    expect(testState.get.mock.calls[0][1].aborted).toBe(true)
+                    await act(async () =>
+                        reply({ ...room, state: GameState.Open }),
+                    )
+                }
+                await act(async () => vi.advanceTimersByTimeAsync(7000))
+                expect(testState.get).toHaveBeenCalledTimes(
+                    timing === "during" ? 1 : 0,
+                )
+                expect(
+                    screen.getByRole("button", { name: "Stop game" }),
+                ).toBeEnabled()
+                expect(testState.hitPlayerProps?.src).toBe(
+                    `/api/games/${room.id}/hit?clip_id=${clip}`,
+                )
+            } finally {
+                vi.useRealTimers()
+            }
+        },
+    )
+
+    it("does not overwrite a roster event that arrives during the fallback read", async () => {
+        vi.useFakeTimers()
+        try {
+            const room = openLobby()
+            let reply!: (game: GameEntity) => void
+            const guest = {
+                ...player("00000000-0000-4000-8000-000000000004"),
+                creator: false,
+            }
+            const running = {
+                ...room,
+                state: GameState.Guessing,
+                clip_id: clip,
+            }
+            testState.get
+                .mockReturnValueOnce(
+                    new Promise((resolve) => (reply = resolve)),
+                )
+                .mockResolvedValueOnce({
+                    ...running,
+                    players: [...room.players, guest],
+                })
+            await act(async () =>
+                screen.getByRole("button", { name: "Start game" }).click(),
+            )
+            await act(async () => vi.advanceTimersByTimeAsync(1000))
+            expect(testState.get).toHaveBeenCalledOnce()
+            MockEventSource.instances[0].emit("join", { players: [guest] })
+            await act(async () => reply(running))
+            expect(
+                screen.getByRole("button", { name: "Players (4)" }),
+            ).toBeVisible()
+            expect(
+                screen.getByRole("button", { name: "Start game" }),
+            ).toBeDisabled()
+            await act(async () => vi.advanceTimersByTimeAsync(1000))
+            expect(testState.get).toHaveBeenCalledTimes(2)
+            expect(
+                screen.getByRole("button", { name: "Players (4)" }),
+            ).toBeVisible()
+            expect(
+                screen.getByRole("button", { name: "Stop game" }),
+            ).toBeEnabled()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it("keeps Start guarded through stalled, failed, and wrong-room reads until a fresh Open snapshot", async () => {
+        vi.useFakeTimers()
+        try {
+            const room = openLobby()
+            testState.get
+                .mockReturnValueOnce(new Promise(() => {}))
+                .mockRejectedValueOnce(new Error("offline"))
+                .mockResolvedValueOnce({ ...room, id: "another-room" })
+                .mockResolvedValueOnce(room)
+            const start = screen.getByRole("button", { name: "Start game" })
+            await act(async () => start.click())
+            await act(async () => vi.advanceTimersByTimeAsync(7000))
+            expect(testState.get).toHaveBeenCalledTimes(2)
+            expect(testState.get.mock.calls[0][1].aborted).toBe(true)
+            expect(start).toBeDisabled()
+            pressShortcut("alt + shift + s")
+            expect(testState.start).toHaveBeenCalledExactlyOnceWith(room.id)
+            await act(async () => vi.advanceTimersByTimeAsync(1000))
+            expect(testState.get).toHaveBeenCalledTimes(3)
+            expect(start).toBeDisabled()
+            await act(async () => vi.advanceTimersByTimeAsync(1000))
+            expect(testState.get).toHaveBeenCalledTimes(4)
+            expect(start).toBeEnabled()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it("hands a pending start to reconnect without keeping a second read alive", async () => {
+        vi.useFakeTimers()
+        try {
+            const room = openLobby()
+            const [stream] = MockEventSource.instances
+            let reply!: (game: GameEntity) => void
+            testState.get
+                .mockReturnValueOnce(
+                    new Promise((resolve) => (reply = resolve)),
+                )
+                .mockResolvedValueOnce({
+                    ...room,
+                    state: GameState.Guessing,
+                    clip_id: clip,
+                })
+            await act(async () =>
+                screen.getByRole("button", { name: "Start game" }).click(),
+            )
+            await act(async () => vi.advanceTimersByTimeAsync(1000))
+            expect(testState.get).toHaveBeenCalledOnce()
+            stream.emit("error", {})
+            expect(testState.get.mock.calls[0][1].aborted).toBe(true)
+            stream.emit("open", {})
+            await act(async () => reply(room))
+            await act(async () => vi.advanceTimersByTimeAsync(7000))
+            expect(testState.get).toHaveBeenCalledTimes(2)
+            expect(
+                screen.getByRole("button", { name: "Stop game" }),
+            ).toBeEnabled()
+            expect(MockEventSource.instances).toEqual([stream])
+        } finally {
+            vi.useRealTimers()
+        }
     })
 
     it("re-enables Start and reports the server error when verification fails", async () => {
@@ -1793,6 +2005,37 @@ describe("Play again", () => {
         await userEvent.click(button)
         expect(results.queryByRole("alert")).toBeNull()
         expect(testState.start).toHaveBeenCalledTimes(2)
+    })
+
+    it("closes pending results when a successful rematch's start event is missing on the open stream", async () => {
+        vi.useFakeTimers()
+        try {
+            const { room, stream, results } = finishGame(GameMode.Public)
+            const clip = "00000000-0000-4000-8000-000000000020"
+            testState.get.mockResolvedValueOnce({
+                ...room,
+                state: GameState.Confirming,
+                clip_id: clip,
+            })
+            const button = results.getByRole("button", { name: "Play again" })
+            await act(async () => button.click())
+            expect(button).toBeDisabled()
+            await act(async () => vi.advanceTimersByTimeAsync(1000))
+            expect(testState.get).toHaveBeenCalledExactlyOnceWith(
+                room.id,
+                expect.any(AbortSignal),
+            )
+            expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+            expect(
+                screen.getByRole("button", { name: "Stop game" }),
+            ).toBeEnabled()
+            expect(testState.hitPlayerProps?.src).toBe(
+                `/api/games/${room.id}/hit?clip_id=${clip}`,
+            )
+            expect(MockEventSource.instances).toEqual([stream])
+        } finally {
+            vi.useRealTimers()
+        }
     })
 
     it("closes pending results when reconnect recovers a rematch without its start event", async () => {
