@@ -1,58 +1,56 @@
 import EventManager from "@lomray/event-manager"
-import { useEffect, useMemo, useState } from "react"
-import Button from "react-bootstrap/Button"
-import Form from "react-bootstrap/Form"
-import Modal from "react-bootstrap/Modal"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { Button, Field, Textarea } from "../components/ui/controls"
+import { Dialog } from "../components/ui/overlays"
 import { useContext } from "../context"
 import { Events } from "../events"
 import HitService from "../services/hits.service"
 import { getErrorMessage } from "../utils"
 
-export default function ReportHitIssueModal({
-    show,
-    hitId,
-    onHide,
-    onSubmitted,
-}: {
+type ReportProps = {
     show: boolean
     hitId: string
     onHide: () => void
     onSubmitted?: () => void
-}) {
+}
+
+export default function ReportHitIssueModal({ show, ...props }: ReportProps) {
+    return show ? <ReportIssue key={props.hitId} {...props} /> : null
+}
+
+function ReportIssue({
+    hitId,
+    onHide,
+    onSubmitted,
+}: Omit<ReportProps, "show">) {
     const { t } = useTranslation()
-    const { user, showError } = useContext()
+    const { user } = useContext()
     const hitService = useMemo(() => new HitService(), [])
+    const formId = useId()
+    const messageInput = useRef<HTMLTextAreaElement>(null)
     const [message, setMessage] = useState("")
+    const [submissionError, setSubmissionError] = useState("")
     const [submitting, setSubmitting] = useState(false)
     const [altchaVerified, setAltchaVerified] = useState(false)
 
     useEffect(() => {
-        import("altcha")
-
-        // Listen for Altcha verification
-        const interval = setInterval(() => {
-            const widget = document.querySelector("altcha-widget")
-            if (widget) {
-                widget.addEventListener("statechange", (e) => {
-                    // @ts-expect-error event type not typed
-                    if (e.detail.state === "verified") {
-                        setAltchaVerified(true)
-                    }
-                })
-                clearInterval(interval)
-            }
-        }, 100)
-
-        return () => clearInterval(interval)
-    }, [setAltchaVerified])
-
-    useEffect(() => {
-        if (!show) return
-
+        void import("altcha")
         EventManager.publish(Events.popup)
-        setMessage("")
-    }, [show, setMessage])
+    }, [])
+
+    const bindAltcha = useCallback((container: HTMLDivElement | null) => {
+        const widget = container?.querySelector("altcha-widget")
+        if (!widget) return
+        const update = (event: Event) => {
+            setAltchaVerified(
+                (event as CustomEvent<{ state: string }>).detail.state ===
+                    "verified",
+            )
+        }
+        widget.addEventListener("statechange", update)
+        return () => widget.removeEventListener("statechange", update)
+    }, [])
 
     const canSubmit =
         user?.permissions.write_issues === true &&
@@ -61,67 +59,84 @@ export default function ReportHitIssueModal({
         !submitting
 
     return (
-        <Modal
-            show={show}
-            onHide={onHide}
-            fullscreen="sm-down"
-            centered
-            dialogClassName="modal-support"
-            contentClassName="modal-scroll-safe"
+        <Dialog
+            open
+            title={t("reportIssue")}
+            onClose={() => {
+                if (!submitting) onHide()
+            }}
+            closeLabel={submitting ? undefined : t("close")}
+            dismissOnEscape={!submitting}
+            dismissOnBackdrop={!submitting}
+            onOpen={() => messageInput.current?.focus()}
+            footer={
+                <Button form={formId} type="submit" disabled={!canSubmit}>
+                    {submitting ? t("submitting") : t("submitIssue")}
+                </Button>
+            }
         >
-            <Modal.Header closeButton closeLabel={t("close")}>
-                <Modal.Title>{t("reportIssue")}</Modal.Title>
-            </Modal.Header>
-            <Modal.Body>
-                <Form
-                    id="reportIssueForm"
-                    onSubmit={(e) => {
-                        e.preventDefault()
-                    }}
-                >
-                    <Form.Group className="mb-3">
-                        <Form.Label>{t("issueMessageLabel")}</Form.Label>
-                        <Form.Control
-                            as="textarea"
+            <form
+                id={formId}
+                className="tw:grid tw:min-w-0 tw:gap-4"
+                onSubmit={async (event) => {
+                    event.preventDefault()
+                    if (!canSubmit) return
+                    const token = new FormData(event.currentTarget).get(
+                        "altchaToken",
+                    )
+                    if (typeof token !== "string" || token === "") return
+                    setSubmitting(true)
+                    setSubmissionError("")
+                    try {
+                        await hitService.createIssue(
+                            hitId,
+                            message.trim(),
+                            token,
+                        )
+                        onSubmitted?.()
+                        onHide()
+                    } catch (error) {
+                        setSubmissionError(getErrorMessage(error))
+                    } finally {
+                        setSubmitting(false)
+                    }
+                }}
+            >
+                {submissionError && (
+                    <p
+                        role="alert"
+                        className="tw:m-0! tw:wrap-anywhere tw:text-danger"
+                    >
+                        {submissionError}
+                    </p>
+                )}
+                <Field label={t("issueMessageLabel")}>
+                    {(attrs) => (
+                        <Textarea
+                            {...attrs}
+                            name="message"
+                            required
+                            ref={messageInput}
                             rows={4}
                             value={message}
                             placeholder={t("issueMessagePlaceholder")}
-                            onChange={(e) => setMessage(e.currentTarget.value)}
+                            onChange={(event) =>
+                                setMessage(event.currentTarget.value)
+                            }
                         />
-                    </Form.Group>
+                    )}
+                </Field>
+                <div
+                    ref={bindAltcha}
+                    className="tw:min-w-0 tw:[&>altcha-widget]:block tw:[&>altcha-widget]:max-w-full"
+                >
                     <altcha-widget
                         challengeurl="/api/altcha"
                         name="altchaToken"
                         auto="onfocus"
                     />
-                    <Button
-                        disabled={!canSubmit}
-                        onClick={async () => {
-                            if (!canSubmit) return
-                            setSubmitting(true)
-                            try {
-                                const token =
-                                    document.forms.namedItem("reportIssueForm")
-                                        ?.altchaToken.value
-                                await hitService.createIssue(
-                                    hitId,
-                                    message.trim(),
-                                    token,
-                                )
-                                setMessage("")
-                                onSubmitted?.()
-                                onHide()
-                            } catch (e) {
-                                showError(getErrorMessage(e))
-                            } finally {
-                                setSubmitting(false)
-                            }
-                        }}
-                    >
-                        {submitting ? t("submitting") : t("submitIssue")}
-                    </Button>
-                </Form>
-            </Modal.Body>
-        </Modal>
+                </div>
+            </form>
+        </Dialog>
     )
 }
