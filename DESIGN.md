@@ -69,7 +69,7 @@ Use system sans-serif; do not download fonts. Keep headings compact, labels clea
 
 ## Layout
 
-A tap target should be at least 44 by 44 CSS pixels. Prefer one consistent primary action for each task. Keep the dialog body scrollable between separately reachable header and footer actions. Verify the 320px layout and a wide desktop viewport.
+A tap target should be at least 44 by 44 CSS pixels. Prefer one consistent primary action for each task. Keep the dialog body scrollable between separately reachable header and footer actions. Verify the 320px layout with a classic scrollbar as well as a wide desktop viewport. Keep horizontal scrolling local to components such as timelines and data tables.
 
 ## Elevation & Depth
 
@@ -86,6 +86,7 @@ Use the common `Button`, `Input`, `Field`, `Dialog` and `Drawer` primitives. Kee
 ## Do's and Don'ts
 
 - Use semantic `tw:` token utilities so a screen does not need its own light and dark colors.
+- Tailwind Preflight resets native styles. Set heading hierarchy, list markers and control appearance explicitly.
 - Keep explicit user theme preferences and honor the system preference when none is set.
 - Do not use muted text for disabled-state semantics; use native `disabled` where appropriate.
 - Do not stack unrelated modal scopes or reintroduce Bootstrap wrappers.

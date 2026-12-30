@@ -29,7 +29,7 @@ function subscribeToPreference(update: () => void) {
 }
 
 function setPreference(preference: ThemePreference) {
-    // Keep Settings and previously saved preferences compatible during migration.
+    // Keep previously saved preferences compatible.
     const newValue = JSON.stringify(
         preference === "system" ? "auto" : preference,
     )
@@ -72,8 +72,6 @@ export function useAppTheme(): ResolvedTheme {
     const theme = preference === "system" ? systemTheme : preference
     useLayoutEffect(() => {
         document.documentElement.dataset.theme = theme
-        // Remove after the final Bootstrap stylesheet and selectors are gone.
-        document.documentElement.dataset.bsTheme = theme
     }, [theme])
     return theme
 }

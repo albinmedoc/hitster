@@ -109,7 +109,7 @@ export default function Navigation({ user }: { user: User | null }) {
                 aria-label={t("navigation")}
                 className="tw:border-0 tw:border-b tw:border-solid tw:border-line tw:bg-surface tw:text-ink"
             >
-                <div className="tw:mx-auto tw:flex tw:min-w-0 tw:max-w-7xl tw:items-center tw:gap-3 tw:px-4 tw:py-2 tw:sm:px-6">
+                <div className="tw:relative tw:mx-auto tw:flex tw:min-w-0 tw:max-w-7xl tw:items-center tw:gap-3 tw:px-4 tw:py-2 tw:sm:px-6">
                     <NavLink
                         to="/"
                         className="tw:ui-focus tw:inline-flex tw:min-h-target tw:shrink-0 tw:items-center tw:gap-2 tw:rounded-control tw:text-xl tw:font-bold tw:tracking-tight tw:text-ink! tw:no-underline!"
@@ -144,7 +144,7 @@ export default function Navigation({ user }: { user: User | null }) {
                         )}
                         <div
                             ref={statusDisclosure}
-                            className="tw:relative tw:shrink-0"
+                            className="tw:shrink-0"
                             onKeyDown={(event) => {
                                 if (event.key === "Escape" && showHitsStatus) {
                                     event.preventDefault()
@@ -171,7 +171,7 @@ export default function Navigation({ user }: { user: User | null }) {
                             <div
                                 id="hits-status-popover"
                                 hidden={!showHitsStatus}
-                                className="tw:absolute tw:top-full tw:-right-11 tw:z-10 tw:mt-2 tw:w-[min(21rem,calc(100vw_-_2rem))] tw:rounded-panel tw:border tw:border-solid tw:border-line tw:bg-surface tw:p-4 tw:shadow-panel"
+                                className="tw:absolute tw:top-full tw:right-4 tw:z-10 tw:mt-2 tw:w-[calc(100%_-_2rem)] tw:max-w-[21rem] tw:rounded-panel tw:border tw:border-solid tw:border-line tw:bg-surface tw:p-4 tw:shadow-panel tw:sm:right-6"
                             >
                                 <h2 className="tw:mb-1! tw:text-base! tw:font-semibold">
                                     {statusTitle}

@@ -21,10 +21,12 @@ function contrast(a: string, b: string) {
 }
 
 describe("Tailwind migration CSS", () => {
-    it("loads Tailwind through Vite without installing the global reset", () => {
+    it("compiles Tailwind Preflight into the base layer", () => {
         expect(compiled).toContain("tailwindcss v4.3.5")
         expect(compiled).not.toContain("@theme")
-        expect(compiled).not.toContain("::file-selector-button")
+        expect(compiled).toMatch(
+            /@layer base\s*\{[\s\S]*?::file-selector-button\s*\{\s*box-sizing: border-box/,
+        )
         expect(compiled).not.toContain('@import "tailwindcss/')
     })
 

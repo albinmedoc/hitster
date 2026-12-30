@@ -457,7 +457,7 @@ export default function SlotSelector({
                     >
                         {action === PlayerState.Intercepting ? (
                             <Choice
-                                className="timeline-opt-out tw:mb-3 tw:flex! tw:min-h-12 tw:cursor-pointer tw:rounded-control tw:border tw:border-solid tw:border-control! tw:bg-surface-raised! tw:px-3 tw:py-2 tw:wrap-anywhere"
+                                className="timeline-opt-out tw:mb-3 tw:min-h-12 tw:cursor-pointer tw:rounded-control tw:border tw:border-solid tw:border-control tw:bg-surface-raised tw:px-3 tw:py-2 tw:wrap-anywhere"
                                 label={t("dontIntercept")}
                                 id="slot-0"
                                 key="slot-0"

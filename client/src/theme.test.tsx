@@ -51,10 +51,7 @@ describe("application theme", () => {
         const media = mockSystemTheme(true)
         render(<LayoutTheme />)
         expect(document.documentElement).toHaveAttribute("data-theme", "dark")
-        expect(document.documentElement).toHaveAttribute(
-            "data-bs-theme",
-            "dark",
-        )
+        expect(document.documentElement).not.toHaveAttribute("data-bs-theme")
         media.change(false)
         expect(document.documentElement).toHaveAttribute("data-theme", "light")
     })

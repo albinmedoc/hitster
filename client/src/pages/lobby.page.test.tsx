@@ -368,9 +368,9 @@ describe("Lobby live updates", () => {
             screen.getByRole("button", { name: "Create new game" }),
         )
 
-        const offcanvas = document.createElement("div")
-        offcanvas.className = "offcanvas show"
-        document.body.append(offcanvas)
+        const drawer = document.createElement("div")
+        drawer.dataset.uiOverlay = "drawer"
+        document.body.append(drawer)
         await waitFor(() =>
             expect(routerMocks.bindings.has("alt + shift + r")).toBe(false),
         )
@@ -378,7 +378,7 @@ describe("Lobby live updates", () => {
         pressShortcut("alt + shift + r")
 
         expect(routerMocks.create).not.toHaveBeenCalled()
-        offcanvas.remove()
+        drawer.remove()
     })
 
     it("opens one event source for each initially loaded game", () => {

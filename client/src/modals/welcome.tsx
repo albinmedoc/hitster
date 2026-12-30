@@ -160,7 +160,7 @@ export default function WelcomeModal({
             title={t("welcome")}
             closeLabel={t("close")}
             size="lg"
-            className="welcome-modal"
+            className="tw:max-w-[46rem]"
             footer={
                 <>
                     <Button

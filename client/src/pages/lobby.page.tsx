@@ -74,7 +74,7 @@ function RoomCard({ game }: { game: Game }) {
                 </div>
             </dl>
             <Link
-                className={`${buttonClass(isOpen ? "primary" : "secondary")} tw:mt-auto tw:w-full tw:no-underline! ${isOpen ? "tw:text-on-accent!" : "tw:text-ink!"}`}
+                className={`${buttonClass(isOpen ? "primary" : "secondary")} tw:mt-auto tw:w-full`}
                 to={`/game/${game.id}`}
                 aria-label={`${action} ${game.id}`}
             >
@@ -240,7 +240,7 @@ export function LobbyView({
                 title={t("chooseGame")}
                 description={t("chooseGameDescription")}
                 closeLabel={t("close")}
-                className="create-game-modal tw:border-line! tw:bg-surface!"
+                className="create-game-modal"
                 restoreFocus={false}
                 onClose={() => setDialog(null)}
                 onExit={onPickerExit}

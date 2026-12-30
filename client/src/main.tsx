@@ -1,5 +1,4 @@
 import { HelmetProvider } from "@dr.pogodin/react-helmet"
-import "bootstrap/dist/css/bootstrap.min.css"
 import React from "react"
 import { CookiesProvider } from "react-cookie"
 import ReactDOM from "react-dom/client"

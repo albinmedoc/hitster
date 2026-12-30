@@ -926,12 +926,12 @@ describe("Game join keyboard shortcut", () => {
         expect(testState.join).not.toHaveBeenCalled()
     })
 
-    it("suppresses and restores the join shortcut with an offcanvas overlay", async () => {
+    it("suppresses and restores the join shortcut with a drawer overlay", async () => {
         renderGame()
 
-        const offcanvas = document.createElement("div")
-        offcanvas.className = "offcanvas show"
-        document.body.append(offcanvas)
+        const drawer = document.createElement("div")
+        drawer.dataset.uiOverlay = "drawer"
+        document.body.append(drawer)
         await waitFor(() =>
             expect(testState.bindings.has("alt + shift + j")).toBe(false),
         )
@@ -939,7 +939,7 @@ describe("Game join keyboard shortcut", () => {
         pressJoinShortcut()
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 
-        offcanvas.remove()
+        drawer.remove()
         await waitFor(() =>
             expect(testState.bindings.has("alt + shift + j")).toBe(true),
         )
@@ -1406,9 +1406,9 @@ describe("Players dialog", () => {
             dialog.getByRole("article", { name: "Player Host" }),
         ).toHaveFocus()
 
-        const offcanvas = document.createElement("div")
-        offcanvas.className = "offcanvas show"
-        document.body.append(offcanvas)
+        const drawer = document.createElement("div")
+        drawer.dataset.uiOverlay = "drawer"
+        document.body.append(drawer)
         await waitFor(() =>
             expect(testState.bindings.has("alt + shift + @Digit2")).toBe(false),
         )
@@ -1416,7 +1416,7 @@ describe("Players dialog", () => {
         expect(
             dialog.getByRole("article", { name: "Player Host" }),
         ).toHaveFocus()
-        offcanvas.remove()
+        drawer.remove()
         await actions.click(dialog.getByRole("button", { name: "Close" }))
         await waitFor(() => expect(trigger).toHaveFocus())
         expect(testState.bindings.has("alt + shift + Enter")).toBe(true)

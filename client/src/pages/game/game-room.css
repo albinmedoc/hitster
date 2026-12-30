@@ -80,6 +80,7 @@
         .round-panel__playback,
         .round-panel__timeline,
         .round-panel__actions,
+        .timeline-panel,
         .now-playing
     ) {
     @apply tw:min-w-0 tw:max-w-full;
@@ -117,11 +118,11 @@
 }
 
 .game-page .now-playing .now-playing__artist {
-    @apply tw:font-semibold tw:text-ink!;
+    @apply tw:font-semibold tw:text-ink;
 }
 
 .game-page .now-playing .now-playing__year {
-    @apply tw:font-semibold tw:tabular-nums tw:text-ink!;
+    @apply tw:font-semibold tw:tabular-nums tw:text-ink;
 }
 
 .game-page .now-playing .now-playing__state {
@@ -138,6 +139,10 @@
 
 .game-page :is(.timeline-panel__hint, .timeline-empty) {
     @apply tw:mt-1 tw:mb-3 tw:wrap-anywhere tw:text-muted;
+}
+
+.game-page .timeline-opt-out {
+    @apply tw:flex tw:font-bold;
 }
 
 .game-page .timeline-scroll {

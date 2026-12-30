@@ -1,6 +1,6 @@
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme) prefix(tw);
-/* Add `@import "tailwindcss/preflight.css" layer(base);` only after Bootstrap is removed. */
+@import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities) prefix(tw) source(none);
 @source "./";
 @source not "./**/*.test.*";
@@ -87,11 +87,10 @@
 
 @utility ui-focus {
     &:focus-visible {
-        /* Important while the legacy unlayered :focus-visible rule remains. */
-        outline: 2px solid var(--ui-focus) !important;
-        outline-offset: 3px !important;
+        outline: 2px solid var(--ui-focus);
+        outline-offset: 3px;
         box-shadow:
             0 0 0 3px var(--ui-surface),
-            0 0 0 6px var(--ui-ink) !important;
+            0 0 0 6px var(--ui-ink);
     }
 }
