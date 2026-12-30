@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import i18n from "i18next"
 import { MemoryRouter } from "react-router"
 import { afterEach, describe, expect, it } from "vitest"
+import { Dialog, Drawer } from "./components/ui/overlays"
 import type { User } from "./entities"
 import Navigation from "./navigation"
 
@@ -72,6 +73,69 @@ describe("Navigation", () => {
         expect(trigger).toHaveFocus()
         expect(content).not.toBeVisible()
     })
+
+    it("dismisses Hit status on Escape after tabbing to Main menu without moving focus", async () => {
+        const user = userEvent.setup()
+        const navigation = renderNavigation(makeUser(true))
+        const trigger = screen.getByRole("button", {
+            name: "Hit status: finished",
+        })
+        const menu = screen.getByRole("button", { name: "Main menu" })
+
+        await user.click(trigger)
+        await user.tab()
+        expect(menu).toHaveFocus()
+        expect(trigger).toHaveAttribute("aria-expanded", "true")
+        await user.keyboard("{Escape}")
+        expect(trigger).toHaveAttribute("aria-expanded", "false")
+        expect(menu).toHaveFocus()
+
+        expect(fireEvent.keyDown(menu, { key: "Escape" })).toBe(true)
+        await user.click(trigger)
+        navigation.unmount()
+        expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(true)
+    })
+
+    it.each([
+        ["dialog", Dialog],
+        ["drawer", Drawer],
+    ] as const)(
+        "lets an open %s handle Escape before Hit status",
+        async (kind, Overlay) => {
+            const user = userEvent.setup()
+            const account = makeUser(true)
+            const view = (open: boolean) => (
+                <MemoryRouter>
+                    <Navigation user={account} />
+                    <Overlay
+                        open={open}
+                        title="Room overlay"
+                        closeLabel="Close"
+                        onClose={() => navigation.rerender(view(false))}
+                    />
+                </MemoryRouter>
+            )
+            const navigation = render(view(false))
+            const trigger = screen.getByRole("button", {
+                name: "Hit status: finished",
+            })
+            await user.click(trigger)
+            navigation.rerender(view(true))
+            expect(
+                screen.getByRole("dialog", { name: "Room overlay" }),
+            ).toHaveAttribute("data-ui-overlay", kind)
+
+            await user.keyboard("{Escape}")
+            expect(
+                screen.queryByRole("dialog", { name: "Room overlay" }),
+            ).not.toBeInTheDocument()
+            expect(trigger).toHaveAttribute("aria-expanded", "true")
+            await waitFor(() => expect(trigger).toHaveFocus())
+            await user.keyboard("{Escape}")
+            expect(trigger).toHaveAttribute("aria-expanded", "false")
+        },
+    )
+
     it("organizes shortcut help in a named table with column headers", async () => {
         const user = userEvent.setup()
         renderNavigation(makeUser(true))

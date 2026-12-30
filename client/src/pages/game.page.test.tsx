@@ -1255,6 +1255,57 @@ describe("Game active round composition", () => {
     })
 })
 
+it("navigates eligible local claim choices with arrows without wrapping", async () => {
+    const room = game(GameState.Guessing)
+    room.mode = GameMode.Local
+    room.players[0].tokens = 2
+    const localPlayer = (id: string, name: string) => ({
+        ...player(id),
+        name,
+        creator: false,
+        virtual: true,
+    })
+    const lastId = "00000000-0000-4000-8000-000000000004"
+    room.players.push(
+        localPlayer(outsiderId, "First eligible"),
+        {
+            ...localPlayer(
+                "00000000-0000-4000-8000-000000000003",
+                "Ineligible",
+            ),
+            tokens: 2,
+        },
+        localPlayer(lastId, "Last eligible"),
+    )
+    testState.game = room
+    testState.user = user()
+    const actions = userEvent.setup()
+    renderGame()
+    const trigger = screen.getByRole("button", { name: /claim/i })
+    trigger.focus()
+    await actions.keyboard("{ArrowDown}")
+    expect(trigger).toHaveAttribute("aria-expanded", "true")
+    expect(trigger).toHaveFocus()
+
+    const first = screen.getByRole("button", { name: "First eligible" })
+    const last = screen.getByRole("button", { name: "Last eligible" })
+    expect(screen.getByRole("button", { name: "Ineligible" })).toBeDisabled()
+    await actions.keyboard("{ArrowDown}")
+    expect(first).toHaveFocus()
+    await actions.keyboard("{ArrowUp}")
+    expect(first).toHaveFocus()
+    await actions.keyboard("{ArrowDown}")
+    expect(last).toHaveFocus()
+    await actions.keyboard("{ArrowDown}")
+    expect(last).toHaveFocus()
+    await actions.keyboard("{ArrowUp}")
+    expect(first).toHaveFocus()
+    await actions.keyboard("{ArrowDown}{Enter}")
+    expect(testState.claim).toHaveBeenCalledExactlyOnceWith(room.id, lastId)
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
+    expect(trigger).toHaveFocus()
+})
+
 it("keeps local claim choices keyboard reachable and sends only the eligible player's ID", async () => {
     const room = game(GameState.Guessing)
     room.mode = GameMode.Local

@@ -17,6 +17,7 @@ export default function LocalClaimDisclosure({
 }) {
     const id = useId()
     const trigger = useRef<HTMLButtonElement>(null)
+    const list = useRef<HTMLDivElement>(null)
     const [expanded, setExpanded] = useState(false)
     if (disabled && expanded) setExpanded(false)
 
@@ -33,10 +34,32 @@ export default function LocalClaimDisclosure({
                     setExpanded(false)
             }}
             onKeyDown={(event) => {
-                if (event.key !== "Escape" || !expanded) return
+                if (disabled || event.defaultPrevented) return
+                if (event.key === "Escape" && expanded) {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    closeAndRestoreFocus()
+                    return
+                }
+                if (
+                    event.key !== "ArrowDown" &&
+                    !(expanded && event.key === "ArrowUp")
+                )
+                    return
                 event.preventDefault()
-                event.stopPropagation()
-                closeAndRestoreFocus()
+                if (!expanded) {
+                    setExpanded(true)
+                    return
+                }
+
+                const items = Array.from(
+                    list.current?.querySelectorAll<HTMLButtonElement>(
+                        "button:not(:disabled)",
+                    ) ?? [],
+                )
+                const current = items.findIndex((item) => item === event.target)
+                const next = current + (event.key === "ArrowDown" ? 1 : -1)
+                items[Math.max(0, next)]?.focus()
             }}
         >
             <Button
@@ -56,7 +79,7 @@ export default function LocalClaimDisclosure({
                     }
                 />
             </Button>
-            <div id={id} hidden={!expanded}>
+            <div id={id} ref={list} hidden={!expanded}>
                 {expanded && (
                     <ul className="tw:mt-2! tw:mb-0! tw:grid tw:list-none tw:gap-1 tw:rounded-control tw:border tw:border-solid tw:border-line tw:bg-surface-raised tw:p-2!">
                         {choices.map((choice) => (

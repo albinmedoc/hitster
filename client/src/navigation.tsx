@@ -73,8 +73,25 @@ export default function Navigation({ user }: { user: User | null }) {
             )
                 setShowHitsStatus(false)
         }
+        const dismissOnEscape = (event: KeyboardEvent) => {
+            if (
+                event.key !== "Escape" ||
+                event.defaultPrevented ||
+                document.querySelector("[data-ui-overlay]")
+            )
+                return
+
+            event.preventDefault()
+            if (statusDisclosure.current?.contains(document.activeElement))
+                statusButton.current?.focus({ preventScroll: true })
+            setShowHitsStatus(false)
+        }
         document.addEventListener("pointerdown", outside)
-        return () => document.removeEventListener("pointerdown", outside)
+        document.addEventListener("keydown", dismissOnEscape)
+        return () => {
+            document.removeEventListener("pointerdown", outside)
+            document.removeEventListener("keydown", dismissOnEscape)
+        }
     }, [showHitsStatus])
 
     const closeMenu = () => setShowMenu(false)
@@ -142,17 +159,7 @@ export default function Navigation({ user }: { user: User | null }) {
                                 <strong>{administrator.name}</strong>
                             </span>
                         )}
-                        <div
-                            ref={statusDisclosure}
-                            className="tw:shrink-0"
-                            onKeyDown={(event) => {
-                                if (event.key === "Escape" && showHitsStatus) {
-                                    event.preventDefault()
-                                    setShowHitsStatus(false)
-                                    statusButton.current?.focus()
-                                }
-                            }}
-                        >
+                        <div ref={statusDisclosure} className="tw:shrink-0">
                             <IconButton
                                 ref={statusButton}
                                 aria-label={statusTitle}
