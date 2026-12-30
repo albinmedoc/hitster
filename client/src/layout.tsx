@@ -2,7 +2,6 @@ import EventManager from "@lomray/event-manager"
 import { useLocalStorage } from "@uidotdev/usehooks"
 import boolifyString from "boolify-string"
 import { useEffect, useMemo, useRef, useState } from "react"
-import Spinner from "react-bootstrap/Spinner"
 import { useCookies } from "react-cookie"
 import { useTranslation } from "react-i18next"
 import { Outlet } from "react-router"
@@ -144,9 +143,15 @@ export default function Layout() {
 
     if (user === null) {
         return (
-            <div className="app-loading" role="status">
-                <Spinner animation="border" aria-hidden="true" />
-                <span className="visually-hidden">{t("loading")}</span>
+            <div
+                className="tw:grid tw:min-h-dvh tw:place-content-center tw:justify-items-center tw:gap-3 tw:bg-canvas tw:text-muted"
+                role="status"
+            >
+                <span
+                    className="tw:size-8 tw:rounded-full tw:border-2 tw:border-solid tw:border-accent tw:border-r-transparent tw:motion-safe:animate-spin"
+                    aria-hidden="true"
+                />
+                <span>{t("loading")}</span>
             </div>
         )
     }
@@ -154,13 +159,13 @@ export default function Layout() {
     return (
         <AppShell
             navigation={
-                <header>
-                    <NotificationPlayer user={user} />
+                <header className="tw:sticky tw:top-0 tw:z-30">
                     <Navigation user={user} />
                 </header>
             }
         >
-            <main id="main-content" className="app-main">
+            <NotificationPlayer user={user} />
+            <main id="main-content" className="tw:min-w-0 tw:flex-1">
                 <SfxPlayer user={user} />
                 <WelcomeModal
                     show={!boolifyString(welcome)}

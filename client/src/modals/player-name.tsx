@@ -1,8 +1,7 @@
 import { type FormEvent, useId, useRef, useState } from "react"
-import Button from "react-bootstrap/Button"
-import Form from "react-bootstrap/Form"
-import Modal from "react-bootstrap/Modal"
 import { useTranslation } from "react-i18next"
+import { Button, Field, Input } from "../components/ui/controls"
+import { Dialog } from "../components/ui/overlays"
 
 const MAX_NAME_LENGTH = 32
 
@@ -11,11 +10,13 @@ export default function PlayerNameModal({
     action,
     onHide,
     onSubmit,
+    onExit,
 }: {
     title: string
     action: string
     onHide: () => void
     onSubmit: (name: string) => Promise<void>
+    onExit?: () => void
 }) {
     const { t } = useTranslation()
     const id = useId()
@@ -42,6 +43,8 @@ export default function PlayerNameModal({
             if (nameInput.current) onHide()
         } catch {
             setFailed(true)
+            if (document.activeElement === document.body)
+                nameInput.current?.focus()
         } finally {
             submitting.current = false
             setPending(false)
@@ -49,52 +52,50 @@ export default function PlayerNameModal({
     }
 
     return (
-        <Modal
-            show
-            centered
-            contentClassName="modal-support player-name-modal"
-            aria-labelledby={`${id}-title`}
-            onShow={() => nameInput.current?.focus()}
-            onHide={() => {
+        <Dialog
+            open
+            title={title}
+            className="player-name-modal"
+            closeLabel={pending ? undefined : t("close")}
+            dismissOnEscape={!pending}
+            dismissOnBackdrop={!pending}
+            onOpen={() => nameInput.current?.focus()}
+            onExit={onExit}
+            onClose={() => {
                 if (!submitting.current) onHide()
             }}
+            footer={
+                <Button type="submit" form={id} disabled={!valid || pending}>
+                    {action}
+                </Button>
+            }
         >
-            <Form onSubmit={(event) => void submit(event)}>
-                <Modal.Header closeButton={!pending} closeLabel={t("close")}>
-                    <Modal.Title id={`${id}-title`}>{title}</Modal.Title>
-                </Modal.Header>
-                <Modal.Body>
-                    <Form.Group controlId={`${id}-name`}>
-                        <Form.Label>{t("roomPlayerName")}</Form.Label>
-                        <Form.Control
+            <form id={id} onSubmit={(event) => void submit(event)}>
+                <Field
+                    label={t("roomPlayerName")}
+                    hint={t("roomPlayerNameHint", { max: MAX_NAME_LENGTH })}
+                >
+                    {(attrs) => (
+                        <Input
+                            {...attrs}
                             ref={nameInput}
                             type="text"
                             value={name}
                             required
-                            aria-describedby={`${id}-hint`}
                             readOnly={pending}
                             onChange={(event) => setName(event.target.value)}
                         />
-                        <Form.Text id={`${id}-hint`}>
-                            {t("roomPlayerNameHint", { max: MAX_NAME_LENGTH })}
-                        </Form.Text>
-                    </Form.Group>
-                    {failed && (
-                        <p role="alert" className="text-danger mt-3 mb-0">
-                            {t("roomPlayerNameSubmitFailed")}
-                        </p>
                     )}
-                </Modal.Body>
-                <Modal.Footer>
-                    <Button
-                        type="submit"
-                        size="lg"
-                        disabled={!valid || pending}
+                </Field>
+                {failed && (
+                    <p
+                        role="alert"
+                        className="tw:mt-3! tw:mb-0! tw:text-danger"
                     >
-                        {action}
-                    </Button>
-                </Modal.Footer>
-            </Form>
-        </Modal>
+                        {t("roomPlayerNameSubmitFailed")}
+                    </p>
+                )}
+            </form>
+        </Dialog>
     )
 }

@@ -1,11 +1,8 @@
 import EventManager from "@lomray/event-manager"
-import { useCallback, useEffect, useRef, useState } from "react"
-import Button from "react-bootstrap/Button"
-import Modal from "react-bootstrap/Modal"
-import Spinner from "react-bootstrap/Spinner"
-import Tab from "react-bootstrap/Tab"
-import Tabs from "react-bootstrap/Tabs"
+import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { Trans, useTranslation } from "react-i18next"
+import { Button } from "../components/ui/controls"
+import { Dialog } from "../components/ui/overlays"
 import { Pack } from "../entities"
 import { Events } from "../events"
 import HitService from "../services/hits.service"
@@ -15,6 +12,88 @@ const STEP_KEYS = [
     ["welcomeTimelineTitle", "welcomeTimelineText"],
     ["welcomeWinTitle", "welcomeWinText"],
 ] as const
+
+const GUIDE_TABS = [
+    ["manualBasicTitle", "manualBasic"],
+    ["manualAdvancedTitle", "manualAdvanced"],
+] as const
+
+function GuideTabs() {
+    const { t } = useTranslation()
+    const id = useId()
+    const tabs = useRef<(HTMLButtonElement | null)[]>([])
+    const [active, setActive] = useState(0)
+    return (
+        <>
+            <div
+                role="tablist"
+                aria-label={t("howToPlay")}
+                className="tw:flex tw:flex-wrap tw:gap-2"
+            >
+                {GUIDE_TABS.map(([title], index) => (
+                    <Button
+                        key={title}
+                        ref={(tab) => {
+                            tabs.current[index] = tab
+                        }}
+                        variant={active === index ? "primary" : "secondary"}
+                        id={`${id}-tab-${index}`}
+                        role="tab"
+                        aria-selected={active === index}
+                        aria-controls={`${id}-panel-${index}`}
+                        tabIndex={active === index ? 0 : -1}
+                        onClick={() => setActive(index)}
+                        onKeyDown={(event) => {
+                            const last = GUIDE_TABS.length - 1
+                            let next: number
+                            switch (event.key) {
+                                case "ArrowLeft":
+                                    next = index === 0 ? last : index - 1
+                                    break
+                                case "ArrowRight":
+                                    next = index === last ? 0 : index + 1
+                                    break
+                                case "Home":
+                                    next = 0
+                                    break
+                                case "End":
+                                    next = last
+                                    break
+                                default:
+                                    return
+                            }
+                            event.preventDefault()
+                            setActive(next)
+                            tabs.current[next]?.focus()
+                        }}
+                    >
+                        {t(title)}
+                    </Button>
+                ))}
+            </div>
+            {GUIDE_TABS.map(([, content], index) => (
+                <div
+                    key={content}
+                    role="tabpanel"
+                    id={`${id}-panel-${index}`}
+                    aria-labelledby={`${id}-tab-${index}`}
+                    hidden={active !== index}
+                    tabIndex={0}
+                    className="tw:ui-focus tw:mt-3 tw:rounded-control"
+                >
+                    <Trans
+                        i18nKey={content}
+                        components={{
+                            ol: <ol className="tw:list-decimal tw:pl-6" />,
+                            ul: <ul className="tw:list-disc tw:pl-6" />,
+                            li: <li />,
+                        }}
+                    />
+                </div>
+            ))}
+        </>
+    )
+}
 
 export default function WelcomeModal({
     show,
@@ -75,135 +154,110 @@ export default function WelcomeModal({
     }
 
     return (
-        <Modal
-            show={show}
-            onHide={close}
-            fullscreen="sm-down"
-            centered
-            dialogClassName="welcome-modal"
-            contentClassName="modal-scroll-safe"
-        >
-            <Modal.Header closeButton closeLabel={t("close")}>
-                <Modal.Title>{t("welcome")}</Modal.Title>
-            </Modal.Header>
-            <Modal.Body className="welcome-modal__body">
-                <section
-                    className="welcome-quick"
-                    aria-labelledby="welcome-step-title"
-                    role="status"
-                    aria-live="polite"
-                    aria-atomic="true"
-                >
-                    <p className="welcome-progress">
-                        {t("welcomeStep", {
-                            current: step + 1,
-                            total: STEP_KEYS.length,
-                        })}
-                    </p>
-                    <div className="welcome-progress__track" aria-hidden="true">
-                        {STEP_KEYS.map((_, index) => (
-                            <span
-                                className={index <= step ? "is-active" : ""}
-                                key={index}
-                            />
-                        ))}
-                    </div>
-                    <h2 id="welcome-step-title">{t(titleKey)}</h2>
-                    <p>{t(textKey)}</p>
-                </section>
-
-                <details className="welcome-details">
-                    <summary>{t("welcomeDetailedGuide")}</summary>
-                    <div className="welcome-details__content">
-                        {packStatus === "loading" ? (
-                            <Spinner animation="border" role="status">
-                                <span className="visually-hidden">
-                                    {t("loading")}
-                                </span>
-                            </Spinner>
-                        ) : packStatus === "error" ? (
-                            <div role="alert">
-                                <p>{t("welcomePacksError")}</p>
-                                <Button onClick={loadPacks}>
-                                    {t("welcomePacksRetry")}
-                                </Button>
-                            </div>
-                        ) : (
-                            <>
-                                <p>{t("welcomeText")}</p>
-                                <h3>{t("features")}</h3>
-                                <ul>
-                                    <Trans
-                                        components={[<li />]}
-                                        values={{
-                                            hits: packs.reduce(
-                                                (acc: number, pack: Pack) =>
-                                                    acc + pack.hits,
-                                                0,
-                                            ),
-                                            packs: packs.length,
-                                        }}
-                                        i18nKey="featuresList"
-                                    />
-                                </ul>
-                                <h3>{t("howToPlay")}</h3>
-                                <Tabs
-                                    defaultActiveKey="beginner"
-                                    className="mb-3"
-                                >
-                                    <Tab
-                                        eventKey="beginner"
-                                        title={t("manualBasicTitle")}
-                                    >
-                                        <Trans
-                                            i18nKey="manualBasic"
-                                            components={{
-                                                ol: <ol />,
-                                                li: <li />,
-                                            }}
-                                        />
-                                    </Tab>
-                                    <Tab
-                                        eventKey="advanced"
-                                        title={t("manualAdvancedTitle")}
-                                    >
-                                        <Trans
-                                            i18nKey="manualAdvanced"
-                                            components={{
-                                                ul: <ul />,
-                                                li: <li />,
-                                            }}
-                                        />
-                                    </Tab>
-                                </Tabs>
-                            </>
-                        )}
-                    </div>
-                </details>
-            </Modal.Body>
-            <Modal.Footer className="welcome-actions">
-                <Button variant="link" onClick={close}>
-                    {t("skip")}
-                </Button>
-                <div className="welcome-actions__steps">
-                    {step > 0 ? (
+        <Dialog
+            open={show}
+            onClose={close}
+            title={t("welcome")}
+            closeLabel={t("close")}
+            size="lg"
+            className="welcome-modal"
+            footer={
+                <>
+                    <Button
+                        variant="ghost"
+                        className="tw:mr-auto"
+                        onClick={close}
+                    >
+                        {t("skip")}
+                    </Button>
+                    {step > 0 && (
                         <Button
-                            variant="outline-primary"
+                            variant="secondary"
                             onClick={() => setStep(step - 1)}
                         >
                             {t("back")}
                         </Button>
-                    ) : null}
+                    )}
                     <Button
-                        onClick={() => {
-                            if (isLastStep) close()
-                            else setStep(step + 1)
-                        }}
+                        onClick={() =>
+                            isLastStep ? close() : setStep(step + 1)
+                        }
                     >
                         {isLastStep ? t("startPlaying") : t("next")}
                     </Button>
+                </>
+            }
+        >
+            <section
+                className="tw:grid tw:gap-3 tw:rounded-panel tw:bg-surface-raised tw:p-4 tw:sm:p-6"
+                aria-labelledby="welcome-step-title"
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+            >
+                <p className="tw:m-0! tw:text-xs tw:font-semibold tw:tracking-wider tw:text-accent tw:uppercase">
+                    {t("welcomeStep", {
+                        current: step + 1,
+                        total: STEP_KEYS.length,
+                    })}
+                </p>
+                <div className="tw:flex tw:gap-2" aria-hidden="true">
+                    {STEP_KEYS.map((_, index) => (
+                        <span
+                            className={`tw:h-1.5 tw:flex-1 tw:rounded-full ${index <= step ? "tw:bg-accent" : "tw:bg-line"}`}
+                            key={index}
+                        />
+                    ))}
                 </div>
-            </Modal.Footer>
-        </Modal>
+                <h2
+                    id="welcome-step-title"
+                    className="tw:m-0! tw:text-xl! tw:font-bold"
+                >
+                    {t(titleKey)}
+                </h2>
+                <p className="tw:m-0! tw:text-muted">{t(textKey)}</p>
+            </section>
+
+            <details className="tw:mt-4 tw:rounded-control tw:border tw:border-solid tw:border-line">
+                <summary className="tw:ui-focus tw:min-h-target tw:cursor-pointer tw:rounded-control tw:px-3 tw:py-2.5 tw:font-semibold">
+                    {t("welcomeDetailedGuide")}
+                </summary>
+                <div className="tw:p-3 tw:[&_h3]:text-lg! tw:[&_h3]:font-semibold">
+                    {packStatus === "loading" ? (
+                        <p role="status" className="tw:m-0! tw:text-muted">
+                            {t("loading")}
+                        </p>
+                    ) : packStatus === "error" ? (
+                        <div role="alert">
+                            <p>{t("welcomePacksError")}</p>
+                            <Button onClick={loadPacks}>
+                                {t("welcomePacksRetry")}
+                            </Button>
+                        </div>
+                    ) : (
+                        <>
+                            <p>{t("welcomeText")}</p>
+                            <h3>{t("features")}</h3>
+                            <ul className="tw:list-disc tw:pl-6">
+                                <Trans
+                                    components={[<li />]}
+                                    values={{
+                                        hits: packs.reduce(
+                                            (acc: number, pack: Pack) =>
+                                                acc + pack.hits,
+                                            0,
+                                        ),
+                                        packs: packs.length,
+                                    }}
+                                    i18nKey="featuresList"
+                                />
+                            </ul>
+                            <h3>{t("howToPlay")}</h3>
+                            <GuideTabs />
+                        </>
+                    )}
+                </div>
+            </details>
+        </Dialog>
     )
 }

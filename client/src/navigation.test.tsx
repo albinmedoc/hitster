@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import i18n from "i18next"
 import { MemoryRouter } from "react-router"
@@ -35,6 +35,62 @@ afterEach(async () => {
 })
 
 describe("Navigation", () => {
+    it("hands off from the drawer to settings without stacking focus scopes", async () => {
+        const user = userEvent.setup()
+        renderNavigation(makeUser(true))
+        const opener = screen.getByRole("button", { name: "Main menu" })
+
+        // Some browsers do not move focus to buttons on pointer activation.
+        fireEvent.click(opener)
+        expect(
+            screen.getByRole("dialog", { name: "Main menu" }),
+        ).toHaveAttribute("data-ui-overlay", "drawer")
+        await user.click(screen.getByRole("button", { name: "Settings" }))
+
+        const settings = await screen.findByRole("dialog", { name: "Settings" })
+        expect(settings).toHaveAttribute("data-ui-overlay", "dialog")
+        expect(document.querySelectorAll("[aria-modal=true]")).toHaveLength(1)
+        await user.keyboard("{Escape}")
+        await waitFor(() => expect(opener).toHaveFocus())
+    })
+
+    it("lets Escape dismiss the download status disclosure and keeps focus on its trigger", async () => {
+        const user = userEvent.setup()
+        renderNavigation(makeUser(true))
+        const trigger = screen.getByRole("button", {
+            name: "Hit status: finished",
+        })
+
+        await user.click(trigger)
+        const content = document.getElementById(
+            trigger.getAttribute("aria-controls")!,
+        )
+        expect(content).toBeVisible()
+        await user.keyboard("{Escape}")
+
+        expect(trigger).toHaveAttribute("aria-expanded", "false")
+        expect(trigger).toHaveFocus()
+        expect(content).not.toBeVisible()
+    })
+    it("organizes shortcut help in a named table with column headers", async () => {
+        const user = userEvent.setup()
+        renderNavigation(makeUser(true))
+        const opener = screen.getByRole("button", { name: "Main menu" })
+        await user.click(opener)
+        await user.click(
+            screen.getByRole("button", { name: "Keyboard shortcuts" }),
+        )
+
+        expect(
+            await screen.findByRole("table", { name: "Keyboard shortcuts" }),
+        ).toBeVisible()
+        expect(
+            screen.getByRole("columnheader", { name: "Keyboard shortcut" }),
+        ).toBeVisible()
+        await user.keyboard("{Escape}")
+        await waitFor(() => expect(opener).toHaveFocus())
+    })
+
     it("links to the fork's source, main changelog, and pull requests", async () => {
         const user = userEvent.setup()
         const fork = "https://github.com/albinmedoc/hitster"

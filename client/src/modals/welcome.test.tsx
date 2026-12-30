@@ -211,6 +211,25 @@ describe("WelcomeModal", () => {
         expect(screen.queryByText(/a total of 100 hits in 1 packs/)).toBeNull()
     })
 
+    it("links guide tabs to their panels and supports End and Home", async () => {
+        const user = userEvent.setup()
+        render(<WelcomeModal show onHide={vi.fn()} />)
+        await user.click(screen.getByText("Detailed guide"))
+
+        const basic = await screen.findByRole("tab", { name: "Basic" })
+        await user.click(basic)
+        await user.keyboard("{End}")
+        const advanced = screen.getByRole("tab", { name: "Advanced" })
+        expect(advanced).toHaveFocus()
+        expect(advanced).toHaveAttribute("aria-controls")
+        expect(
+            screen.getByRole("tabpanel", { name: "Advanced" }),
+        ).toHaveAttribute("id", advanced.getAttribute("aria-controls"))
+        await user.keyboard("{Home}")
+        expect(basic).toHaveFocus()
+        expect(basic).toHaveAttribute("aria-selected", "true")
+    })
+
     it("keeps the detailed guide and advanced rules reachable", async () => {
         const user = userEvent.setup()
         render(<WelcomeModal show onHide={vi.fn()} />)

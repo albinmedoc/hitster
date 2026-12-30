@@ -1,13 +1,6 @@
 import EventManager from "@lomray/event-manager"
 import { useLocalStorage } from "@uidotdev/usehooks"
-import { type MouseEvent, useEffect, useRef, useState } from "react"
-import Button from "react-bootstrap/Button"
-import Container from "react-bootstrap/Container"
-import Nav from "react-bootstrap/Nav"
-import Navbar from "react-bootstrap/Navbar"
-import Offcanvas from "react-bootstrap/Offcanvas"
-import Overlay from "react-bootstrap/Overlay"
-import Popover from "react-bootstrap/Popover"
+import { useEffect, useRef, useState } from "react"
 import { Trans, useTranslation } from "react-i18next"
 import {
     BsDatabaseCheck,
@@ -16,27 +9,41 @@ import {
     BsMusicNoteBeamed,
 } from "react-icons/bs"
 import { NavLink, useNavigate } from "react-router"
-import { User } from "./entities"
-import { Events, HitsProgressUpdateData } from "./events"
+import { Button, IconButton } from "./components/ui/controls"
+import { Drawer } from "./components/ui/overlays"
+import type { User } from "./entities"
+import { Events, type HitsProgressUpdateData } from "./events"
 import SettingsModal from "./modals/settings"
 import ShortcutsModal from "./modals/shortcuts"
+
+const linkClass =
+    "tw:ui-focus tw:inline-flex tw:min-h-target tw:items-center tw:rounded-control tw:px-3 tw:py-2 tw:font-semibold tw:text-ink! tw:no-underline! tw:hover:bg-surface-raised tw:[&[aria-current=page]]:bg-surface-raised tw:[&[aria-current=page]]:text-accent!"
+const menuButtonClass = "tw:justify-start tw:text-left"
+const fork = "https://github.com/albinmedoc/hitster"
+type Destination = "settings" | "shortcuts" | "welcome"
 
 export default function Navigation({ user }: { user: User | null }) {
     const navigate = useNavigate()
     const { t } = useTranslation()
     const [showMenu, setShowMenu] = useState(false)
-    const [showSettings, setShowSettings] = useState(false)
-    const [showShortcuts, setShowShortcuts] = useState(false)
+    const [dialog, setDialog] = useState<Exclude<
+        Destination,
+        "welcome"
+    > | null>(null)
+    const destination = useRef<Destination | null>(null)
+    const [, setWelcome] = useLocalStorage("welcome")
     const [showHitsStatus, setShowHitsStatus] = useState(false)
+    const statusDisclosure = useRef<HTMLDivElement>(null)
+    const statusButton = useRef<HTMLButtonElement>(null)
     const [hitsStatus, setHitsStatus] = useState<HitsProgressUpdateData>({
         available: 0,
         downloading: 0,
         processing: 0,
     })
-    const [, setWelcome] = useLocalStorage("welcome")
-    const [popoverTarget, setPopoverTarget] = useState<HTMLElement | null>(null)
-    const popoverRef = useRef<HTMLDivElement | null>(null)
     const isProcessing = hitsStatus.downloading > 0 || hitsStatus.processing > 0
+    const statusTitle = t(
+        isProcessing ? "hitStatusProcessingTitle" : "hitStatusFinishedTitle",
+    )
     const administrator =
         user &&
         !user.virtual &&
@@ -50,227 +57,249 @@ export default function Navigation({ user }: { user: User | null }) {
     useEffect(() => {
         const unsubscribe = EventManager.subscribe(
             Events.hitsProgressUpdate,
-            (event: HitsProgressUpdateData) => setHitsStatus(event),
+            setHitsStatus,
         )
         return () => {
             unsubscribe()
         }
     }, [])
 
+    useEffect(() => {
+        if (!showHitsStatus) return
+        const outside = (event: PointerEvent) => {
+            if (
+                event.target instanceof Node &&
+                !statusDisclosure.current?.contains(event.target)
+            )
+                setShowHitsStatus(false)
+        }
+        document.addEventListener("pointerdown", outside)
+        return () => document.removeEventListener("pointerdown", outside)
+    }, [showHitsStatus])
+
     const closeMenu = () => setShowMenu(false)
-    const openSettings = () => {
+    const openFromMenu = (next: Destination) => {
+        destination.current = next
         closeMenu()
-        setShowSettings(true)
     }
-    const openShortcuts = () => {
-        closeMenu()
-        setShowShortcuts(true)
-    }
-    const openWelcome = () => {
-        closeMenu()
-        setWelcome("false")
+    const onMenuExit = () => {
+        // The primitive restores the menu opener before this callback, so the
+        // destination captures it instead of the disappearing drawer button.
+        const next = destination.current
+        destination.current = null
+        if (next === "welcome") setWelcome("false")
+        else if (next) setDialog(next)
     }
     const logout = async () => {
         const response = await fetch("/api/users/logout", {
             method: "POST",
             credentials: "include",
         })
-
         if (response.status === 200) navigate("", { replace: true })
     }
+    const hitCount = (
+        key: "downloading" | "processing" | "downloaded",
+        count: number,
+    ) => `${count} ${t(key, { count, hits: t("hit", { count }) })}`
+    const year = new Date().getFullYear()
 
     return (
         <>
-            <Navbar
+            <nav
                 aria-label={t("navigation")}
-                className="app-navigation"
-                data-bs-theme="dark"
-                sticky="top"
+                className="tw:border-0 tw:border-b tw:border-solid tw:border-line tw:bg-surface tw:text-ink"
             >
-                <Container className="app-navigation__inner">
-                    <Navbar.Brand as={NavLink} to="/" className="app-brand">
-                        <span className="app-brand__mark" aria-hidden="true">
+                <div className="tw:mx-auto tw:flex tw:min-w-0 tw:max-w-7xl tw:items-center tw:gap-3 tw:px-4 tw:py-2 tw:sm:px-6">
+                    <NavLink
+                        to="/"
+                        className="tw:ui-focus tw:inline-flex tw:min-h-target tw:shrink-0 tw:items-center tw:gap-2 tw:rounded-control tw:text-xl tw:font-bold tw:tracking-tight tw:text-ink! tw:no-underline!"
+                    >
+                        <span
+                            className="tw:grid tw:size-8 tw:place-items-center tw:rounded-control tw:bg-accent tw:text-on-accent"
+                            aria-hidden="true"
+                        >
                             <BsMusicNoteBeamed />
                         </span>
-                        <span>Hitster</span>
-                    </Navbar.Brand>
-
-                    <Nav className="app-navigation__links d-none d-md-flex">
-                        <Nav.Link as={NavLink} to="/" end>
+                        Hitster
+                    </NavLink>
+                    <div className="tw:hidden tw:items-center tw:gap-1 tw:md:flex">
+                        <NavLink className={linkClass} to="/" end>
                             {t("gameLobby")}
-                        </Nav.Link>
-                        <Nav.Link as={NavLink} to="/hits">
+                        </NavLink>
+                        <NavLink className={linkClass} to="/hits">
                             {t("browseHits")}
-                        </Nav.Link>
-                    </Nav>
-
-                    <div className="app-navigation__actions" ref={popoverRef}>
+                        </NavLink>
+                    </div>
+                    <div className="tw:ml-auto tw:flex tw:min-w-0 tw:items-center tw:gap-1">
                         {administrator && (
                             <span
-                                className="app-navigation__identity"
+                                className="tw:hidden tw:max-w-40 tw:min-w-0 tw:truncate tw:px-2 tw:text-sm tw:md:block"
                                 title={administrator.name}
                             >
-                                <span className="app-navigation__identity-label">
-                                    {t("account")}
+                                <span className="tw:sr-only">
+                                    {t("account")}:{" "}
                                 </span>
                                 <strong>{administrator.name}</strong>
                             </span>
                         )}
-                        <Button
-                            type="button"
-                            variant="link"
-                            className="app-navigation__icon-button"
-                            aria-label={
-                                isProcessing
-                                    ? t("hitStatusProcessingTitle")
-                                    : t("hitStatusFinishedTitle")
-                            }
-                            aria-expanded={showHitsStatus}
-                            onClick={(event: MouseEvent<HTMLButtonElement>) => {
-                                setPopoverTarget(event.currentTarget)
-                                setShowHitsStatus((shown) => !shown)
+                        <div
+                            ref={statusDisclosure}
+                            className="tw:relative tw:shrink-0"
+                            onKeyDown={(event) => {
+                                if (event.key === "Escape" && showHitsStatus) {
+                                    event.preventDefault()
+                                    setShowHitsStatus(false)
+                                    statusButton.current?.focus()
+                                }
                             }}
                         >
-                            {isProcessing ? (
-                                <BsDatabaseExclamation aria-hidden="true" />
-                            ) : (
-                                <BsDatabaseCheck aria-hidden="true" />
-                            )}
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="link"
-                            className="app-navigation__menu-button"
+                            <IconButton
+                                ref={statusButton}
+                                aria-label={statusTitle}
+                                aria-controls="hits-status-popover"
+                                aria-expanded={showHitsStatus}
+                                onClick={() =>
+                                    setShowHitsStatus(!showHitsStatus)
+                                }
+                            >
+                                {isProcessing ? (
+                                    <BsDatabaseExclamation aria-hidden="true" />
+                                ) : (
+                                    <BsDatabaseCheck aria-hidden="true" />
+                                )}
+                            </IconButton>
+                            <div
+                                id="hits-status-popover"
+                                hidden={!showHitsStatus}
+                                className="tw:absolute tw:top-full tw:-right-11 tw:z-10 tw:mt-2 tw:w-[min(21rem,calc(100vw_-_2rem))] tw:rounded-panel tw:border tw:border-solid tw:border-line tw:bg-surface tw:p-4 tw:shadow-panel"
+                            >
+                                <h2 className="tw:mb-1! tw:text-base! tw:font-semibold">
+                                    {statusTitle}
+                                </h2>
+                                <p
+                                    role="status"
+                                    className="tw:m-0! tw:text-sm tw:text-muted"
+                                >
+                                    {isProcessing
+                                        ? t("hitStatusProcessingMessage", {
+                                              downloading: hitCount(
+                                                  "downloading",
+                                                  hitsStatus.downloading,
+                                              ),
+                                              processing: hitCount(
+                                                  "processing",
+                                                  hitsStatus.processing,
+                                              ),
+                                              downloaded: hitCount(
+                                                  "downloaded",
+                                                  hitsStatus.available,
+                                              ),
+                                          })
+                                        : t("hitStatusFinishedMessage", {
+                                              count: hitsStatus.available,
+                                              hits: `${hitsStatus.available} ${t("hit", { count: hitsStatus.available })}`,
+                                          })}
+                                </p>
+                            </div>
+                        </div>
+                        <IconButton
+                            variant="secondary"
                             aria-label={t("mainMenu")}
                             aria-expanded={showMenu}
-                            aria-controls="app-menu"
-                            onClick={() => setShowMenu(true)}
+                            aria-controls={showMenu ? "app-menu" : undefined}
+                            aria-haspopup="dialog"
+                            onClick={(event) => {
+                                event.currentTarget.focus({
+                                    preventScroll: true,
+                                })
+                                setShowHitsStatus(false)
+                                setShowMenu(true)
+                            }}
                         >
-                            <BsList aria-hidden="true" />
-                        </Button>
+                            <BsList aria-hidden="true" className="tw:size-5" />
+                        </IconButton>
                     </div>
-                </Container>
-            </Navbar>
+                </div>
+            </nav>
 
-            <Overlay
-                show={showHitsStatus}
-                target={popoverTarget}
-                placement="bottom"
-                container={popoverRef}
-                containerPadding={12}
-                rootClose
-                onHide={() => setShowHitsStatus(false)}
+            <Drawer
+                open={showMenu}
+                title={t("mainMenu")}
+                closeLabel={t("close")}
+                onClose={closeMenu}
+                onExit={onMenuExit}
             >
-                <Popover id="hits-status-popover">
-                    <Popover.Header as="h2">
-                        {isProcessing
-                            ? t("hitStatusProcessingTitle")
-                            : t("hitStatusFinishedTitle")}
-                    </Popover.Header>
-                    <Popover.Body>
-                        {isProcessing
-                            ? t("hitStatusProcessingMessage", {
-                                  downloading: `${hitsStatus.downloading} ${t(
-                                      "downloading",
-                                      {
-                                          count: hitsStatus.downloading,
-                                          hits: t("hit", {
-                                              count: hitsStatus.downloading,
-                                          }),
-                                      },
-                                  )}`,
-                                  processing: `${hitsStatus.processing} ${t(
-                                      "processing",
-                                      {
-                                          count: hitsStatus.processing,
-                                          hits: t("hit", {
-                                              count: hitsStatus.processing,
-                                          }),
-                                      },
-                                  )}`,
-                                  downloaded: `${hitsStatus.available} ${t(
-                                      "downloaded",
-                                      {
-                                          count: hitsStatus.available,
-                                          hits: t("hit", {
-                                              count: hitsStatus.available,
-                                          }),
-                                      },
-                                  )}`,
-                              })
-                            : t("hitStatusFinishedMessage", {
-                                  count: hitsStatus.available,
-                                  hits: `${hitsStatus.available} ${t("hit", {
-                                      count: hitsStatus.available,
-                                  })}`,
-                              })}
-                    </Popover.Body>
-                </Popover>
-            </Overlay>
-
-            <Offcanvas
-                id="app-menu"
-                show={showMenu}
-                onHide={closeMenu}
-                placement="end"
-                className="app-menu"
-                aria-labelledby="app-menu-title"
-            >
-                <Offcanvas.Header closeButton closeLabel={t("close")}>
-                    <Offcanvas.Title id="app-menu-title">
-                        {t("mainMenu")}
-                    </Offcanvas.Title>
-                </Offcanvas.Header>
-                <Offcanvas.Body>
+                <div id="app-menu" className="tw:grid tw:gap-5">
                     {administrator && (
-                        <div className="app-menu__identity">
-                            <span>{t("account")}</span>
-                            <strong title={administrator.name}>
+                        <div className="tw:grid tw:gap-1 tw:rounded-control tw:bg-surface-raised tw:p-3">
+                            <span className="tw:text-sm tw:text-muted">
+                                {t("account")}
+                            </span>
+                            <strong
+                                className="tw:truncate"
+                                title={administrator.name}
+                            >
                                 {administrator.name}
                             </strong>
                         </div>
                     )}
-
-                    <Nav className="app-menu__nav">
-                        <Nav.Link as={NavLink} to="/" onClick={closeMenu}>
+                    <nav
+                        aria-label={t("navigation")}
+                        className="tw:grid tw:gap-1"
+                    >
+                        <NavLink
+                            className={linkClass}
+                            to="/"
+                            end
+                            onClick={closeMenu}
+                        >
                             {t("gameLobby")}
-                        </Nav.Link>
-                        <Nav.Link as={NavLink} to="/hits" onClick={closeMenu}>
+                        </NavLink>
+                        <NavLink
+                            className={linkClass}
+                            to="/hits"
+                            onClick={closeMenu}
+                        >
                             {t("browseHits")}
-                        </Nav.Link>
-                        <Button variant="link" onClick={openWelcome}>
+                        </NavLink>
+                        <Button
+                            variant="ghost"
+                            className={menuButtonClass}
+                            onClick={() => openFromMenu("welcome")}
+                        >
                             {t("welcome")}
                         </Button>
-                        <Button variant="link" onClick={openShortcuts}>
+                        <Button
+                            variant="ghost"
+                            className={menuButtonClass}
+                            onClick={() => openFromMenu("shortcuts")}
+                        >
                             {t("keyboardShortcut", { count: 2 })}
                         </Button>
-                        <Button variant="link" onClick={openSettings}>
+                        <Button
+                            variant="ghost"
+                            className={menuButtonClass}
+                            onClick={() => openFromMenu("settings")}
+                        >
                             {t("settings")}
                         </Button>
-                    </Nav>
-
+                    </nav>
                     {administrator && (
-                        <div className="app-menu__account">
-                            <Button variant="outline-primary" onClick={logout}>
-                                {t("logout")}
-                            </Button>
-                        </div>
+                        <Button variant="secondary" onClick={logout}>
+                            {t("logout")}
+                        </Button>
                     )}
-
-                    <footer className="app-menu__footer">
+                    <footer className="tw:grid tw:gap-2 tw:border-0 tw:border-t tw:border-solid tw:border-line tw:pt-4 tw:text-sm tw:text-muted tw:[&_a]:text-accent! tw:[&_a]:underline! tw:[&_p]:m-0!">
                         <p>
-                            &copy; 2024
-                            {new Date().getFullYear() > 2024
-                                ? `–${new Date().getFullYear()}`
-                                : ""}{" "}
-                            Toni Barth &amp; Friends. {t("allRightsReserved")}.
+                            &copy; 2024{year > 2024 ? `–${year}` : ""} Toni
+                            Barth &amp; Friends. {t("allRightsReserved")}.
                         </p>
                         <p>
                             <Trans
                                 i18nKey="sourceCodeAvailableAt"
                                 components={[
                                     <a
-                                        href="https://github.com/albinmedoc/hitster"
+                                        href={fork}
                                         target="_blank"
                                         rel="noreferrer"
                                     />,
@@ -278,8 +307,8 @@ export default function Navigation({ user }: { user: User | null }) {
                             />
                         </p>
                         <p>
-                            {t("version", { version: "__VERSION__" })} ({" "}
-                            <a href="https://github.com/albinmedoc/hitster/blob/main/CHANGELOG.md">
+                            {t("version", { version: "__VERSION__" })} (
+                            <a href={`${fork}/blob/main/CHANGELOG.md`}>
                                 {t("changelog")}
                             </a>
                             )
@@ -298,7 +327,7 @@ export default function Navigation({ user }: { user: User | null }) {
                         </p>
                         <p>
                             <a
-                                href="https://github.com/albinmedoc/hitster/pulls"
+                                href={`${fork}/pulls`}
                                 target="_blank"
                                 rel="noreferrer"
                             >
@@ -306,16 +335,15 @@ export default function Navigation({ user }: { user: User | null }) {
                             </a>
                         </p>
                     </footer>
-                </Offcanvas.Body>
-            </Offcanvas>
-
+                </div>
+            </Drawer>
             <SettingsModal
-                show={showSettings}
-                onHide={() => setShowSettings(false)}
+                show={dialog === "settings"}
+                onHide={() => setDialog(null)}
             />
             <ShortcutsModal
-                show={showShortcuts}
-                onHide={() => setShowShortcuts(false)}
+                show={dialog === "shortcuts"}
+                onHide={() => setDialog(null)}
             />
         </>
     )
