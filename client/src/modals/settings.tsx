@@ -1,10 +1,19 @@
 import { useLocalStorage } from "@uidotdev/usehooks"
 import { useEffect } from "react"
-import Form from "react-bootstrap/Form"
-import Modal from "react-bootstrap/Modal"
-import ToggleButton from "react-bootstrap/ToggleButton"
-import ToggleButtonGroup from "react-bootstrap/ToggleButtonGroup"
 import { useTranslation } from "react-i18next"
+import { Choice, Field } from "../components/ui/controls"
+import { Dialog } from "../components/ui/overlays"
+import { useThemePreference } from "../theme"
+
+const preferences = [
+    ["system", "automatic"],
+    ["light", "light"],
+    ["dark", "dark"],
+] as const
+const groupClass =
+    "tw:m-0! tw:grid tw:min-w-0 tw:gap-2 tw:rounded-control tw:border tw:border-solid tw:border-line tw:px-3 tw:pb-3"
+const legendClass =
+    "tw:float-none! tw:mb-0! tw:w-auto! tw:px-1 tw:text-sm! tw:font-semibold"
 
 export default function SettingsModal({
     show,
@@ -17,139 +26,94 @@ export default function SettingsModal({
         t,
         i18n: { changeLanguage, language, services },
     } = useTranslation()
-    const [colorScheme, setColorScheme] = useLocalStorage("colorScheme", "auto")
+    const [theme, setTheme] = useThemePreference()
     const [musicVolume, setMusicVolume] = useLocalStorage("musicVolume", "1.0")
     const [sfxVolume, setSfxVolume] = useLocalStorage("sfxVolume", "1.0")
 
     useEffect(() => {
         if (!Object.keys(services.resourceStore.data).includes(language)) {
-            const lang = Object.keys(services.resourceStore.data).find(
-                (langcode) => language.startsWith(langcode),
+            const base = Object.keys(services.resourceStore.data).find((code) =>
+                language.startsWith(code),
             )
-            if (lang !== undefined) changeLanguage(lang)
+            if (base !== undefined) void changeLanguage(base)
         }
     }, [changeLanguage, language, services])
 
     return (
-        <Modal
-            show={show}
-            onHide={onHide}
-            fullscreen="sm-down"
-            centered
-            dialogClassName="modal-support"
-            contentClassName="modal-scroll-safe"
+        <Dialog
+            open={show}
+            onClose={onHide}
+            title={t("settings")}
+            closeLabel={t("close")}
         >
-            <Modal.Header closeButton closeLabel={t("close")}>
-                <Modal.Title>{t("settings")}</Modal.Title>
-            </Modal.Header>
-            <Modal.Body>
-                <h2 className="h4">{t("volume")}</h2>
-                <Form>
-                    <Form.Group
-                        className="mb-2"
-                        controlId="settings-music-volume"
-                    >
-                        <Form.Label>{t("musicVolume")}</Form.Label>
-                        <Form.Range
-                            min="0"
-                            max="100"
-                            value={parseFloat(musicVolume) * 100}
-                            onChange={(e) =>
-                                setMusicVolume(
-                                    (
-                                        parseFloat(e.currentTarget.value) / 100
-                                    ).toString(),
-                                )
-                            }
-                        />
-                    </Form.Group>
-                    <Form.Group
-                        className="mb-2"
-                        controlId="settings-sfx-volume"
-                    >
-                        <Form.Label>{t("sfxVolume")}</Form.Label>
-                        <Form.Range
-                            min="0"
-                            max="100"
-                            value={parseFloat(sfxVolume) * 100}
-                            onChange={(e) =>
-                                setSfxVolume(
-                                    (
-                                        parseFloat(e.currentTarget.value) / 100
-                                    ).toString(),
-                                )
-                            }
-                        />
-                    </Form.Group>
-                    <h2 className="h4">{t("language")}</h2>
-                    <ToggleButtonGroup
-                        name="language"
-                        type="radio"
-                        value={language}
-                        defaultValue={
-                            Object.keys(services.resourceStore.data).find(
-                                (langcode) => language.startsWith(langcode),
-                            ) ?? "en"
-                        }
-                        onChange={(e) => changeLanguage(e)}
-                    >
+            <div className="tw:grid tw:gap-5">
+                <fieldset className={groupClass}>
+                    <legend className={legendClass}>{t("volume")}</legend>
+                    {(
+                        [
+                            ["musicVolume", musicVolume, setMusicVolume],
+                            ["sfxVolume", sfxVolume, setSfxVolume],
+                        ] as const
+                    ).map(([key, volume, setVolume]) => (
+                        <Field key={key} label={t(key)}>
+                            {(attrs) => (
+                                <input
+                                    {...attrs}
+                                    type="range"
+                                    min={0}
+                                    max={100}
+                                    value={parseFloat(volume) * 100}
+                                    onChange={(event) =>
+                                        setVolume(
+                                            (
+                                                event.currentTarget
+                                                    .valueAsNumber / 100
+                                            ).toString(),
+                                        )
+                                    }
+                                    className="tw:ui-focus tw:min-h-target tw:w-full tw:accent-accent"
+                                />
+                            )}
+                        </Field>
+                    ))}
+                </fieldset>
+                <fieldset className={groupClass}>
+                    <legend className={legendClass}>{t("language")}</legend>
+                    <div className="tw:flex tw:flex-wrap tw:gap-x-5">
                         {Object.keys(services.resourceStore.data).map(
-                            (langcode) => {
-                                const nameGenerator = new Intl.DisplayNames(
-                                    langcode,
-                                    {
+                            (code) => (
+                                <Choice
+                                    key={code}
+                                    type="radio"
+                                    name="language"
+                                    value={code}
+                                    checked={language === code}
+                                    onChange={() => void changeLanguage(code)}
+                                    label={new Intl.DisplayNames(code, {
                                         type: "language",
-                                    },
-                                )
-                                const displayName = nameGenerator.of(langcode)
-                                return (
-                                    <ToggleButton
-                                        className="me-2"
-                                        value={langcode}
-                                        id={`lang-${langcode}`}
-                                        key={`lang-${langcode}`}
-                                    >
-                                        {displayName}
-                                    </ToggleButton>
-                                )
-                            },
+                                    }).of(code)}
+                                />
+                            ),
                         )}
-                    </ToggleButtonGroup>
-                    <h2 className="h4">{t("colorScheme")}</h2>
-                    <ToggleButtonGroup
-                        name="colorScheme"
-                        type="radio"
-                        value={colorScheme}
-                        defaultValue={colorScheme}
-                        onChange={(e) => setColorScheme(e)}
-                    >
-                        <ToggleButton
-                            className="me-2"
-                            value="auto"
-                            id="cs-auto"
-                            key="cs-auto"
-                        >
-                            {t("automatic")}
-                        </ToggleButton>
-                        <ToggleButton
-                            className="me-2"
-                            value="light"
-                            id="cs-light"
-                            key="cs-light"
-                        >
-                            {t("light")}
-                        </ToggleButton>
-                        <ToggleButton
-                            className="me-2"
-                            value="dark"
-                            id="cs-dark"
-                            key="cs-dark"
-                        >
-                            {t("dark")}
-                        </ToggleButton>
-                    </ToggleButtonGroup>
-                </Form>
-            </Modal.Body>
-        </Modal>
+                    </div>
+                </fieldset>
+                <fieldset className={groupClass}>
+                    <legend className={legendClass}>{t("colorScheme")}</legend>
+                    <div className="tw:flex tw:flex-wrap tw:gap-x-5">
+                        {preferences.map(([value, key]) => (
+                            <Choice
+                                key={value}
+                                type="radio"
+                                name="colorScheme"
+                                value={value}
+                                checked={theme === value}
+                                onChange={() => setTheme(value)}
+                                label={t(key)}
+                            />
+                        ))}
+                    </div>
+                </fieldset>
+            </div>
+        </Dialog>
     )
 }

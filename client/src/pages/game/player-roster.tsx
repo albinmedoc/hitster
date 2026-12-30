@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react"
-import Button from "react-bootstrap/Button"
 import { useTranslation } from "react-i18next"
 import { BsDisc, BsPersonX, BsStarFill } from "react-icons/bs"
+import { Button } from "../../components/ui/controls"
 import type { Player } from "../../entities"
 import HitsView from "./hits-view"
 
@@ -37,7 +37,7 @@ export default function PlayerRoster({
             {players.map((player) => (
                 <article
                     key={player.id}
-                    className="player-card"
+                    className="player-card tw:ui-focus"
                     tabIndex={-1}
                     data-player-id={player.id}
                     aria-label={t("playerCardLabel", {
@@ -87,7 +87,7 @@ export default function PlayerRoster({
                     </dl>
                     <div className="player-card__actions">
                         <Button
-                            variant="outline-primary"
+                            variant="secondary"
                             disabled={player.hits.length === 0}
                             aria-expanded={openedHitsPlayerId === player.id}
                             aria-controls={
@@ -109,7 +109,7 @@ export default function PlayerRoster({
                         </Button>
                         {isCreator ? (
                             <Button
-                                variant="outline-danger"
+                                variant="danger"
                                 disabled={
                                     mutationsDisabled ||
                                     currentUserId === player.id

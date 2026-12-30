@@ -1,6 +1,5 @@
 <!-- Improved compatibility of back to top link: See: https://github.com/othneildrew/Best-README-Template/pull/73 -->
 <a id="readme-top"></a>
-<!--
 
 <!-- PROJECT SHIELDS -->
 <!--
@@ -13,16 +12,14 @@
 [![Contributors][contributors-shield]][contributors-url]
 [![Forks][forks-shield]][forks-url]
 [![Stargazers][stars-shield]][stars-url]
-[![Issues][issues-shield]][issues-url]
 [![GPLv3 License][license-shield]][license-url]
-[![LinkedIn][linkedin-shield]][linkedin-url]
 
 
 
 <!-- PROJECT LOGO -->
 <br />
 <div align="center">
-  <a href="https://github.com/Timtam/hitster">
+  <a href="https://github.com/albinmedoc/hitster">
     <!-- <img src="images/logo.png" alt="Logo" width="80" height="80"> -->
     Hitster on GitHub
   </a>
@@ -33,13 +30,9 @@
     An unofficial web-based implementation of the <a href="https://hitstergame.com/">Hitster card game by Koninklijke Jumbo B.V.</a>
     <br />
     <br />
-    <a href="https://hitster.toni-barth.online/">View Stable Demo</a>
-    ·
-    <a href="https://hitster-dev.toni-barth.online/">View Development Demo</a>
-    ·
-    <a href="https://github.com/Timtam/hitster/issues/new?labels=bug&template=bug-report---.md">Report Bug</a>
-    ·
-    <a href="https://github.com/Timtam/hitster/issues/new?labels=enhancement&template=feature-request---.md">Request Feature</a>
+    <a href="https://github.com/albinmedoc/hitster/blob/main/CHANGELOG.md">Changelog</a>
+    Â·
+    <a href="https://github.com/albinmedoc/hitster/pulls">Pull requests</a>
   </p>
 </div>
 
@@ -80,10 +73,9 @@
       </ul>
     </li>
     <li><a href="#api">API</a></li>
-    <li><a href="#roadmap">Roadmap</a></li>
     <li><a href="#contributing">Contributing</a></li>
     <li><a href="#license">License</a></li>
-    <li><a href="#contact">Contact</a></li>
+    <li><a href="#attribution">Attribution</a></li>
   </ol>
 </details>
 
@@ -101,7 +93,7 @@ Hitster is a music quiz card game developed and released by Koninklijke Jumbo B.
 * If you guessed correctly, you'll earn the hit card and add it to your collection. The game will continue to the next player.
 * Next time it's your turn, you'll be played a hit again, but this time, you'll have to guess if it was released either before your earliest hit's release year, between your two hits, or after the latest hit release. Guess correctly to earn yourself another hit card, grow your collection, but also make it harder to guess your next hit correctly.
 
-There is more to it, like tokens you can earn by also guessing title and artist of a hit, and paying them to intercept your opponents by correcting their guesses to earn their hit for your own. But see for yourself, you don't need to register, just visit the demo and play a game with at least one of your friends.
+There is more to it, like tokens you can earn by also guessing title and artist of a hit, and paying them to intercept your opponents by correcting their guesses to earn their hit for your own. You can play with friends on a self-hosted instance without registering an account.
 
 In the waiting room of a public or private game, players can open **Invite players** to copy the direct room link or show a QR code. Guests who follow the link still join with a display name. Local games do not offer remote invitations.
 
@@ -140,21 +132,19 @@ Follow these steps to get a dev environment ready to run the project locally.
 
 #### Launching a container
 
-The project is supposed to run inside a Docker container. As such, it holds a Dockerfile which builds the project. It also pushes docker images whenever a commit is created. If you just want to spin it up locally to give it a try, run the following command with Docker installed:
+The fork publishes container images to the [GitHub Container Registry][container-package]. To try the current build from `main`, run:
 
 ```sh
-docker run -p 8000:8000 tonironaldbarth/hitster:latest
+docker run -p 8000:8000 ghcr.io/albinmedoc/hitster:latest
 ```
 
-Multiple containers are available to choose from:
+The [container workflow][container-workflow] publishes `linux/amd64` and `linux/arm64` images on pushes to `main` and `v*` tags. Pull requests targeting `main` build for `linux/amd64` without publishing.
 
 | tag | purpose |
 | --- | ------- |
-| latest | newest stable version |
-| dev | bleeding edge dev (might break unpredictably, contains all newest features that haven't been merged into stable) |
-| <release_name> | a specific release that won't change anymore, see the [list of available tags](https://github.com/Timtam/hitster/tags) for your possible options |
-
-The Docker containers currently only automatically gets built for amd64 and arm64, feel free to open an issue or pull request to add/request more build targets.
+| `latest` | Most recently published build from `main`. |
+| `sha-<short-sha>` | The workflow's short commit SHA tag for a published build. |
+| `v2.3.0` | Example of a release image tagged with the exact Git tag. See [published image versions][container-package] for tags you can pull. |
 
 If you want to build the container for yourself, clone the repository, open a command line and navigate into the project directory, then run the following commands:
 
@@ -177,7 +167,7 @@ The Docker container exposes some volumes which you can connect to to persist yo
 You can launch a docker container by specifying your volumes like follows:
 
 ```sh
-docker run -v hits:/hits -v hitster.sqlite:/hitster.sqlite -p 8000:8000 tonironaldbarth/hitster
+docker run -v hits:/hits -v hitster.sqlite:/hitster.sqlite -p 8000:8000 ghcr.io/albinmedoc/hitster:latest
 ```
 
 #### Docker Compose
@@ -187,7 +177,7 @@ An easier way of launching a Hitster server is by utilizing Docker Compose. You 
 ```yaml
 services:
   hitster:
-    image: tonironaldbarth/hitster:latest
+    image: ghcr.io/albinmedoc/hitster:latest
     ### comment above line and uncomment if you want to build from source
     #build:
     #  context: .
@@ -282,7 +272,7 @@ Replace <username\> with the username of choice. You'll be prompted to input a p
 When running Hitster in Docker, you can run the following command to create a new administrative user:
 
 ```sh
-docker run -v hitster.sqlite:/hitster.sqlite --entrypoint /hitster/cli tonironaldbarth/hitster:latest users create -a <username>
+docker run -v hitster.sqlite:/hitster.sqlite --entrypoint /hitster/cli ghcr.io/albinmedoc/hitster:latest users create -a <username>
 ```
 
 If running in Docker Compose, the command would look something like this:
@@ -323,7 +313,7 @@ The project can be configured through environment variables. Environment variabl
   ```
 * (Docker only) handing them to the docker run command via the -e switch, e.g.:
   ```sh
-  docker run -e DATABASE_URL=sqlite://hitster.sqlite -p 8000:8000 tonironaldbarth/hitster
+  docker run -e DATABASE_URL=sqlite://hitster.sqlite -p 8000:8000 ghcr.io/albinmedoc/hitster:latest
   ```
 
 The following environment variables are available. Required variables are set to default values when running via docker.
@@ -344,20 +334,7 @@ In addition to those custom environment variables, the server can be further twe
 
 The server component of this game comes with a REST API that in turn is used by the client to control all aspects of the game and all that comes with it. We're trying our best to keep the REST API properly documented and strongly motivate you to develop alternative game frontends if you're unhappy with the one provided by us.
 
-Every self-hosted instance launches its own Swagger API documentation under the /swagger-ui route, as well as a Rapidoc API documentation under /rapidoc. Here are the links to the API docs provided by our demo instances:
-
-* [Swagger UI for stable hitster](https://hitster.toni-barth.online/swagger-ui)
-* [Rapidoc for stable hitster](https://hitster.toni-barth.online/rapidoc)
-
-* [Swagger UI for hitster under active development](https://hitster-dev.toni-barth.online/swagger-ui)
-* [Rapidoc for hitster under active development](https://hitster-dev.toni-barth.online/rapidoc)
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-<!-- ROADMAP -->
-## Roadmap
-
-See the [open issues](https://github.com/github_username/repo_name/issues) for a full list of proposed features (and known issues).
+Each self-hosted instance serves Swagger UI at `/swagger-ui/`, RapiDoc at `/rapidoc/`, and the OpenAPI definition at `/api/openapi.json`. If you're running Hitster on port 8000 as shown above, open [Swagger UI](http://localhost:8000/swagger-ui/) or [RapiDoc](http://localhost:8000/rapidoc/).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -368,14 +345,13 @@ See the [open issues](https://github.com/github_username/repo_name/issues) for a
 
 Contributions are what make the open source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
 
-If you have a suggestion that would make this better, please fork the repo and create a pull request. You can also simply open an issue with the tag "enhancement".
-Don't forget to give the project a star! Thanks again!
+GitHub Issues and Discussions are disabled on this fork; there is no GitHub issue-reporting form here. For code or documentation changes, see the fork's [pull requests][pull-requests-url].
 
 1. Fork the Project
 2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
 3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
 4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
+5. Open a pull request against `albinmedoc/hitster:main`.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -384,18 +360,15 @@ Don't forget to give the project a star! Thanks again!
 <!-- LICENSE -->
 ## License
 
-Distributed under the GNU General Public License, version 3. See `LICENSE` for more information.
+Distributed under the GNU General Public License, version 3. See [LICENSE](LICENSE) for more information.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 
 
-<!-- CONTACT -->
-## Contact
+## Attribution
 
-Toni Barth - [ToniBarth@troet.cafe](https://troet.cafe/@tonibarth) - contact@toni-barth.online
-
-Project Link: <https://github.com/Timtam/hitster>
+This project is maintained at [albinmedoc/hitster](https://github.com/albinmedoc/hitster). It is based on the original project by Toni Barth and contributors, [Timtam/hitster](https://github.com/Timtam/hitster). The changelog retains upstream issue and release links for historical entries.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -403,18 +376,17 @@ Project Link: <https://github.com/Timtam/hitster>
 
 <!-- MARKDOWN LINKS & IMAGES -->
 <!-- https://www.markdownguide.org/basic-syntax/#reference-style-links -->
-[contributors-shield]: https://img.shields.io/github/contributors/Timtam/hitster.svg?style=for-the-badge
-[contributors-url]: https://github.com/Timtam/hitster/graphs/contributors
-[forks-shield]: https://img.shields.io/github/forks/Timtam/hitster.svg?style=for-the-badge
-[forks-url]: https://github.com/Timtam/hitster/network/members
-[stars-shield]: https://img.shields.io/github/stars/Timtam/hitster.svg?style=for-the-badge
-[stars-url]: https://github.com/Timtam/hitster/stargazers
-[issues-shield]: https://img.shields.io/github/issues/Timtam/hitster.svg?style=for-the-badge
-[issues-url]: https://github.com/Timtam/hitster/issues
-[license-shield]: https://img.shields.io/github/license/Timtam/hitster.svg?style=for-the-badge
-[license-url]: https://github.com/Timtam/hitster/blob/master/LICENSE
-[linkedin-shield]: https://img.shields.io/badge/-LinkedIn-black.svg?style=for-the-badge&logo=linkedin&colorB=555
-[linkedin-url]: https://www.linkedin.com/in/toni-barth-a54071174/
+[contributors-shield]: https://img.shields.io/github/contributors/albinmedoc/hitster.svg?style=for-the-badge
+[contributors-url]: https://github.com/albinmedoc/hitster/graphs/contributors
+[forks-shield]: https://img.shields.io/github/forks/albinmedoc/hitster.svg?style=for-the-badge
+[forks-url]: https://github.com/albinmedoc/hitster/forks
+[stars-shield]: https://img.shields.io/github/stars/albinmedoc/hitster.svg?style=for-the-badge
+[stars-url]: https://github.com/albinmedoc/hitster
+[license-shield]: https://img.shields.io/github/license/albinmedoc/hitster.svg?style=for-the-badge
+[license-url]: LICENSE
+[pull-requests-url]: https://github.com/albinmedoc/hitster/pulls
+[container-package]: https://github.com/albinmedoc/hitster/pkgs/container/hitster
+[container-workflow]: https://github.com/albinmedoc/hitster/actions/workflows/publish_ghcr.yaml
 [product-screenshot]: images/screenshot.png
 [React.js]: https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB
 [React-url]: https://reactjs.org/

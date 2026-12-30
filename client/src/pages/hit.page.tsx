@@ -1,19 +1,12 @@
 import { Helmet } from "@dr.pogodin/react-helmet"
 import EventManager from "@lomray/event-manager"
-import classNames from "classnames"
-import deepcopy from "deep-copy"
-import natsort from "natsort"
-import { useEffect, useMemo, useState } from "react"
-import Button from "react-bootstrap/Button"
-import Form from "react-bootstrap/Form"
-import Modal from "react-bootstrap/Modal"
-import Table from "react-bootstrap/Table"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useLoaderData, useNavigate } from "react-router"
 import YouTube from "react-youtube"
-import { useImmer } from "use-immer"
 import PageHeader from "../components/page-header"
 import PageShell from "../components/page-shell"
+import { Button } from "../components/ui/controls"
 import { useContext } from "../context"
 import { FullHit, HitIssueType, Pack } from "../entities"
 import { Events, IssueCreatedData, IssueDeletedData } from "../events"
@@ -22,408 +15,267 @@ import { useRevalidate } from "../hooks"
 import ReportHitIssueModal from "../modals/report-hit-issue"
 import HitService from "../services/hits.service"
 import { getErrorMessage, RE_YOUTUBE } from "../utils"
+import {
+    adminLink,
+    adminPanel,
+    adminTable,
+    adminTableRegion,
+    byPackName,
+} from "./browser/catalog-ui"
+import DeleteConfirmation from "./browser/delete-confirmation"
+import HitFields from "./browser/hit-fields"
 
-function DeleteHitModal({
-    show,
-    onHide,
-}: {
-    show: boolean
-    onHide: (yes: boolean) => void
-}) {
-    const { t } = useTranslation()
-
-    useEffect(() => {
-        if (show) EventManager.publish(Events.popup)
-    }, [show])
-
-    return (
-        <Modal show={show} onHide={() => {}}>
-            <Modal.Header>
-                <Modal.Title>{t("deleteHit")}</Modal.Title>
-            </Modal.Header>
-            <Modal.Body>
-                {show ? (
-                    <>
-                        <h2>{t("deleteHitQuestion")}</h2>
-                        <Button onClick={() => onHide(false)}>{t("no")}</Button>
-                        <Button onClick={() => onHide(true)}>{t("yes")}</Button>
-                    </>
-                ) : (
-                    ""
-                )}
-            </Modal.Body>
-        </Modal>
-    )
-}
-
-function DeleteIssueModal({
-    show,
-    onHide,
-}: {
-    show: boolean
-    onHide: (yes: boolean) => void
-}) {
-    const { t } = useTranslation()
-
-    useEffect(() => {
-        if (show) EventManager.publish(Events.popup)
-    }, [show])
-
-    return (
-        <Modal show={show} onHide={() => {}}>
-            <Modal.Header>
-                <Modal.Title>{t("deleteIssue")}</Modal.Title>
-            </Modal.Header>
-            <Modal.Body>
-                {show ? (
-                    <>
-                        <h2>{t("deleteIssueQuestion")}</h2>
-                        <Button onClick={() => onHide(false)}>{t("no")}</Button>
-                        <Button onClick={() => onHide(true)}>{t("yes")}</Button>
-                    </>
-                ) : (
-                    ""
-                )}
-            </Modal.Body>
-        </Modal>
-    )
-}
+type Overlay =
+    | { kind: "delete-hit" | "report" }
+    | { kind: "delete-issue"; issueId: string }
 
 export default function Hit() {
     const hitService = useMemo(() => new HitService(), [])
-    const sorter = useMemo(() => natsort(), [])
     const { t } = useTranslation()
     const [hit, availablePacks] = useLoaderData() as [FullHit, Pack[]]
     const { user, showError } = useContext()
-    const [editing, setEditing] = useState(false)
-    const [editingHit, setEditingHit] = useImmer<FullHit>({
-        title: "",
-        artist: "",
-        year: 0,
-        belongs_to: "",
-        playback_offset: 0,
-        yt_id: "",
-        packs: [],
-        id: "",
-    } satisfies FullHit)
+    const [editingHit, setEditingHit] = useState<FullHit>()
     const [youtubeUrl, setYoutubeUrl] = useState("")
-    const isUrlValid = RE_YOUTUBE.test(youtubeUrl)
-    const [showDeleteHitModal, setShowDeleteHitModal] = useState(false)
-    const [showReportIssueModal, setShowReportIssueModal] = useState(false)
-    const [issueToDelete, setIssueToDelete] = useState<string | undefined>()
+    const [saving, setSaving] = useState(false)
+    const [overlay, setOverlay] = useState<Overlay>()
+    const [deleting, setDeleting] = useState(false)
+    const [deleteError, setDeleteError] = useState("")
+    const youtubeId = RE_YOUTUBE.exec(youtubeUrl)?.[1]
     const reload = useRevalidate()
     const navigate = useNavigate()
-    const canDeleteIssues = useMemo(
-        () => user?.permissions.delete_issues === true,
-        [user],
-    )
-    const canReadIssues = useMemo(
-        () => user?.permissions.read_issues === true,
-        [user],
-    )
+    const canWriteHits = user?.permissions.write_hits === true
+    const canDeleteIssues = user?.permissions.delete_issues === true
+    const canReadIssues = user?.permissions.read_issues === true
+    const issueHeading = t("issuesHeading", { count: hit.issues?.length ?? 0 })
+    const heading = useRef<HTMLElement>(null)
 
     useEffect(() => {
         if (!canReadIssues || !hit.id) return
-
         const unsubscribeIssueCreated = EventManager.subscribe(
             Events.issueCreated,
-            (e: IssueCreatedData) => {
-                if (e.issue.hit_id === hit.id) reload()
+            (event: IssueCreatedData) => {
+                if (event.issue.hit_id === hit.id) reload()
             },
         )
         const unsubscribeIssueDeleted = EventManager.subscribe(
             Events.issueDeleted,
-            (e: IssueDeletedData) => {
-                if (e.hitId === hit.id) reload()
+            (event: IssueDeletedData) => {
+                if (event.hitId === hit.id) reload()
             },
         )
-
         return () => {
             unsubscribeIssueCreated()
             unsubscribeIssueDeleted()
         }
     }, [canReadIssues, hit.id, reload])
 
+    function closeOverlay() {
+        setOverlay(undefined)
+        setDeleteError("")
+    }
+
+    const deleteKind =
+        (overlay?.kind === "delete-hit" && canWriteHits) ||
+        (overlay?.kind === "delete-issue" && canReadIssues && canDeleteIssues)
+            ? overlay.kind
+            : undefined
+    const deletingHit = deleteKind === "delete-hit"
+
     return (
         <PageShell>
-            <div className="support-page">
-            <Helmet>
-                <title>{`${hit.artist}: ${hit.title} - Hitster`}</title>
-            </Helmet>
-            <FA>
-                <PageHeader title={`${hit.artist}: ${hit.title}`} />
-            </FA>
-            <div className="support-page__toolbar">
-            {!editing && user?.permissions.write_hits ? (
-                <>
-                    <Button
-                        onClick={() => {
-                            setEditingHit(deepcopy(hit))
-                            setYoutubeUrl(
-                                `https://www.youtube.com/watch?v=${hit.yt_id}`,
-                            )
-                            setEditing(true)
-                        }}
-                    >
-                        {t("edit")}
-                    </Button>
-                    <Button onClick={() => setShowDeleteHitModal(true)}>
-                        {t("delete")}
-                    </Button>
-                    <DeleteHitModal
-                        show={showDeleteHitModal}
-                        onHide={(yes) => {
-                            setShowDeleteHitModal(false)
-                            if (yes) {
-                                ;(async () => {
-                                    try {
-                                        await hitService.deleteHit(hit.id!)
-                                        navigate(-1)
-                                    } catch (e) {
-                                        showError(getErrorMessage(e))
-                                    }
-                                })()
-                            }
-                        }}
-                    />
-                </>
-            ) : editing ? (
-                <Button
-                    onClick={() => {
-                        setEditing(false)
-                        setEditingHit((h) => {
-                            h.title = ""
-                            h.artist = ""
-                            h.year = 0
-                            h.playback_offset = 0
-                            h.id = ""
-                            h.yt_id = ""
-                            h.packs = []
-                            h.belongs_to = ""
-                        })
-                        setYoutubeUrl("")
-                    }}
-                >
-                    {t("cancel")}
-                </Button>
-            ) : (
-                ""
-            )}
-            {user?.permissions.write_issues ? (
-                <>
-                    <Button
-                        className={user?.permissions.write_hits ? "ms-2" : ""}
-                        onClick={() => setShowReportIssueModal(true)}
-                    >
-                        {t("reportIssue")}
-                    </Button>
-                    <ReportHitIssueModal
-                        show={showReportIssueModal}
-                        hitId={hit.id ?? ""}
-                        onHide={() => setShowReportIssueModal(false)}
-                    />
-                </>
-            ) : (
-                ""
-            )}
-            </div>
-            <DeleteIssueModal
-                show={issueToDelete !== undefined}
-                onHide={(yes) => {
-                    const issueId = issueToDelete
-                    if (yes && issueId) {
-                        ;(async () => {
-                            try {
-                                if (!hit.id) {
-                                    showError(t("error"))
-                                    setIssueToDelete(undefined)
-                                    return
+            <div className="tw:grid tw:w-full tw:min-w-0 tw:gap-5">
+                <Helmet>
+                    <title>{`${hit.artist}: ${hit.title} - Hitster`}</title>
+                </Helmet>
+                <FA ref={heading}>
+                    <PageHeader title={`${hit.artist}: ${hit.title}`} />
+                </FA>
+                <div className="tw:flex tw:flex-wrap tw:gap-2 tw:empty:hidden">
+                    {!editingHit && canWriteHits && (
+                        <>
+                            <Button
+                                onClick={() => {
+                                    setEditingHit(hit)
+                                    setYoutubeUrl(
+                                        `https://www.youtube.com/watch?v=${hit.yt_id}`,
+                                    )
+                                }}
+                            >
+                                {t("edit")}
+                            </Button>
+                            <Button
+                                variant="danger"
+                                aria-haspopup="dialog"
+                                onClick={() =>
+                                    setOverlay({ kind: "delete-hit" })
                                 }
-                                await hitService.deleteIssue(hit.id, issueId)
-                                reload()
-                            } catch (e) {
-                                showError(getErrorMessage(e))
-                            }
-                            setIssueToDelete(undefined)
-                        })()
-                    } else {
-                        setIssueToDelete(undefined)
-                    }
-                }}
-            />
-            <Form className="form-shell" onSubmit={(e) => e.preventDefault()}>
-                <Form.Group className="mb-2">
-                    {editing ? (
-                        <Form.Control
-                            type="input"
-                            placeholder={t("title")}
-                            value={editingHit.title}
-                            onChange={(e) => {
-                                const title = e.currentTarget.value
-                                setEditingHit((h) => {
-                                    h.title = title
-                                })
-                            }}
-                        />
-                    ) : (
-                        <Form.Text muted>
-                            {t("title") + ": " + hit.title}
-                        </Form.Text>
+                            >
+                                {t("delete")}
+                            </Button>
+                        </>
                     )}
-                </Form.Group>
-                <Form.Group className="mb-2">
-                    {editing ? (
-                        <Form.Control
-                            type="input"
-                            placeholder={t("artist")}
-                            value={editingHit.artist}
-                            onChange={(e) => {
-                                const artist = e.currentTarget.value
-                                setEditingHit((h) => {
-                                    h.artist = artist
-                                })
-                            }}
-                        />
-                    ) : (
-                        <Form.Text muted>
-                            {t("artist") + ": " + hit.artist}
-                        </Form.Text>
-                    )}
-                </Form.Group>
-                <Form.Group className="mb-2">
-                    {editing ? (
-                        <Form.Control
-                            type="number"
-                            title={t("year")}
-                            value={editingHit.year}
-                            onChange={(e) => {
-                                const year = parseInt(e.currentTarget.value, 10)
-                                setEditingHit((h) => {
-                                    h.year = year
-                                })
-                            }}
-                        />
-                    ) : (
-                        <Form.Text muted>
-                            {t("year") + ": " + hit.year}
-                        </Form.Text>
-                    )}
-                </Form.Group>
-                <Form.Group className="mb-2">
-                    {editing ? (
-                        <Form.Control
-                            type="input"
-                            placeholder={t("belongsTo")}
-                            value={editingHit.belongs_to}
-                            onChange={(e) => {
-                                const belongsTo = e.currentTarget.value
-                                setEditingHit((h) => {
-                                    h.belongs_to = belongsTo
-                                })
-                            }}
-                        />
-                    ) : (
-                        <Form.Text muted>
-                            {t("belongsTo") +
-                                ": " +
-                                (hit.belongs_to ? hit.belongs_to : "---")}
-                        </Form.Text>
-                    )}
-                </Form.Group>
-                <Form.Group className="mb-2">
-                    <Form.Text muted>{t("pack", { count: 2 })}</Form.Text>
-                    <ul>
-                        {editing
-                            ? availablePacks
-                                  .toSorted((a, b) => sorter(a.name, b.name))
-                                  .map((p) => (
-                                      <Form.Check
-                                          type="checkbox"
-                                          label={p.name}
-                                          id={`pack-${p.id}`}
-                                          key={`pack-${p.id}`}
-                                          checked={editingHit.packs.includes(
-                                              p.id,
-                                          )}
-                                          onChange={() =>
-                                              setEditingHit((h) => {
-                                                  if (h.packs.includes(p.id))
-                                                      h.packs.splice(
-                                                          h.packs.indexOf(p.id),
-                                                          1,
-                                                      )
-                                                  else h.packs.push(p.id)
-                                              })
-                                          }
-                                      />
-                                  ))
-                            : hit.packs
-                                  .map(
-                                      (p) =>
-                                          availablePacks.find(
-                                              (pp) => pp.id === p,
-                                          )!,
-                                  )
-                                  .toSorted((a, b) => sorter(a.name, b.name))
-                                  .map((p) => (
-                                      <li key={`pack-${p.id}`}>
-                                          <Link
-                                              to={`/hits/?pack=${p.id}`}
-                                          >{`${p.name}`}</Link>
-                                      </li>
-                                  ))}
-                    </ul>
-                </Form.Group>
-                {editing ? (
-                    <Form.Group className="mb-2">
-                        <Form.Control
-                            type="input"
-                            placeholder={t("youtubeUrl")}
-                            isInvalid={!isUrlValid}
-                            aria-invalid={!isUrlValid}
-                            aria-errormessage={
-                                !isUrlValid ? "error-invalid-url" : ""
-                            }
-                            value={youtubeUrl}
-                            onChange={(e) => {
-                                const text = e.currentTarget.value
-                                setYoutubeUrl(text)
-                                const match = RE_YOUTUBE.exec(text)
-                                if (match !== null)
-                                    setEditingHit((h) => {
-                                        h.yt_id = match[1]
-                                    })
-                            }}
-                        />
-                        <Form.Text
-                            aria-hidden={isUrlValid}
-                            className={classNames({
-                                "visually-hidden": isUrlValid,
-                            })}
-                            muted
-                            id="error-invalid-url"
+                    {user?.permissions.write_issues && (
+                        <Button
+                            variant="secondary"
+                            aria-haspopup="dialog"
+                            onClick={() => setOverlay({ kind: "report" })}
                         >
-                            {t("youtubeUrlInvalid")}
-                        </Form.Text>
-                        <Form.Control
-                            type="number"
-                            title={t("playbackOffset")}
-                            min={0}
-                            value={editingHit.playback_offset}
-                            onChange={(e) => {
-                                const offset = parseInt(
-                                    e.currentTarget.value,
-                                    10,
-                                )
-                                setEditingHit((h) => {
-                                    h.playback_offset = offset
+                            {t("reportIssue")}
+                        </Button>
+                    )}
+                </div>
+                {user?.permissions.write_issues && (
+                    <ReportHitIssueModal
+                        show={overlay?.kind === "report"}
+                        hitId={hit.id ?? ""}
+                        onHide={closeOverlay}
+                    />
+                )}
+                {deleteKind && (
+                    <DeleteConfirmation
+                        title={t(deletingHit ? "deleteHit" : "deleteIssue")}
+                        question={t(
+                            deletingHit
+                                ? "deleteHitQuestion"
+                                : "deleteIssueQuestion",
+                        )}
+                        pending={deleting}
+                        error={deleteError}
+                        onCancel={closeOverlay}
+                        onExit={() => {
+                            if (document.activeElement === document.body)
+                                heading.current?.focus()
+                        }}
+                        onConfirm={async () => {
+                            if (deleting || !hit.id) return
+                            setDeleting(true)
+                            setDeleteError("")
+                            try {
+                                if (deleteKind === "delete-hit") {
+                                    await hitService.deleteHit(hit.id)
+                                    navigate(-1)
+                                } else if (overlay?.kind === "delete-issue") {
+                                    await hitService.deleteIssue(
+                                        hit.id,
+                                        overlay.issueId,
+                                    )
+                                    reload()
+                                }
+                                closeOverlay()
+                            } catch (error) {
+                                setDeleteError(getErrorMessage(error))
+                            } finally {
+                                setDeleting(false)
+                            }
+                        }}
+                    />
+                )}
+                {editingHit && canWriteHits ? (
+                    <form
+                        className={`${adminPanel} tw:grid tw:gap-5`}
+                        onSubmit={async (event) => {
+                            event.preventDefault()
+                            if (!youtubeId || saving) return
+                            setSaving(true)
+                            try {
+                                await hitService.updateHit({
+                                    ...editingHit,
+                                    yt_id: youtubeId,
                                 })
-                            }}
+                                setEditingHit(undefined)
+                                heading.current?.focus()
+                                reload()
+                            } catch (error) {
+                                showError(getErrorMessage(error))
+                            } finally {
+                                setSaving(false)
+                            }
+                        }}
+                    >
+                        <HitFields
+                            hit={editingHit}
+                            packs={availablePacks}
+                            url={youtubeUrl}
+                            onUrlChange={setYoutubeUrl}
+                            update={(patch) =>
+                                setEditingHit(
+                                    (current) =>
+                                        current && { ...current, ...patch },
+                                )
+                            }
+                            disabled={saving}
                         />
-                    </Form.Group>
+                        <div className="tw:flex tw:flex-wrap tw:gap-2">
+                            <Button
+                                type="submit"
+                                disabled={!youtubeId || saving}
+                            >
+                                {t("save")}
+                            </Button>
+                            <Button
+                                variant="secondary"
+                                disabled={saving}
+                                onClick={() => {
+                                    setEditingHit(undefined)
+                                    heading.current?.focus()
+                                }}
+                            >
+                                {t("cancel")}
+                            </Button>
+                        </div>
+                    </form>
                 ) : (
-                    <div className="support-page__media">
+                    <div
+                        className={`${adminPanel} tw:grid tw:gap-5 tw:lg:grid-cols-2`}
+                    >
+                        <div className="tw:grid tw:min-w-0 tw:content-start tw:gap-4">
+                            <dl className="tw:m-0! tw:grid tw:grid-cols-2 tw:gap-4 tw:wrap-anywhere">
+                                {(
+                                    [
+                                        ["title", hit.title],
+                                        ["artist", hit.artist],
+                                        ["year", hit.year],
+                                        ["belongsTo", hit.belongs_to || "—"],
+                                    ] as const
+                                ).map(([label, value]) => (
+                                    <div key={label}>
+                                        <dt className="tw:text-sm tw:text-muted">
+                                            {t(label)}
+                                        </dt>
+                                        <dd className="tw:m-0! tw:font-semibold">
+                                            {value}
+                                        </dd>
+                                    </div>
+                                ))}
+                            </dl>
+                            <section>
+                                <h2 className="tw:mb-1! tw:text-base! tw:font-semibold!">
+                                    {t("pack", { count: 2 })}
+                                </h2>
+                                <ul className="tw:m-0! tw:flex tw:list-none tw:flex-wrap tw:gap-2 tw:p-0!">
+                                    {availablePacks
+                                        .filter((pack) =>
+                                            hit.packs.includes(pack.id),
+                                        )
+                                        .sort(byPackName)
+                                        .map((pack) => (
+                                            <li
+                                                key={pack.id}
+                                                className="tw:min-w-0"
+                                            >
+                                                <Link
+                                                    className={`${adminLink} tw:inline-flex tw:min-h-target tw:items-center tw:rounded-control tw:bg-surface-raised tw:px-3 tw:wrap-anywhere`}
+                                                    to={`/hits/?pack=${pack.id}`}
+                                                >
+                                                    {pack.name}
+                                                </Link>
+                                            </li>
+                                        ))}
+                                </ul>
+                            </section>
+                        </div>
                         <YouTube
+                            className="tw:aspect-video tw:min-w-0 tw:overflow-hidden tw:rounded-control tw:bg-canvas"
                             videoId={hit.yt_id}
                             opts={{
                                 width: "100%",
@@ -436,100 +288,91 @@ export default function Hit() {
                         />
                     </div>
                 )}
-                {editing ? (
-                    <Button
-                        disabled={!isUrlValid}
-                        onClick={async () => {
-                            try {
-                                await hitService.updateHit(editingHit)
-                                setEditing(false)
-                                setEditingHit({
-                                    title: "",
-                                    artist: "",
-                                    year: 0,
-                                    belongs_to: "",
-                                    playback_offset: 0,
-                                    yt_id: "",
-                                    packs: [],
-                                    id: "",
-                                } satisfies FullHit)
-                                reload()
-                            } catch (e) {
-                                showError(getErrorMessage(e))
-                            }
-                        }}
+                {canReadIssues && !editingHit && (
+                    <section
+                        className="tw:min-w-0 tw:space-y-3"
+                        aria-label={issueHeading}
                     >
-                        {t("save")}
-                    </Button>
-                ) : (
-                    ""
-                )}
-            </Form>
-            {canReadIssues && !editing ? (
-                <>
-                    <h3>
-                        {t("issuesHeading", {
-                            count: hit.issues ? hit.issues.length : 0,
-                        })}
-                    </h3>
-                    <div className="responsive-table">
-                    <Table>
-                        <thead>
-                            <tr>
-                                <th>{t("type")}</th>
-                                <th>{t("message")}</th>
-                                <th>{t("createdAt")}</th>
-                                <th>{t("lastModified")}</th>
-                                {canDeleteIssues ? (
-                                    <th>{t("action")}</th>
-                                ) : null}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {hit.issues && hit.issues.length > 0 ? (
-                                hit.issues.map((issue) => (
-                                    <tr key={issue.id}>
-                                        <td>
-                                            {issue.type === HitIssueType.Auto
-                                                ? t("automatic")
-                                                : t("custom")}
-                                        </td>
-                                        <td>{issue.message}</td>
-                                        <td>
-                                            {issue.created_at.toLocaleString()}
-                                        </td>
-                                        <td>
-                                            {issue.last_modified.toLocaleString()}
-                                        </td>
-                                        {canDeleteIssues ? (
-                                            <td>
-                                                <Button
-                                                    onClick={() =>
-                                                        setIssueToDelete(
-                                                            issue.id,
-                                                        )
-                                                    }
-                                                >
-                                                    {t("delete")}
-                                                </Button>
-                                            </td>
-                                        ) : null}
+                        <h2 className="tw:m-0! tw:text-xl! tw:font-semibold!">
+                            {issueHeading}
+                        </h2>
+                        <div
+                            className={adminTableRegion}
+                            role="region"
+                            aria-label={issueHeading}
+                            tabIndex={0}
+                        >
+                            <table
+                                className={`${adminTable} tw:min-w-lg`}
+                                aria-label={issueHeading}
+                            >
+                                <thead>
+                                    <tr>
+                                        <th scope="col">{t("type")}</th>
+                                        <th scope="col">{t("message")}</th>
+                                        <th scope="col">{t("createdAt")}</th>
+                                        <th scope="col">{t("lastModified")}</th>
+                                        {canDeleteIssues && (
+                                            <th scope="col">{t("action")}</th>
+                                        )}
                                     </tr>
-                                ))
-                            ) : (
-                                <tr>
-                                    <td colSpan={canDeleteIssues ? 5 : 4}>
-                                        {t("noIssues")}
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </Table>
-                    </div>
-                </>
-            ) : (
-                ""
-            )}
+                                </thead>
+                                <tbody>
+                                    {hit.issues?.length ? (
+                                        hit.issues.map((issue) => (
+                                            <tr key={issue.id}>
+                                                <td>
+                                                    {t(
+                                                        issue.type ===
+                                                            HitIssueType.Auto
+                                                            ? "automatic"
+                                                            : "custom",
+                                                    )}
+                                                </td>
+                                                <td className="tw:min-w-32 tw:wrap-anywhere">
+                                                    {issue.message}
+                                                </td>
+                                                <td>
+                                                    {issue.created_at.toLocaleString()}
+                                                </td>
+                                                <td>
+                                                    {issue.last_modified.toLocaleString()}
+                                                </td>
+                                                {canDeleteIssues && (
+                                                    <td>
+                                                        <Button
+                                                            variant="secondary"
+                                                            aria-haspopup="dialog"
+                                                            onClick={() =>
+                                                                setOverlay({
+                                                                    kind: "delete-issue",
+                                                                    issueId:
+                                                                        issue.id,
+                                                                })
+                                                            }
+                                                        >
+                                                            {t("delete")}
+                                                        </Button>
+                                                    </td>
+                                                )}
+                                            </tr>
+                                        ))
+                                    ) : (
+                                        <tr>
+                                            <td
+                                                colSpan={
+                                                    canDeleteIssues ? 5 : 4
+                                                }
+                                            >
+                                                {t("noIssues")}
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                )}
             </div>
         </PageShell>
     )

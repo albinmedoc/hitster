@@ -2,11 +2,10 @@ import EventManager from "@lomray/event-manager"
 import { useLocalStorage } from "@uidotdev/usehooks"
 import boolifyString from "boolify-string"
 import { useEffect, useMemo, useRef, useState } from "react"
-import Spinner from "react-bootstrap/Spinner"
 import { useCookies } from "react-cookie"
 import { useTranslation } from "react-i18next"
 import { Outlet } from "react-router"
-import usePrefersColorScheme from "use-prefers-color-scheme"
+
 import AppShell from "./components/app-shell"
 import type { Context } from "./context"
 import {
@@ -29,6 +28,7 @@ import WelcomeModal from "./modals/welcome"
 import Navigation from "./navigation"
 import NotificationPlayer from "./notification-player"
 import SfxPlayer from "./sfx-player"
+import { useAppTheme } from "./theme"
 import { refreshUserAuth } from "./user-auth"
 
 function parseCookieUser(cookieUser: unknown): User | null {
@@ -57,9 +57,9 @@ export default function Layout() {
     const user = useMemo(() => parseCookieUser(cookieUser), [cookieUser])
     const userId = user?.id
     const userValidUntil = user?.valid_until.getTime() ?? null
-    const [colorScheme] = useLocalStorage("colorScheme", "auto")
+    useAppTheme()
     const [welcome, setWelcome] = useLocalStorage("welcome")
-    const prefersColorScheme = usePrefersColorScheme()
+
     const [error, setError] = useState<string | undefined>(undefined)
     const hasValidatedStartupAuth = useRef(false)
 
@@ -139,19 +139,19 @@ export default function Layout() {
 
     useEffect(() => {
         document.documentElement.lang = language
-        document.documentElement.dataset.bsTheme =
-            colorScheme !== "auto"
-                ? colorScheme
-                : prefersColorScheme === "dark"
-                  ? "dark"
-                  : "light"
-    }, [language, colorScheme, prefersColorScheme])
+    }, [language])
 
     if (user === null) {
         return (
-            <div className="app-loading" role="status">
-                <Spinner animation="border" aria-hidden="true" />
-                <span className="visually-hidden">{t("loading")}</span>
+            <div
+                className="tw:grid tw:min-h-dvh tw:place-content-center tw:justify-items-center tw:gap-3 tw:bg-canvas tw:text-muted"
+                role="status"
+            >
+                <span
+                    className="tw:size-8 tw:rounded-full tw:border-2 tw:border-solid tw:border-accent tw:border-r-transparent tw:motion-safe:animate-spin"
+                    aria-hidden="true"
+                />
+                <span>{t("loading")}</span>
             </div>
         )
     }
@@ -159,13 +159,13 @@ export default function Layout() {
     return (
         <AppShell
             navigation={
-                <header>
-                    <NotificationPlayer user={user} />
+                <header className="tw:sticky tw:top-0 tw:z-30">
                     <Navigation user={user} />
                 </header>
             }
         >
-            <main id="main-content" className="app-main">
+            <NotificationPlayer user={user} />
+            <main id="main-content" className="tw:min-w-0 tw:flex-1">
                 <SfxPlayer user={user} />
                 <WelcomeModal
                     show={!boolifyString(welcome)}

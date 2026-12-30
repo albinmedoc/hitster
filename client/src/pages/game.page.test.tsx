@@ -1,6 +1,13 @@
 import { HelmetProvider } from "@dr.pogodin/react-helmet"
 import EventManager from "@lomray/event-manager"
-import { act, render, screen, waitFor, within } from "@testing-library/react"
+import {
+    act,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+    within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import i18n from "i18next"
 import { MemoryRouter } from "react-router"
@@ -103,19 +110,13 @@ vi.mock("./game/hit-player", async (importOriginal) => {
         HitPlayer: (props: React.ComponentProps<typeof HitPlayer>) => {
             if (testState.realHitPlayer) return <HitPlayer {...props} />
             if (props.autoplay === false)
-                return (
-                    <button data-source={props.src}>
-                        Play sample
-                    </button>
-                )
+                return <button data-source={props.src}>Play sample</button>
             testState.hitPlayerProps = props
             return (
                 <div>
                     Playback card
                     {typeof props.onReplace === "function" && (
-                        <button onClick={props.onReplace}>
-                            Replace clip
-                        </button>
+                        <button onClick={props.onReplace}>Replace clip</button>
                     )}
                 </div>
             )
@@ -925,12 +926,12 @@ describe("Game join keyboard shortcut", () => {
         expect(testState.join).not.toHaveBeenCalled()
     })
 
-    it("suppresses and restores the join shortcut with an offcanvas overlay", async () => {
+    it("suppresses and restores the join shortcut with a drawer overlay", async () => {
         renderGame()
 
-        const offcanvas = document.createElement("div")
-        offcanvas.className = "offcanvas show"
-        document.body.append(offcanvas)
+        const drawer = document.createElement("div")
+        drawer.dataset.uiOverlay = "drawer"
+        document.body.append(drawer)
         await waitFor(() =>
             expect(testState.bindings.has("alt + shift + j")).toBe(false),
         )
@@ -938,7 +939,7 @@ describe("Game join keyboard shortcut", () => {
         pressJoinShortcut()
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 
-        offcanvas.remove()
+        drawer.remove()
         await waitFor(() =>
             expect(testState.bindings.has("alt + shift + j")).toBe(true),
         )
@@ -1254,6 +1255,93 @@ describe("Game active round composition", () => {
     })
 })
 
+it("navigates eligible local claim choices with arrows without wrapping", async () => {
+    const room = game(GameState.Guessing)
+    room.mode = GameMode.Local
+    room.players[0].tokens = 2
+    const localPlayer = (id: string, name: string) => ({
+        ...player(id),
+        name,
+        creator: false,
+        virtual: true,
+    })
+    const lastId = "00000000-0000-4000-8000-000000000004"
+    room.players.push(
+        localPlayer(outsiderId, "First eligible"),
+        {
+            ...localPlayer(
+                "00000000-0000-4000-8000-000000000003",
+                "Ineligible",
+            ),
+            tokens: 2,
+        },
+        localPlayer(lastId, "Last eligible"),
+    )
+    testState.game = room
+    testState.user = user()
+    const actions = userEvent.setup()
+    renderGame()
+    const trigger = screen.getByRole("button", { name: /claim/i })
+    trigger.focus()
+    await actions.keyboard("{ArrowDown}")
+    expect(trigger).toHaveAttribute("aria-expanded", "true")
+    expect(trigger).toHaveFocus()
+
+    const first = screen.getByRole("button", { name: "First eligible" })
+    const last = screen.getByRole("button", { name: "Last eligible" })
+    expect(screen.getByRole("button", { name: "Ineligible" })).toBeDisabled()
+    await actions.keyboard("{ArrowDown}")
+    expect(first).toHaveFocus()
+    await actions.keyboard("{ArrowUp}")
+    expect(first).toHaveFocus()
+    await actions.keyboard("{ArrowDown}")
+    expect(last).toHaveFocus()
+    await actions.keyboard("{ArrowDown}")
+    expect(last).toHaveFocus()
+    await actions.keyboard("{ArrowUp}")
+    expect(first).toHaveFocus()
+    await actions.keyboard("{ArrowDown}{Enter}")
+    expect(testState.claim).toHaveBeenCalledExactlyOnceWith(room.id, lastId)
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
+    expect(trigger).toHaveFocus()
+})
+
+it("keeps local claim choices keyboard reachable and sends only the eligible player's ID", async () => {
+    const room = game(GameState.Guessing)
+    room.mode = GameMode.Local
+    room.players[0].tokens = 2
+    room.players.push({
+        ...player(outsiderId),
+        name: "Table guest",
+        creator: false,
+        virtual: true,
+    })
+    testState.game = room
+    testState.user = user()
+    const actions = userEvent.setup()
+    renderGame()
+    const trigger = screen.getByRole("button", { name: /claim/i })
+    trigger.focus()
+    await actions.keyboard("{Enter}")
+    expect(trigger).toHaveAttribute("aria-expanded", "true")
+    const choices = document.getElementById(
+        trigger.getAttribute("aria-controls") ?? "",
+    )!
+    expect(choices).toBeVisible()
+    expect(within(choices).getByRole("button", { name: "Host" })).toBeDisabled()
+    await actions.tab()
+    expect(
+        within(choices).getByRole("button", { name: "Table guest" }),
+    ).toHaveFocus()
+    await actions.keyboard("{Escape}")
+    expect(trigger).toHaveFocus()
+    expect(testState.claim).not.toHaveBeenCalled()
+    await actions.keyboard("{Enter}{Tab}{Enter}")
+    expect(testState.claim).toHaveBeenCalledExactlyOnceWith(room.id, outsiderId)
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
+    expect(trigger).toHaveFocus()
+})
+
 describe("Players dialog", () => {
     function runningRoom() {
         const room = game(GameState.Guessing)
@@ -1360,16 +1448,18 @@ describe("Players dialog", () => {
         )
         for (const combo of ["Enter", "s", "q", "e", "i"])
             expect(testState.bindings.has(`alt + shift + ${combo}`)).toBe(false)
-        await actions.click(claim)
+        // The modal already blocks real outside pointers. Also exercise the
+        // page's capture guard against a directly dispatched click.
+        fireEvent.click(claim)
         expect(testState.claim).not.toHaveBeenCalled()
         pressShortcut("alt + shift + @Digit1")
         expect(
             dialog.getByRole("article", { name: "Player Host" }),
         ).toHaveFocus()
 
-        const offcanvas = document.createElement("div")
-        offcanvas.className = "offcanvas show"
-        document.body.append(offcanvas)
+        const drawer = document.createElement("div")
+        drawer.dataset.uiOverlay = "drawer"
+        document.body.append(drawer)
         await waitFor(() =>
             expect(testState.bindings.has("alt + shift + @Digit2")).toBe(false),
         )
@@ -1377,7 +1467,7 @@ describe("Players dialog", () => {
         expect(
             dialog.getByRole("article", { name: "Player Host" }),
         ).toHaveFocus()
-        offcanvas.remove()
+        drawer.remove()
         await actions.click(dialog.getByRole("button", { name: "Close" }))
         await waitFor(() => expect(trigger).toHaveFocus())
         expect(testState.bindings.has("alt + shift + Enter")).toBe(true)
@@ -1437,9 +1527,13 @@ describe("Players dialog", () => {
         pressShortcut("alt + shift + @Digit2")
         expect(screen.getByRole("dialog", { name: "Players" })).toBeVisible()
 
-        document.addEventListener("keydown", () => settings.focus(), {
-            once: true,
+        const dialog = screen.getByRole("dialog", { name: "Players" })
+        const observer = new MutationObserver(() => {
+            if (dialog.isConnected) return
+            observer.disconnect()
+            settings.focus()
         })
+        observer.observe(document.body, { childList: true, subtree: true })
         await actions.keyboard("{Escape}")
 
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
@@ -1473,14 +1567,20 @@ describe("Players dialog", () => {
         renderGame()
         await actions.click(screen.getByRole("button", { name: "Players (2)" }))
         MockEventSource.instances[0].changeState(GameState.Open, room.players)
-        const dialog = within(screen.getByRole("dialog", { name: "Players" }))
+        const roster = screen.getByRole("dialog", { name: "Players" })
+        const dialog = within(roster)
+        expect(roster).toHaveClass("players-modal")
+        expect(roster).toHaveAttribute("data-ui-overlay", "dialog")
         expect(dialog.queryByText("Current turn")).not.toBeInTheDocument()
         expect(screen.getAllByRole("dialog")).toHaveLength(1)
         await actions.click(dialog.getByRole("button", { name: "Close" }))
-        expect(
-            await screen.findByRole("dialog", { name: "The game ended!" }),
-        ).toBeVisible()
-        expect(screen.getAllByRole("dialog")).toHaveLength(1)
+        const result = await screen.findByRole("dialog", {
+            name: "The game ended!",
+        })
+        expect(result).toHaveClass("game-end-screen")
+        expect(result).toHaveAttribute("data-ui-overlay", "dialog")
+        expect(within(result).getByRole("table")).toHaveAccessibleName()
+        expect(screen.getAllByRole("dialog")).toEqual([result])
     })
 
     it("keeps the first final scores and winner through an Open roster refresh", async () => {
@@ -1513,9 +1613,11 @@ describe("Players dialog", () => {
         const result = within(
             await screen.findByRole("dialog", { name: "The game ended!" }),
         )
-        expect(result.getByRole("heading")).toHaveTextContent(
-            "Guest is the winner of this game!",
-        )
+        expect(
+            result.getByRole("heading", {
+                name: "Guest is the winner of this game!",
+            }),
+        ).toBeVisible()
         expect(
             within(result.getByRole("row", { name: /^Guest/ }))
                 .getAllByRole("cell")

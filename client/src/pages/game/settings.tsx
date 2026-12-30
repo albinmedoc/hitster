@@ -1,19 +1,15 @@
 import natsort from "natsort"
 import pickRandom from "pick-random"
-import { useEffect, useMemo, useRef, useState } from "react"
-import Button from "react-bootstrap/Button"
-import Col from "react-bootstrap/Col"
-import Form from "react-bootstrap/Form"
-import Modal from "react-bootstrap/Modal"
-import Row from "react-bootstrap/Row"
-import Spinner from "react-bootstrap/Spinner"
-import ToggleButton from "react-bootstrap/ToggleButton"
-import ToggleButtonGroup from "react-bootstrap/ToggleButtonGroup"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import slugify from "slugify"
-import { useContext } from "../../context"
-import type { Game, Pack } from "../../entities"
-import { GameSettings as GameSettingsEntity, GameState } from "../../entities"
+import { Button, Choice, Field, Input } from "../../components/ui/controls"
+import { Dialog } from "../../components/ui/overlays"
+import {
+    GameSettings as GameSettingsEntity,
+    GameState,
+    type Game,
+    type Pack,
+} from "../../entities"
 import GameService from "../../services/games.service"
 import HitService from "../../services/hits.service"
 
@@ -28,297 +24,263 @@ export default function GameSettings({
     show: boolean
     onHide: () => void
 }) {
+    const [randomPacks, setRandomPacks] = useState(5)
+    return show ? (
+        <SettingsSession
+            {...{ game, editable, onHide, randomPacks, setRandomPacks }}
+        />
+    ) : null
+}
+
+function SettingsSession({
+    game,
+    editable,
+    onHide,
+    randomPacks,
+    setRandomPacks,
+}: {
+    game: Game
+    editable: boolean
+    onHide: () => void
+    randomPacks: number
+    setRandomPacks: (count: number) => void
+}) {
+    const id = useId()
     const sorter = useMemo(() => natsort(), [])
     const { t } = useTranslation()
-    const [goal, setGoal] = useState(0)
-    const [startTokens, setStartTokens] = useState(0)
-    const [hitDuration, setHitDuration] = useState(0)
+    const [saveError, setSaveError] = useState<string>()
+    const [goal, setGoal] = useState(String(game.goal))
+    const [startTokens, setStartTokens] = useState(String(game.start_tokens))
+    const [hitDuration, setHitDuration] = useState(String(game.hit_duration))
     const [availablePacks, setAvailablePacks] = useState<Pack[]>([])
-    const [packs, setPacks] = useState<string[]>([])
-    const selectAllPacks = useRef<HTMLInputElement | null>(null)
-    const { showError } = useContext()
-    const [randomPacks, setRandomPacks] = useState(5)
+    const [packs, setPacks] = useState(game.packs)
+    const selectAllPacks = useRef<HTMLInputElement>(null)
+    const packIds = availablePacks.map(({ id }) => id)
+    const allSelected =
+        packIds.length > 0 && packIds.every((id) => packs.includes(id))
+    const someSelected = packIds.some((id) => packs.includes(id))
 
     useEffect(() => {
-        if (!show) {
-            setGoal(game.goal)
-            setStartTokens(game.start_tokens)
-            setHitDuration(game.hit_duration)
-            setPacks(game.packs)
+        let closed = false
+        void new HitService().getAllPacks().then((available) => {
+            if (closed) return
+            setAvailablePacks(available)
+            setPacks((selected) =>
+                selected.length ? selected : available.map(({ id }) => id),
+            )
+        })
+        return () => {
+            closed = true
         }
-    }, [game, show])
+    }, [])
 
     useEffect(() => {
-        if (show) {
-            ;(async () => {
-                const hs = new HitService()
-                const availablePacks = await hs.getAllPacks()
-                setAvailablePacks(availablePacks)
-                if (packs.length === 0)
-                    setPacks(availablePacks.map((p) => p.id))
-            })()
-        } else {
-            setAvailablePacks([])
-        }
-        // don't do this at home kids
-        // we're waiting for useEffectEvent to become stable
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [setAvailablePacks, setPacks, show])
+        if (selectAllPacks.current)
+            selectAllPacks.current.indeterminate = someSelected && !allSelected
+    }, [someSelected, allSelected])
 
-    useEffect(() => {
-        if (selectAllPacks.current === null) return
-        if (
-            packs.length > 0 &&
-            packs.length !== Object.keys(availablePacks).length
-        ) {
-            selectAllPacks.current.checked = false
-            selectAllPacks.current.indeterminate = true
-        } else if (packs.length === 0) {
-            selectAllPacks.current.checked = false
-            selectAllPacks.current.indeterminate = false
-        } else if (packs.length === Object.keys(availablePacks).length) {
-            selectAllPacks.current.checked = true
-            selectAllPacks.current.indeterminate = false
-        }
-    }, [packs, availablePacks])
+    const numberFields = [
+        {
+            key: "goal",
+            hint: "gameSettingsHitGoal",
+            min: 1,
+            value: goal,
+            set: setGoal,
+        },
+        {
+            key: "startTokens",
+            hint: "gameSettingsStartTokens",
+            min: 0,
+            value: startTokens,
+            set: setStartTokens,
+        },
+        {
+            key: "hitDuration",
+            hint: "gameSettingsHitDuration",
+            min: 1,
+            value: hitDuration,
+            set: setHitDuration,
+        },
+    ] as const
 
     return (
-        <Modal show={show} onHide={onHide}>
-            <Modal.Header closeButton closeLabel={t("cancel")}>
-                <Modal.Title>{t("gameSettings")}</Modal.Title>
-            </Modal.Header>
-            <Modal.Body>
-                {show ? (
-                    Object.keys(availablePacks).length === 0 ? (
-                        <Spinner animation="border" role="status">
-                            <span className="visually-hidden">
-                                {t("loading")}
-                            </span>
-                        </Spinner>
-                    ) : (
-                        <>
-                            <Row>
-                                <Col>
-                                    <h2 className="h4">{t("gameSettings")}</h2>
-                                    <Form>
-                                        <p>{t("gameSettingsHitGoal")}</p>
-                                        <Form.Group className="mb-2">
-                                            <Form.Label>{t("goal")}</Form.Label>
-                                            <Form.Control
-                                                type="number"
-                                                min={1}
-                                                placeholder={t("goal")}
-                                                disabled={!editable}
-                                                value={goal}
-                                                onChange={(e) =>
-                                                    setGoal(
-                                                        e.currentTarget
-                                                            .value === ""
-                                                            ? 1
-                                                            : parseInt(
-                                                                  e
-                                                                      .currentTarget
-                                                                      .value,
-                                                                  10,
-                                                              ),
-                                                    )
-                                                }
-                                            />
-                                        </Form.Group>
-                                        <p>{t("gameSettingsStartTokens")}</p>
-                                        <Form.Group className="mb-2">
-                                            <Form.Label>
-                                                {t("startTokens")}
-                                            </Form.Label>
-                                            <Form.Control
-                                                type="number"
-                                                min={0}
-                                                placeholder={t("startTokens")}
-                                                value={startTokens}
-                                                disabled={!editable}
-                                                onChange={(e) =>
-                                                    setStartTokens(
-                                                        e.currentTarget
-                                                            .value === ""
-                                                            ? 0
-                                                            : parseInt(
-                                                                  e
-                                                                      .currentTarget
-                                                                      .value,
-                                                                  10,
-                                                              ),
-                                                    )
-                                                }
-                                            />
-                                        </Form.Group>
-                                        <p>{t("gameSettingsHitDuration")}</p>
-                                        <Form.Group className="mb-2">
-                                            <Form.Label>
-                                                {t("hitDuration")}
-                                            </Form.Label>
-                                            <Form.Control
-                                                type="number"
-                                                min={1}
-                                                placeholder={t("hitDuration")}
-                                                value={hitDuration}
-                                                disabled={!editable}
-                                                onChange={(e) =>
-                                                    setHitDuration(
-                                                        e.currentTarget
-                                                            .value === ""
-                                                            ? 1
-                                                            : parseInt(
-                                                                  e
-                                                                      .currentTarget
-                                                                      .value,
-                                                                  10,
-                                                              ),
-                                                    )
-                                                }
-                                            />
-                                        </Form.Group>
-                                    </Form>
-                                    <hr />
-                                </Col>
-                            </Row>
-                            <Row>
-                                <Col>
-                                    <h2 className="h4">
-                                        {t("pack", { count: 2 })}
-                                    </h2>
-                                    <p>{t("gameSettingsPacks")}</p>
-                                </Col>
-                            </Row>
-                            <Row>
-                                <Col>
-                                    <Form.Group className="mb-2">
-                                        <Form.Label htmlFor="checkbox-select-all-packs">
-                                            {t("selectAll")}
-                                        </Form.Label>
-                                        <Form.Check
-                                            ref={selectAllPacks}
-                                            id="checkbox-select-all-packs"
-                                            type="checkbox"
-                                            placeholder={t("selectAll")}
-                                            disabled={!editable}
-                                            onChange={(e) => {
-                                                if (e.currentTarget.checked)
-                                                    setPacks(
-                                                        availablePacks.map(
-                                                            (p) => p.id,
-                                                        ),
-                                                    )
-                                                else setPacks([])
-                                            }}
-                                        />
-                                    </Form.Group>
-                                    <Form.Group className="mb-2">
-                                        <Form.Label>
-                                            {t("randomPacksLabel")}
-                                        </Form.Label>
-                                        <Form.Control
-                                            className="mb-2"
-                                            type="number"
-                                            min={1}
-                                            max={availablePacks.length}
-                                            placeholder={t("randomPacksLabel")}
-                                            value={randomPacks}
-                                            disabled={!editable}
-                                            onChange={(e) =>
-                                                setRandomPacks(
-                                                    e.currentTarget.value === ""
-                                                        ? 0
-                                                        : parseInt(
-                                                              e.currentTarget
-                                                                  .value,
-                                                              10,
-                                                          ),
-                                                )
-                                            }
-                                        />
-                                        <Button
-                                            disabled={!editable}
-                                            onClick={() =>
-                                                setPacks(
-                                                    pickRandom(availablePacks, {
-                                                        count: randomPacks,
-                                                    }).map((p) => p.id),
-                                                )
-                                            }
-                                        >
-                                            {t("select")}
-                                        </Button>
-                                    </Form.Group>
-                                    <hr />
-                                    <ToggleButtonGroup
-                                        vertical
-                                        type="checkbox"
-                                        value={packs}
-                                        onChange={(e) => setPacks(e)}
-                                    >
-                                        {availablePacks
-                                            .toSorted((a, b) =>
-                                                sorter(a.name, b.name),
-                                            )
-                                            .map((p) => (
-                                                <ToggleButton
-                                                    className="me-2 mb-2"
-                                                    value={p.id}
-                                                    id={`pack-${slugify(p.name)}`}
-                                                    key={`pack-${slugify(p.name)}`}
-                                                    disabled={!editable}
-                                                >
-                                                    {`${p.name} (${p.hits} ${t("hit", { count: 2 })})`}
-                                                </ToggleButton>
-                                            ))}
-                                    </ToggleButtonGroup>
-                                </Col>
-                            </Row>
-                            <Row>
-                                <Col>
-                                    <Button
+        <Dialog
+            open
+            onClose={onHide}
+            title={t("gameSettings")}
+            closeLabel={t("cancel")}
+            size="lg"
+            footer={
+                availablePacks.length > 0 ? (
+                    <>
+                        {saveError && (
+                            <p
+                                role="alert"
+                                className="tw:m-0! tw:w-full tw:text-sm tw:wrap-anywhere tw:text-danger"
+                            >
+                                {saveError}
+                            </p>
+                        )}
+                        <Button form={id} type="submit" disabled={!editable}>
+                            {game.state !== GameState.Open
+                                ? t("gameAlreadyRunning")
+                                : !editable
+                                  ? t("gameSettingsNotCreator")
+                                  : t("save")}
+                        </Button>
+                    </>
+                ) : undefined
+            }
+        >
+            {availablePacks.length === 0 ? (
+                <p role="status" className="tw:m-0! tw:text-muted">
+                    {t("loading")}
+                </p>
+            ) : (
+                <div className="tw:grid tw:gap-5">
+                    <form
+                        id={id}
+                        className="tw:grid tw:gap-4"
+                        onSubmit={async (event) => {
+                            event.preventDefault()
+                            if (!editable) return
+                            setSaveError(undefined)
+                            try {
+                                await new GameService().update(
+                                    game.id,
+                                    GameSettingsEntity.parse({
+                                        goal: Number(goal),
+                                        hit_duration: Number(hitDuration),
+                                        start_tokens: Number(startTokens),
+                                        packs,
+                                    }),
+                                )
+                                onHide()
+                            } catch (error) {
+                                setSaveError(
+                                    (error as { message?: string } | null)
+                                        ?.message || t("error"),
+                                )
+                            }
+                        }}
+                    >
+                        {numberFields.map(({ key, hint, min, value, set }) => (
+                            <Field key={key} label={t(key)} hint={t(hint)}>
+                                {(attrs) => (
+                                    <Input
+                                        {...attrs}
+                                        name={key}
+                                        type="number"
+                                        min={min}
+                                        required
                                         disabled={!editable}
-                                        onClick={async () => {
-                                            const gs = new GameService()
-                                            try {
-                                                await gs.update(
-                                                    game.id,
-                                                    GameSettingsEntity.parse({
-                                                        goal: goal,
-                                                        hit_duration:
-                                                            hitDuration,
-                                                        start_tokens:
-                                                            startTokens,
-                                                        packs: packs,
-                                                    }),
-                                                )
-                                                onHide()
-                                            } catch (e) {
-                                                showError(
-                                                    (
-                                                        e as {
-                                                            message: string
-                                                            status: number
-                                                        }
-                                                    ).message,
-                                                )
-                                            }
+                                        value={value}
+                                        onChange={(event) =>
+                                            set(event.currentTarget.value)
+                                        }
+                                    />
+                                )}
+                            </Field>
+                        ))}
+                    </form>
+                    <fieldset className="tw:m-0 tw:grid tw:min-w-0 tw:gap-3 tw:border-0 tw:p-0">
+                        <legend className="tw:float-none! tw:mb-1! tw:text-lg! tw:font-semibold">
+                            {t("pack", { count: 2 })}
+                        </legend>
+                        <p className="tw:m-0! tw:text-sm tw:text-muted">
+                            {t("gameSettingsPacks")}
+                        </p>
+                        <Choice
+                            ref={selectAllPacks}
+                            label={t("selectAll")}
+                            disabled={!editable}
+                            checked={allSelected}
+                            onChange={(event) =>
+                                setPacks(
+                                    event.currentTarget.checked ? packIds : [],
+                                )
+                            }
+                        />
+                        <div className="tw:flex tw:flex-wrap tw:items-end tw:gap-2">
+                            <Field
+                                label={t("randomPacksLabel")}
+                                className="tw:flex-1 tw:basis-40"
+                            >
+                                {(attrs) => (
+                                    <Input
+                                        {...attrs}
+                                        type="number"
+                                        min={1}
+                                        max={packIds.length}
+                                        value={
+                                            Math.min(
+                                                randomPacks,
+                                                packIds.length,
+                                            ) || ""
+                                        }
+                                        disabled={!editable}
+                                        onChange={(event) =>
+                                            setRandomPacks(
+                                                Number(
+                                                    event.currentTarget.value,
+                                                ),
+                                            )
+                                        }
+                                    />
+                                )}
+                            </Field>
+                            <Button
+                                variant="secondary"
+                                disabled={
+                                    !editable ||
+                                    !Number.isInteger(randomPacks) ||
+                                    randomPacks < 1
+                                }
+                                onClick={() => {
+                                    setPacks(
+                                        pickRandom(availablePacks, {
+                                            count: Math.min(
+                                                randomPacks,
+                                                packIds.length,
+                                            ),
+                                        }).map(({ id }) => id),
+                                    )
+                                }}
+                            >
+                                {t("select")}
+                            </Button>
+                        </div>
+                        <div className="tw:grid tw:gap-2 tw:sm:grid-cols-2">
+                            {availablePacks
+                                .toSorted((a, b) => sorter(a.name, b.name))
+                                .map((pack) => (
+                                    <Choice
+                                        key={pack.id}
+                                        name="packs"
+                                        value={pack.id}
+                                        form={id}
+                                        className="tw:rounded-control tw:border tw:border-solid tw:border-line tw:px-3 tw:wrap-anywhere tw:has-checked:bg-surface-raised"
+                                        disabled={!editable}
+                                        checked={packs.includes(pack.id)}
+                                        label={`${pack.name} (${pack.hits} ${t("hit", { count: 2 })})`}
+                                        onChange={(event) => {
+                                            const checked =
+                                                event.currentTarget.checked
+                                            setPacks((selected) =>
+                                                checked
+                                                    ? [...selected, pack.id]
+                                                    : selected.filter(
+                                                          (id) =>
+                                                              id !== pack.id,
+                                                      ),
+                                            )
                                         }}
-                                    >
-                                        {game.state !== GameState.Open
-                                            ? t("gameAlreadyRunning")
-                                            : !editable
-                                              ? t("gameSettingsNotCreator")
-                                              : t("save")}
-                                    </Button>
-                                </Col>
-                            </Row>
-                        </>
-                    )
-                ) : (
-                    ""
-                )}
-            </Modal.Body>
-        </Modal>
+                                    />
+                                ))}
+                        </div>
+                    </fieldset>
+                </div>
+            )}
+        </Dialog>
     )
 }

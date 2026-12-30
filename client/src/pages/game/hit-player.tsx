@@ -16,9 +16,9 @@ import {
     useRef,
     useState,
 } from "react"
-import Button from "react-bootstrap/Button"
 import { useTranslation } from "react-i18next"
 import { useEffectEvent } from "use-effect-event"
+import { Button } from "../../components/ui/controls"
 import type { Hit } from "../../entities"
 import { Events, Sfx } from "../../events"
 import { useModalShown } from "../../hooks"
@@ -230,7 +230,7 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
             const label = src === "" ? t("playHit") : controlLabel
             return (
                 <Button
-                    variant="outline-primary"
+                    variant="secondary"
                     className="won-hit__play"
                     disabled={controlDisabled}
                     aria-label={`${label}: ${sampleTitle}`}
@@ -286,7 +286,7 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
                 {onReplace && status === "failed" && failures >= 2 && (
                     <Button
                         className="now-playing__control"
-                        variant="outline-secondary"
+                        variant="secondary"
                         onClick={onReplace}
                     >
                         {t("playbackReplace")}

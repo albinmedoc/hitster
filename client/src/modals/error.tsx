@@ -1,5 +1,5 @@
-import Modal from "react-bootstrap/Modal"
 import { useTranslation } from "react-i18next"
+import { Dialog } from "../components/ui/overlays"
 
 export default function ErrorModal({
     error,
@@ -11,27 +11,14 @@ export default function ErrorModal({
     const { t } = useTranslation()
 
     return (
-        <Modal
-            show={error !== undefined}
-            onHide={onHide}
-            fullscreen="sm-down"
-            centered
-            dialogClassName="modal-support"
-            contentClassName="modal-scroll-safe"
+        <Dialog
+            open={error !== undefined}
+            onClose={onHide}
+            title={t("error")}
+            closeLabel={t("close")}
+            size="sm"
         >
-            <Modal.Header closeButton closeLabel={t("close")}>
-                <Modal.Title>{t("error")}</Modal.Title>
-            </Modal.Header>
-            <Modal.Body>
-                {error !== undefined ? (
-                    <>
-                        <h2>{t("error")}</h2>
-                        <p>{error}</p>
-                    </>
-                ) : (
-                    ""
-                )}
-            </Modal.Body>
-        </Modal>
+            <p className="tw:m-0! tw:wrap-anywhere">{error}</p>
+        </Dialog>
     )
 }

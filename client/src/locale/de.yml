@@ -152,9 +152,6 @@ hit_other: Hits
 hitsForPlayer: Hits für {{player}}
 host: Gastgeber
 howToPlay: Wie wird gespielt?
-issue: >-
-    Für Lob, Kritik oder Fehlermeldungen, eröffne bitte ein <0>Issue auf
-    GitHub</0>.
 issueMessageLabel: Problembeschreibung
 issueMessagePlaceholder: Beschreibe das Problem mit diesem Hit.
 issues: Probleme
@@ -309,6 +306,7 @@ processing_other: '{{hits}} werden verarbeitet'
 publicGame: Öffentliches Spiel
 publicGameDescription: Jeder kann diesen Raum finden und beitreten.
 publicGameShortcut: Alt+Umschalt+U
+pullRequests: Pull-Requests
 randomPacksLabel: Wähle zufällige Packs aus
 rememberHits: Hits zwischen Spielen speichern?
 reorderHintARIA: Wähle die Einträge im Fokusmodus aus, um sie zu sortieren

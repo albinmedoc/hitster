@@ -1,0 +1,96 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme) prefix(tw);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities) prefix(tw) source(none);
+@source "./";
+@source not "./**/*.test.*";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Warm paper in light mode, neutral charcoal in dark mode. */
+:root {
+    color-scheme: light;
+    --ui-canvas: #f7f4ef;
+    --ui-surface: #fffdfa;
+    --ui-surface-raised: #efebe5;
+    --ui-ink: #23212a;
+    --ui-muted: #595365;
+    --ui-line: #ddd6cf;
+    --ui-control: #827a88;
+    --ui-accent: #4840a9;
+    --ui-accent-hover: #38318d;
+    --ui-on-accent: #ffffff;
+    --ui-focus: #5146b9;
+    --ui-danger: #9e293d;
+    --ui-danger-solid: #9e293d;
+    --ui-danger-hover: #812032;
+    --ui-on-danger: #ffffff;
+    --ui-success: #216040;
+    --ui-warning: #744700;
+    --ui-backdrop: rgb(20 17 30 / 64%);
+    --ui-shadow: rgb(28 20 40 / 16%);
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --ui-canvas: #19181f;
+    --ui-surface: #23212a;
+    --ui-surface-raised: #2e2b37;
+    --ui-ink: #f5f1f8;
+    --ui-muted: #c2bacd;
+    --ui-line: #46414f;
+    --ui-control: #888095;
+    --ui-accent: #b7adff;
+    --ui-accent-hover: #cbc3ff;
+    --ui-on-accent: #241d56;
+    --ui-focus: #bdb1ff;
+    --ui-danger: #ffaeb9;
+    --ui-danger-solid: #ffaeb9;
+    --ui-danger-hover: #ffc0c9;
+    --ui-on-danger: #4b1121;
+    --ui-success: #91d6ad;
+    --ui-warning: #ffce7e;
+    --ui-backdrop: rgb(9 7 15 / 72%);
+    --ui-shadow: rgb(5 4 9 / 44%);
+}
+
+@theme inline {
+    --color-canvas: var(--ui-canvas);
+    --color-surface: var(--ui-surface);
+    --color-surface-raised: var(--ui-surface-raised);
+    --color-ink: var(--ui-ink);
+    --color-muted: var(--ui-muted);
+    --color-line: var(--ui-line);
+    --color-control: var(--ui-control);
+    --color-accent: var(--ui-accent);
+    --color-accent-hover: var(--ui-accent-hover);
+    --color-on-accent: var(--ui-on-accent);
+    --color-focus: var(--ui-focus);
+    --color-danger: var(--ui-danger);
+    --color-danger-solid: var(--ui-danger-solid);
+    --color-danger-hover: var(--ui-danger-hover);
+    --color-on-danger: var(--ui-on-danger);
+    --color-success: var(--ui-success);
+    --color-warning: var(--ui-warning);
+    --color-backdrop: var(--ui-backdrop);
+    --shadow-panel: 0 16px 48px var(--ui-shadow);
+    --radius-control: 0.75rem;
+    --radius-panel: 1.25rem;
+}
+
+@utility min-h-target {
+    min-height: max(44px, 2.75rem);
+}
+
+@utility min-w-target {
+    min-width: max(44px, 2.75rem);
+}
+
+@utility ui-focus {
+    &:focus-visible {
+        outline: 2px solid var(--ui-focus);
+        outline-offset: 3px;
+        box-shadow:
+            0 0 0 3px var(--ui-surface),
+            0 0 0 6px var(--ui-ink);
+    }
+}

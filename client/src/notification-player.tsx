@@ -69,7 +69,10 @@ export default function NotificationPlayer({ user }: { user: User | null }) {
                 } satisfies SpeechEvent)
                 if (e.toast !== false)
                     toast(
-                        <div className="p-3" aria-hidden={true}>
+                        <div
+                            className="tw:p-3 tw:wrap-anywhere"
+                            aria-hidden={true}
+                        >
                             {e.text}
                         </div>,
                     )
@@ -486,6 +489,7 @@ export default function NotificationPlayer({ user }: { user: User | null }) {
                     newestOnTop={true}
                     closeOnClick={false}
                     pauseOnFocusLoss={false}
+                    toastClassName="tw:rounded-control! tw:bg-surface! tw:text-ink! tw:shadow-panel!"
                     role=""
                     closeButton
                 />
@@ -494,7 +498,7 @@ export default function NotificationPlayer({ user }: { user: User | null }) {
                 aria-live={politeness}
                 aria-atomic={true}
                 ref={output}
-                className="visually-hidden"
+                className="tw:sr-only"
             />
         </>
     )

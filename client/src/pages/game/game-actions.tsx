@@ -1,6 +1,5 @@
 import { detect } from "detect-browser"
 import type { Ref } from "react"
-import Button from "react-bootstrap/Button"
 import { useTranslation } from "react-i18next"
 import {
     BsBoxArrowInRight,
@@ -10,6 +9,7 @@ import {
     BsPlayFill,
     BsStopFill,
 } from "react-icons/bs"
+import { Button } from "../../components/ui/controls"
 import { GameMode, GameState } from "../../entities"
 import type { GameRoomState } from "./game-state"
 
@@ -59,7 +59,7 @@ export default function GameActions({
             <div className="game-actions__buttons">
                 <Button
                     ref={playersButtonRef}
-                    variant="outline-primary"
+                    variant="secondary"
                     aria-haspopup="dialog"
                     aria-expanded={showPlayers}
                     onClick={(event) => onOpenPlayers(event.currentTarget)}
@@ -69,7 +69,7 @@ export default function GameActions({
                 </Button>
                 {roomState.isParticipant ? (
                     <Button
-                        variant="outline-primary"
+                        variant="secondary"
                         onClick={onJoinOrLeave}
                         disabled={reconnecting}
                         aria-keyshortcuts={
@@ -130,7 +130,7 @@ export default function GameActions({
 
                 {roomState.isCreator && (
                     <Button
-                        variant="outline-primary"
+                        variant="secondary"
                         aria-haspopup="dialog"
                         disabled={reconnecting}
                         aria-keyshortcuts={
@@ -151,7 +151,7 @@ export default function GameActions({
                 {mode === GameMode.Local && (
                     <div className="game-action-group">
                         <Button
-                            variant="outline-primary"
+                            variant="secondary"
                             disabled={
                                 reconnecting || !roomState.canAddLocalPlayer
                             }

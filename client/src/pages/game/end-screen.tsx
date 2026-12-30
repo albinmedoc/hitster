@@ -1,7 +1,6 @@
-import Button from "react-bootstrap/Button"
-import Modal from "react-bootstrap/Modal"
-import Table from "react-bootstrap/Table"
 import { useTranslation } from "react-i18next"
+import { Button } from "../../components/ui/controls"
+import { Dialog } from "../../components/ui/overlays"
 import { useContext } from "../../context"
 import type { Game, Player } from "../../entities"
 
@@ -28,68 +27,80 @@ export default function GameEndScreen({
     const { user } = useContext()
 
     return (
-        <Modal
-            show={show}
-            onHide={onHide}
+        <Dialog
+            open={show}
+            onClose={onHide}
             className="game-end-screen"
-            aria-labelledby="game-end-title"
+            title={t("gameEnded")}
+            closeLabel={t("close")}
+            footer={
+                onPlayAgain || rematchPending || reconnecting ? (
+                    <>
+                        <span
+                            role="status"
+                            className="tw:me-auto tw:self-center tw:text-sm tw:text-muted"
+                        >
+                            {reconnecting
+                                ? t("gameReconnecting")
+                                : rematchPending
+                                  ? t("startingGame")
+                                  : ""}
+                        </span>
+                        {onPlayAgain && (
+                            <Button
+                                onClick={onPlayAgain}
+                                disabled={rematchPending || reconnecting}
+                            >
+                                {t("playAgain")}
+                            </Button>
+                        )}
+                    </>
+                ) : undefined
+            }
         >
-            <Modal.Header closeButton closeLabel={t("close")}>
-                <Modal.Title id="game-end-title">{t("gameEnded")}</Modal.Title>
-            </Modal.Header>
-            <Modal.Body>
-                <h2 className="h4">
-                    {winner?.id === user?.id
-                        ? t("youWin")
-                        : winner !== null
-                          ? t("otherWins", { player: winner.name })
-                          : t("nooneWins")}
-                </h2>
-                <p>{t("finalScore")}</p>
-                <Table responsive>
-                    <thead>
+            <h3 className="tw:mb-3! tw:text-lg! tw:font-semibold tw:wrap-anywhere">
+                {winner?.id === user?.id
+                    ? t("youWin")
+                    : winner !== null
+                      ? t("otherWins", { player: winner.name })
+                      : t("nooneWins")}
+            </h3>
+            <div className="tw:overflow-x-auto tw:rounded-control tw:border tw:border-solid tw:border-line">
+                <table className="tw:w-full tw:text-start tw:text-sm tw:[&_th]:px-3 tw:[&_td]:px-3 tw:[&_th]:py-2 tw:[&_td]:py-2 tw:[&_th]:wrap-anywhere">
+                    <caption className="tw:caption-top! tw:px-3 tw:py-2! tw:font-semibold tw:text-muted!">
+                        {t("finalScore")}
+                    </caption>
+                    <thead className="tw:bg-surface-raised">
                         <tr>
-                            <th>{t("player", { count: 1 })}</th>
-                            <th>{t("token", { count: 2 })}</th>
-                            <th>{t("hit", { count: 2 })}</th>
+                            <th scope="col">{t("player", { count: 1 })}</th>
+                            <th scope="col">{t("token", { count: 2 })}</th>
+                            <th scope="col">{t("hit", { count: 2 })}</th>
                         </tr>
                     </thead>
                     <tbody>
                         {game.players.map((p) => (
-                            <tr key={`player-${p.id}`}>
-                                <td>{p.name}</td>
-                                <td>{p.tokens}</td>
-                                <td>{p.hits.length}</td>
+                            <tr
+                                key={p.id}
+                                className="tw:border-0 tw:border-t tw:border-solid tw:border-line"
+                            >
+                                <td className="tw:wrap-anywhere">{p.name}</td>
+                                <td className="tw:tabular-nums">{p.tokens}</td>
+                                <td className="tw:tabular-nums">
+                                    {p.hits.length}
+                                </td>
                             </tr>
                         ))}
                     </tbody>
-                </Table>
-                {rematchError && (
-                    <p role="alert" className="text-danger text-break mb-0">
-                        {rematchError}
-                    </p>
-                )}
-            </Modal.Body>
-            {(onPlayAgain || rematchPending || reconnecting) && (
-                <Modal.Footer>
-                    <span role="status" className="me-auto">
-                        {reconnecting
-                            ? t("gameReconnecting")
-                            : rematchPending
-                              ? t("startingGame")
-                              : ""}
-                    </span>
-                    {onPlayAgain && (
-                        <Button
-                            type="button"
-                            onClick={onPlayAgain}
-                            disabled={rematchPending || reconnecting}
-                        >
-                            {t("playAgain")}
-                        </Button>
-                    )}
-                </Modal.Footer>
+                </table>
+            </div>
+            {rematchError && (
+                <p
+                    role="alert"
+                    className="tw:mt-3! tw:mb-0! tw:wrap-anywhere tw:text-danger"
+                >
+                    {rematchError}
+                </p>
             )}
-        </Modal>
+        </Dialog>
     )
 }

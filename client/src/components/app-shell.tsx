@@ -5,7 +5,7 @@ export default function AppShell({
     navigation,
 }: PropsWithChildren<{ navigation: ReactNode }>) {
     return (
-        <div className="app-shell">
+        <div className="tw:flex tw:min-h-dvh tw:min-w-0 tw:flex-col tw:bg-canvas tw:text-ink">
             {navigation}
             {children}
         </div>

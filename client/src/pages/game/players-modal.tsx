@@ -6,8 +6,8 @@ import {
     type ComponentProps,
     type FocusEvent,
 } from "react"
-import Modal from "react-bootstrap/Modal"
 import { useTranslation } from "react-i18next"
+import { Dialog } from "../../components/ui/overlays"
 import PlayerRoster from "./player-roster"
 
 export const playersModalSelector = ".players-modal"
@@ -26,12 +26,14 @@ type PlayersModalProps = Pick<
     focusRequest: PlayerFocusRequest | null
     hasActiveTurn: boolean
     onHide: () => void
+    onExit: () => void
 }
 
 export default function PlayersModal({
     focusRequest,
     hasActiveTurn,
     onHide,
+    onExit,
     ...rosterProps
 }: PlayersModalProps) {
     const { t } = useTranslation()
@@ -72,33 +74,30 @@ export default function PlayersModal({
     }, [players])
 
     return (
-        <Modal
-            show
-            animation={false}
+        <Dialog
+            open
             restoreFocus={false}
-            scrollable
+            size="lg"
             className="players-modal"
-            aria-labelledby="players-modal-title"
-            onShow={focusRequestedPlayer}
-            onHide={onHide}
+            title={t("player", { count: 2 })}
+            closeLabel={t("close")}
+            onOpen={focusRequestedPlayer}
+            onClose={onHide}
+            onExit={onExit}
+            bodyRef={body}
+            bodyTabIndex={-1}
+            bodyClassName="tw:ui-focus"
             onFocus={(event: FocusEvent<HTMLDivElement>) => {
                 lastFocused.current = event.target
             }}
         >
-            <Modal.Header closeButton closeLabel={t("close")}>
-                <Modal.Title id="players-modal-title">
-                    {t("player", { count: 2 })}
-                </Modal.Title>
-            </Modal.Header>
-            <Modal.Body ref={body} tabIndex={-1}>
-                <PlayerRoster
-                    {...rosterProps}
-                    showTurn={hasActiveTurn}
-                    openedHitsPlayerId={openedHitsPlayerId}
-                    onShowHits={setOpenedHitsPlayerId}
-                    onHideHits={() => setOpenedHitsPlayerId(null)}
-                />
-            </Modal.Body>
-        </Modal>
+            <PlayerRoster
+                {...rosterProps}
+                showTurn={hasActiveTurn}
+                openedHitsPlayerId={openedHitsPlayerId}
+                onShowHits={setOpenedHitsPlayerId}
+                onHideHits={() => setOpenedHitsPlayerId(null)}
+            />
+        </Dialog>
     )
 }

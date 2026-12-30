@@ -216,6 +216,39 @@ describe("SlotSelector timeline", () => {
         expect(screen.getByText("Occupied by Bea")).toBeInTheDocument()
     })
 
+    it("reveals the occupied-slot hint by keyboard as well as by mouse", async () => {
+        const occupied = player({
+            id: beaId,
+            name: "Bea",
+            state: PlayerState.Waiting,
+            turn_player: false,
+            slots: [],
+            guess: { id: 2, from_year: 1980, to_year: 2000 },
+        })
+        const userActions = userEvent.setup()
+        render(
+            <ViewerSlotSelector
+                game={game({ players: [player(), occupied] })}
+            />,
+        )
+        const target = screen.getByRole("group", {
+            name: /between 1980 and 2000.*Occupied by Bea/,
+        })
+        const first = screen.getByRole("radio", { name: /before 1980/ })
+        act(() => first.focus())
+        await userActions.tab()
+        expect(target).toHaveFocus()
+        expect(screen.getByRole("tooltip")).toHaveTextContent("Bea")
+        await userActions.keyboard("{Escape}")
+        expect(screen.queryByRole("tooltip")).toBeNull()
+        expect(target).toHaveFocus()
+        await userActions.tab()
+        await userActions.hover(target)
+        expect(screen.getByRole("tooltip")).toHaveTextContent("Bea")
+        await userActions.unhover(target)
+        expect(screen.queryByRole("tooltip")).toBeNull()
+    })
+
     it("keeps occupied choices unchecked when the user selects one radio in the timeline group", async () => {
         const occupied = player({
             id: beaId,

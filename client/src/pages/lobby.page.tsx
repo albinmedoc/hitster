@@ -7,9 +7,6 @@ import {
 } from "@rwh/keystrokes"
 import { detect } from "detect-browser"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
-import Button from "react-bootstrap/Button"
-import Modal from "react-bootstrap/Modal"
-import Spinner from "react-bootstrap/Spinner"
 import { useTranslation } from "react-i18next"
 import { BsMusicNoteList, BsPeople, BsPlusLg } from "react-icons/bs"
 import { Link, useLoaderData, useNavigate } from "react-router"
@@ -17,6 +14,9 @@ import EmptyState from "../components/empty-state"
 import PageHeader from "../components/page-header"
 import PageShell from "../components/page-shell"
 import StatusBadge from "../components/status-badge"
+import { buttonClass } from "../components/ui/button-class"
+import { Button } from "../components/ui/controls"
+import { Dialog } from "../components/ui/overlays"
 import { useContext } from "../context"
 import { Game, GameEvent, GameMode, GameState } from "../entities"
 import {
@@ -38,20 +38,29 @@ function RoomCard({ game }: { game: Game }) {
     const action = isOpen ? t("joinGame") : t("viewGame")
 
     return (
-        <article className="room-card" aria-labelledby={headingId}>
-            <div className="room-card__topline">
-                <span className="room-card__id-label">{t("gameId")}</span>
+        <article
+            className="tw:flex tw:min-w-0 tw:flex-col tw:gap-4 tw:rounded-panel tw:border tw:border-solid tw:border-line tw:bg-surface tw:p-4 tw:sm:p-5"
+            aria-labelledby={headingId}
+        >
+            <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
+                <span className="tw:text-xs tw:font-semibold tw:tracking-wider tw:text-muted tw:uppercase">
+                    {t("gameId")}
+                </span>
                 <StatusBadge tone={isOpen ? "success" : "warm"}>
                     {isOpen ? t("open") : t("running")}
                 </StatusBadge>
             </div>
-            <h3 id={headingId} title={game.id}>
+            <h3
+                id={headingId}
+                title={game.id}
+                className="tw:m-0! tw:text-xl! tw:font-bold tw:wrap-anywhere"
+            >
                 {game.id}
             </h3>
-            <dl className="room-card__details">
+            <dl className="tw:m-0! tw:grid tw:grid-cols-2 tw:gap-3 tw:rounded-control tw:bg-surface-raised tw:p-3 tw:text-sm tw:[&_dt]:font-medium tw:[&_dt]:text-muted tw:[&_dd]:m-0! tw:[&_dd]:font-semibold tw:[&_dd]:wrap-anywhere">
                 <div>
-                    <dt>
-                        <BsPeople aria-hidden="true" />
+                    <dt className="tw:flex tw:items-center tw:gap-1.5">
+                        <BsPeople aria-hidden="true" className="tw:shrink-0" />
                         {t("player", { count: 2 })}
                     </dt>
                     <dd>
@@ -65,7 +74,7 @@ function RoomCard({ game }: { game: Game }) {
                 </div>
             </dl>
             <Link
-                className="btn btn-primary room-card__action"
+                className={`${buttonClass(isOpen ? "primary" : "secondary")} tw:mt-auto tw:w-full`}
                 to={`/game/${game.id}`}
                 aria-label={`${action} ${game.id}`}
             >
@@ -88,19 +97,32 @@ export function LobbyView({
     const [dialog, setDialog] = useState<GameMode | "mode" | null>(null)
     const createButton = useRef<HTMLButtonElement>(null)
     const modePickerOpener = useRef<HTMLButtonElement | null>(null)
+    const pendingMode = useRef<GameMode | null>(null)
     const modalShown = useModalShown(
-        dialog === "mode" ? "#create-game-modal" : undefined,
+        dialog === "mode" ? ".create-game-modal" : undefined,
     )
     const askingForName = dialog !== null && dialog !== "mode"
 
-    useEffect(() => {
-        // The name dialog's own restore target was inside the unmounted picker.
+    const restorePickerOpener = () => {
         const opener = modePickerOpener.current
-        if (dialog !== null || !opener) return
         modePickerOpener.current = null
-        const target = opener.isConnected ? opener : createButton.current
-        target?.focus()
-    }, [dialog])
+        if (!opener || document.activeElement !== document.body) return
+        if (opener?.isConnected) opener.focus({ preventScroll: true })
+        if (document.activeElement === document.body)
+            createButton.current?.focus({ preventScroll: true })
+    }
+
+    const chooseFromPicker = (mode: GameMode) => {
+        pendingMode.current = mode
+        setDialog(null)
+    }
+
+    const onPickerExit = () => {
+        const mode = pendingMode.current
+        pendingMode.current = null
+        if (mode === null) restorePickerOpener()
+        else setDialog(mode)
+    }
 
     const openModePicker = (opener: HTMLButtonElement) => {
         modePickerOpener.current = opener
@@ -122,12 +144,10 @@ export function LobbyView({
                     combo,
                     {
                         onPressed: (event: BrowserKeyComboEvent) => {
+                            if (pendingMode.current !== null) return
                             event.finalKeyEvent.preventDefault()
-                            setDialog((current) =>
-                                current === null || current === "mode"
-                                    ? mode
-                                    : current,
-                            )
+                            if (dialog === "mode") chooseFromPicker(mode)
+                            else setDialog((current) => current ?? mode)
                         },
                     },
                 ] as const,
@@ -138,7 +158,7 @@ export function LobbyView({
             bindings.forEach(([combo, handler]) =>
                 unbindKeyCombo(combo, handler),
             )
-    }, [askingForName, canCreate, modalShown])
+    }, [askingForName, canCreate, dialog, modalShown])
 
     return (
         <PageShell>
@@ -150,7 +170,7 @@ export function LobbyView({
                     actions={
                         <Button
                             ref={createButton}
-                            size="lg"
+                            className="tw:w-full tw:sm:w-auto"
                             disabled={!canCreate}
                             onClick={(event) =>
                                 openModePicker(event.currentTarget)
@@ -164,8 +184,14 @@ export function LobbyView({
             </FA>
 
             {games === undefined ? (
-                <div className="lobby-loading" role="status">
-                    <Spinner animation="border" size="sm" aria-hidden="true" />
+                <div
+                    className="tw:flex tw:items-center tw:gap-3 tw:rounded-panel tw:border tw:border-solid tw:border-line tw:bg-surface tw:p-5 tw:text-muted"
+                    role="status"
+                >
+                    <span
+                        className="tw:size-5 tw:rounded-full tw:border-2 tw:border-solid tw:border-accent tw:border-r-transparent tw:motion-safe:animate-spin"
+                        aria-hidden="true"
+                    />
                     <span>{t("loadingGames")}</span>
                 </div>
             ) : games.length === 0 ? (
@@ -175,7 +201,7 @@ export function LobbyView({
                     description={t("emptyLobbyDescription")}
                     action={
                         <Button
-                            variant="outline-primary"
+                            variant="secondary"
                             disabled={!canCreate}
                             onClick={(event) =>
                                 openModePicker(event.currentTarget)
@@ -187,18 +213,21 @@ export function LobbyView({
                 />
             ) : (
                 <section aria-labelledby="open-games-heading">
-                    <div className="section-heading">
+                    <div className="tw:mb-4 tw:flex tw:flex-wrap tw:items-end tw:justify-between tw:gap-2">
                         <div>
-                            <span className="page-header__eyebrow">
+                            <span className="tw:text-xs tw:font-semibold tw:tracking-wider tw:text-muted tw:uppercase">
                                 {t("availableNow")}
                             </span>
-                            <h2 id="open-games-heading">{t("openGames")}</h2>
+                            <h2
+                                id="open-games-heading"
+                                className="tw:m-0! tw:text-2xl! tw:font-bold"
+                            >
+                                {t("openGames")}
+                            </h2>
                         </div>
-                        <span className="section-heading__count">
-                            {games.length}
-                        </span>
+                        <StatusBadge>{games.length}</StatusBadge>
                     </div>
-                    <div className="room-grid">
+                    <div className="tw:grid tw:gap-3 tw:sm:grid-cols-2 tw:lg:grid-cols-3 tw:lg:gap-4">
                         {games.map((game) => (
                             <RoomCard key={game.id} game={game} />
                         ))}
@@ -206,81 +235,71 @@ export function LobbyView({
                 </section>
             )}
 
-            {!askingForName && (
-                <Modal
-                    id="create-game-modal"
-                    show={dialog === "mode"}
-                    onHide={() => {
-                        modePickerOpener.current = null
-                        setDialog(null)
-                    }}
-                    centered
-                    aria-labelledby="create-game-title"
-                    contentClassName="create-game-modal"
-                >
-                    <Modal.Header closeButton closeLabel={t("close")}>
-                        <Modal.Title id="create-game-title">
-                            {t("chooseGame")}
-                        </Modal.Title>
-                    </Modal.Header>
-                    <Modal.Body>
-                        <p className="create-game-modal__intro">
-                            {t("chooseGameDescription")}
-                        </p>
-                        <div className="game-mode-list">
-                            {[
-                                {
-                                    mode: GameMode.Public,
-                                    title: t("publicGame"),
-                                    description: t("publicGameDescription"),
-                                    shortcut: t("publicGameShortcut"),
-                                },
-                                {
-                                    mode: GameMode.Private,
-                                    title: t("privateGame"),
-                                    description: t("privateGameDescription"),
-                                    shortcut: t("privateGameShortcut"),
-                                },
-                                {
-                                    mode: GameMode.Local,
-                                    title: t("localGame"),
-                                    description: t("localGameDescription"),
-                                    shortcut: t("localGameShortcut"),
-                                },
-                            ].map((option) => (
-                                <Button
-                                    key={option.mode}
-                                    variant="outline-primary"
-                                    className="game-mode-option"
-                                    aria-keyshortcuts={option.shortcut}
-                                    aria-label={
-                                        detect()?.name === "firefox"
-                                            ? `${option.shortcut} ${option.title}`
-                                            : option.title
-                                    }
-                                    onClick={() => setDialog(option.mode)}
-                                >
-                                    <span>
-                                        <strong>{option.title}</strong>
-                                        <small>{option.description}</small>
-                                    </span>
-                                    <span
-                                        className="game-mode-option__arrow"
-                                        aria-hidden="true"
-                                    >
-                                        →
-                                    </span>
-                                </Button>
-                            ))}
-                        </div>
-                    </Modal.Body>
-                </Modal>
-            )}
+            <Dialog
+                open={dialog === "mode"}
+                title={t("chooseGame")}
+                description={t("chooseGameDescription")}
+                closeLabel={t("close")}
+                className="create-game-modal"
+                restoreFocus={false}
+                onClose={() => setDialog(null)}
+                onExit={onPickerExit}
+            >
+                <div id="create-game-modal" className="tw:grid tw:gap-2">
+                    {[
+                        {
+                            mode: GameMode.Public,
+                            title: t("publicGame"),
+                            description: t("publicGameDescription"),
+                            shortcut: t("publicGameShortcut"),
+                        },
+                        {
+                            mode: GameMode.Private,
+                            title: t("privateGame"),
+                            description: t("privateGameDescription"),
+                            shortcut: t("privateGameShortcut"),
+                        },
+                        {
+                            mode: GameMode.Local,
+                            title: t("localGame"),
+                            description: t("localGameDescription"),
+                            shortcut: t("localGameShortcut"),
+                        },
+                    ].map((option) => (
+                        <Button
+                            key={option.mode}
+                            variant="secondary"
+                            className="tw:w-full tw:justify-between tw:px-4 tw:py-3 tw:text-left"
+                            aria-keyshortcuts={option.shortcut}
+                            aria-label={
+                                detect()?.name === "firefox"
+                                    ? `${option.shortcut} ${option.title}`
+                                    : option.title
+                            }
+                            onClick={() => chooseFromPicker(option.mode)}
+                        >
+                            <span className="tw:grid tw:gap-1">
+                                <strong>{option.title}</strong>
+                                <small className="tw:text-sm! tw:font-normal tw:text-muted">
+                                    {option.description}
+                                </small>
+                            </span>
+                            <span
+                                className="tw:shrink-0 tw:text-lg tw:text-accent"
+                                aria-hidden="true"
+                            >
+                                →
+                            </span>
+                        </Button>
+                    ))}
+                </div>
+            </Dialog>
             {askingForName && (
                 <PlayerNameModal
                     title={t("createNewGame")}
                     action={t("createNewGame")}
                     onHide={() => setDialog(null)}
+                    onExit={restorePickerOpener}
                     onSubmit={(name) => onCreateGame(dialog, name)}
                 />
             )}

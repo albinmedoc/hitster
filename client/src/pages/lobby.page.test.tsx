@@ -200,7 +200,9 @@ describe("LobbyView", () => {
 
         await user.click(screen.getByRole("button", { name: "Private game" }))
         expect(onCreateGame).not.toHaveBeenCalled()
-        const dialog = screen.getByRole("dialog", { name: "Create new game" })
+        const dialog = await screen.findByRole("dialog", {
+            name: "Create new game",
+        })
         expect(
             within(dialog).getByRole("button", { name: "Create new game" }),
         ).toBeDisabled()
@@ -219,7 +221,9 @@ describe("LobbyView", () => {
 
         await user.click(opener)
         await user.click(screen.getByRole("button", { name: "Private game" }))
-        const dialog = screen.getByRole("dialog", { name: "Create new game" })
+        const dialog = await screen.findByRole("dialog", {
+            name: "Create new game",
+        })
         expect(
             within(dialog).getByRole("textbox", { name: "Your name" }),
         ).toHaveFocus()
@@ -244,6 +248,56 @@ describe("LobbyView", () => {
             screen.getByRole("button", { name: "Schließen" }),
         ).toBeInTheDocument()
         await i18n.changeLanguage("en")
+    })
+
+    it("restores the empty-state opener after cancelling the name dialog via backdrop", async () => {
+        const onCreateGame = renderLobby([])
+        const user = userEvent.setup()
+        const opener = screen.getByRole("button", {
+            name: /create.*first game/i,
+        })
+        await user.click(opener)
+        await user.click(screen.getByRole("button", { name: "Private game" }))
+
+        const dialog = await screen.findByRole("dialog", {
+            name: "Create new game",
+        })
+        expect(dialog).toHaveAttribute("data-ui-overlay", "dialog")
+        await user.click(document.querySelector("[data-ui-backdrop]")!)
+
+        await waitFor(() => expect(opener).toHaveFocus())
+        expect(dialog).not.toBeInTheDocument()
+        expect(onCreateGame).not.toHaveBeenCalled()
+    })
+
+    it("keeps a pending name submission open and returns to the field on rejection", async () => {
+        let reject!: (error: Error) => void
+        const request = new Promise<void>((_, fail) => {
+            reject = fail
+        })
+        const onCreateGame = renderLobby(
+            [],
+            vi.fn(() => request),
+        )
+        const user = userEvent.setup()
+        pressShortcut("alt + shift + l")
+        const dialog = screen.getByRole("dialog", { name: "Create new game" })
+        const field = within(dialog).getByRole("textbox", { name: "Your name" })
+        const submit = within(dialog).getByRole("button", {
+            name: "Create new game",
+        })
+        await user.type(field, "Mina")
+        await user.click(submit)
+        await user.keyboard("{Escape}")
+        await user.click(document.querySelector("[data-ui-backdrop]")!)
+        expect(submit).toBeDisabled()
+        expect(dialog).toBeInTheDocument()
+        expect(onCreateGame).toHaveBeenCalledOnce()
+
+        await act(async () => reject(new Error("Network unavailable")))
+        expect(within(dialog).getByRole("alert")).toBeVisible()
+        expect(field).toHaveFocus()
+        expect(submit).toBeEnabled()
     })
 
     it("distinguishes loading from an empty lobby", () => {
@@ -272,12 +326,12 @@ describe("Lobby live updates", () => {
         await user.click(
             screen.getByRole("button", { name: "Create new game" }),
         )
-        await act(() => new Promise((resolve) => setTimeout(resolve, 75)))
-
         pressShortcut("alt + shift + r")
 
         expect(routerMocks.create).not.toHaveBeenCalled()
-        const dialog = screen.getByRole("dialog", { name: "Create new game" })
+        const dialog = await screen.findByRole("dialog", {
+            name: "Create new game",
+        })
         pressShortcut("alt + shift + l")
         await user.type(
             within(dialog).getByRole("textbox", { name: "Your name" }),
@@ -314,9 +368,9 @@ describe("Lobby live updates", () => {
             screen.getByRole("button", { name: "Create new game" }),
         )
 
-        const offcanvas = document.createElement("div")
-        offcanvas.className = "offcanvas show"
-        document.body.append(offcanvas)
+        const drawer = document.createElement("div")
+        drawer.dataset.uiOverlay = "drawer"
+        document.body.append(drawer)
         await waitFor(() =>
             expect(routerMocks.bindings.has("alt + shift + r")).toBe(false),
         )
@@ -324,7 +378,7 @@ describe("Lobby live updates", () => {
         pressShortcut("alt + shift + r")
 
         expect(routerMocks.create).not.toHaveBeenCalled()
-        offcanvas.remove()
+        drawer.remove()
     })
 
     it("opens one event source for each initially loaded game", () => {

@@ -1,70 +1,80 @@
 import { Helmet } from "@dr.pogodin/react-helmet"
 import { useState } from "react"
-import Button from "react-bootstrap/Button"
-import BsForm from "react-bootstrap/Form"
 import { useTranslation } from "react-i18next"
 import { Form, useActionData } from "react-router"
 import PageHeader from "../components/page-header"
 import PageShell from "../components/page-shell"
-import Error from "../error"
+import { Button, Field, Input } from "../components/ui/controls"
 
 export default function Login() {
-    const response = useActionData() as {
-        success: boolean
-        message: string
-    }
+    const response = useActionData() as
+        | { success: boolean; message: string }
+        | undefined
     const [username, setUsername] = useState("")
     const [password, setPassword] = useState("")
     const { t } = useTranslation()
+    let error = ""
+    if (response?.success === false) {
+        try {
+            error = JSON.parse(response.message)?.message || t("error")
+        } catch {
+            error = t("error")
+        }
+    }
 
     return (
-        <>
-            <Helmet>
-                <title>{t("login")} - Hitster</title>
-            </Helmet>
-            <PageShell>
-                <div className="support-page">
+        <PageShell>
+            <div className="tw:min-w-0">
+                <Helmet>
+                    <title>{t("login")} - Hitster</title>
+                </Helmet>
+                <div className="tw:mx-auto tw:w-full tw:max-w-md tw:min-w-0 tw:space-y-4">
                     <PageHeader title={t("login")} />
-                    <div className="form-shell">
-            <Error
-                text={
-                    response?.success === false
-                        ? JSON.parse(response.message).message
-                        : undefined
-                }
-            />
-            <Form method="post">
-                <BsForm.Group controlId="basicFormUsername">
-                    <BsForm.Label>{t("username")}</BsForm.Label>
-                    <BsForm.Control
-                        type="input"
-                        name="username"
-                        placeholder={t("username")}
-                        value={username}
-                        onChange={(evt) => setUsername(evt.target.value)}
-                    />
-                </BsForm.Group>
-                <BsForm.Group controlId="formBasicPassword">
-                    <BsForm.Label>{t("password")}</BsForm.Label>
-                    <BsForm.Control
-                        type="password"
-                        name="password"
-                        placeholder={t("password")}
-                        value={password}
-                        onChange={(evt) => setPassword(evt.target.value)}
-                    />
-                </BsForm.Group>
-                <Button
-                    variant="primary"
-                    type="submit"
-                    disabled={username.length === 0 || password.length === 0}
-                >
-                    {t("login")}
-                </Button>
-            </Form>
-                    </div>
+                    <Form
+                        method="post"
+                        className="tw:grid tw:gap-4 tw:rounded-panel tw:border tw:border-solid tw:border-line tw:bg-surface tw:p-4 tw:sm:p-6"
+                    >
+                        <div
+                            aria-live="polite"
+                            className="tw:wrap-anywhere tw:text-danger tw:empty:hidden"
+                        >
+                            {error}
+                        </div>
+                        <Field label={t("username")}>
+                            {(attrs) => (
+                                <Input
+                                    {...attrs}
+                                    name="username"
+                                    autoComplete="username"
+                                    required
+                                    value={username}
+                                    onChange={(event) =>
+                                        setUsername(event.currentTarget.value)
+                                    }
+                                />
+                            )}
+                        </Field>
+                        <Field label={t("password")}>
+                            {(attrs) => (
+                                <Input
+                                    {...attrs}
+                                    name="password"
+                                    type="password"
+                                    autoComplete="current-password"
+                                    required
+                                    value={password}
+                                    onChange={(event) =>
+                                        setPassword(event.currentTarget.value)
+                                    }
+                                />
+                            )}
+                        </Field>
+                        <Button type="submit" disabled={!username || !password}>
+                            {t("login")}
+                        </Button>
+                    </Form>
                 </div>
-            </PageShell>
-        </>
+            </div>
+        </PageShell>
     )
 }

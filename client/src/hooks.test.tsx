@@ -6,56 +6,53 @@ afterEach(() => {
     document.body.replaceChildren()
 })
 
+function overlay(kind: "dialog" | "drawer") {
+    const panel = document.createElement("div")
+    panel.dataset.uiOverlay = kind
+    return panel
+}
+
 describe("useModalShown", () => {
-    it("reports an initially visible modal", () => {
-        const modal = document.createElement("div")
-        modal.className = "modal show"
-        document.body.append(modal)
+    it.each(["dialog", "drawer"] as const)(
+        "reports a mounted %s before the first effect",
+        (kind) => {
+            document.body.append(overlay(kind))
+            const { result } = renderHook(() => useModalShown())
+            expect(result.current).toBe(true)
+        },
+    )
 
+    it("updates on overlay mount, marker change and unmount", async () => {
+        const panel = overlay("drawer")
         const { result } = renderHook(() => useModalShown())
-
-        expect(result.current).toBe(true)
-    })
-
-    it("updates when a modal opens and is removed", async () => {
-        const modal = document.createElement("div")
-        modal.className = "modal"
-        document.body.append(modal)
-        const { result } = renderHook(() => useModalShown())
-
         expect(result.current).toBe(false)
-
-        act(() => modal.classList.add("show"))
+        act(() => document.body.append(panel))
         await waitFor(() => expect(result.current).toBe(true))
-
-        act(() => modal.remove())
+        act(() => panel.removeAttribute("data-ui-overlay"))
+        await waitFor(() => expect(result.current).toBe(false))
+        act(() => panel.setAttribute("data-ui-overlay", "dialog"))
+        await waitFor(() => expect(result.current).toBe(true))
+        act(() => panel.remove())
         await waitFor(() => expect(result.current).toBe(false))
     })
 
-    it("updates when an offcanvas opens and closes", async () => {
-        const offcanvas = document.createElement("div")
-        offcanvas.className = "offcanvas"
-        document.body.append(offcanvas)
+    it("ignores legacy class names without an overlay marker", () => {
+        document.body.innerHTML =
+            '<div class="modal show" aria-modal="true"></div><div class="offcanvas hiding"></div>'
         const { result } = renderHook(() => useModalShown())
-
         expect(result.current).toBe(false)
-
-        act(() => offcanvas.classList.add("show"))
-        await waitFor(() => expect(result.current).toBe(true))
-
-        act(() => offcanvas.classList.remove("show"))
-        await waitFor(() => expect(result.current).toBe(false))
     })
 
-    it("keeps Bootstrap modal focus ownership through transitions", async () => {
-        const modal = document.createElement("div")
-        modal.className = "modal fade"
-        document.body.append(modal)
-        const { result } = renderHook(() => useModalShown())
+    it("exempts the owning panel, but still suppresses shortcuts behind another overlay", async () => {
+        const owner = overlay("dialog")
+        owner.className = "shortcut-owner"
+        document.body.append(owner)
+        const { result } = renderHook(() => useModalShown(".shortcut-owner"))
         expect(result.current).toBe(false)
-        act(() => modal.setAttribute("aria-modal", "true"))
+        const other = overlay("drawer")
+        act(() => document.body.append(other))
         await waitFor(() => expect(result.current).toBe(true))
-        act(() => modal.remove())
+        act(() => other.remove())
         await waitFor(() => expect(result.current).toBe(false))
     })
 })

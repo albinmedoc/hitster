@@ -144,7 +144,6 @@ hit_other: Låtar
 hitsForPlayer: Låtar för {{player}}
 host: Värd
 howToPlay: Så spelar du
-issue: För felrapporter och annan feedback, öppna ett <0>ärende på GitHub</0>.
 issueMessageLabel: Beskrivning
 issueMessagePlaceholder: Beskriv problemet med låten.
 issues: Felrapporter
@@ -292,6 +291,7 @@ processing_other: '{{hits}} bearbetas'
 publicGame: Offentligt spel
 publicGameDescription: Vem som helst kan hitta rummet och gå med.
 publicGameShortcut: Alt+Shift+U
+pullRequests: Pull requests på GitHub
 randomPacksLabel: Välj slumpmässiga låtpaket
 rememberHits: Kom ihåg låtar mellan spelen?
 reorderHintARIA: Växla till fokusläge för att ändra ordningen

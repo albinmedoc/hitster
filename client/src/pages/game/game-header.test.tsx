@@ -73,6 +73,7 @@ describe("GameHeader", () => {
             name: "Invitation link",
         })
         expect(field).toHaveAttribute("readonly")
+        expect(field).toHaveClass("tw:min-h-target", "tw:ui-focus")
         await user.click(field)
         expect(field.selectionStart).toBe(0)
         expect(field.selectionEnd).toBe(field.value.length)
@@ -135,11 +136,11 @@ describe("GameHeader", () => {
         expect(
             screen.getByRole("heading", { name: "Game room party-room" }),
         ).toBeInTheDocument()
-        expect(
-            screen.getByRole("link", {
-                name: "Back to lobby from room party-room",
-            }),
-        ).toHaveAttribute("href", "/")
+        const back = screen.getByRole("link", {
+            name: "Back to lobby from room party-room",
+        })
+        expect(back).toHaveAttribute("href", "/")
+        expect(back).toHaveClass("tw:min-h-target", "tw:ui-focus")
         expect(screen.getByText("Private game")).toBeInTheDocument()
         expect(screen.getByText("Running")).toBeInTheDocument()
         expect(screen.getByText("You are the host")).toBeInTheDocument()
