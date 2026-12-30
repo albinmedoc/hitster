@@ -1636,6 +1636,71 @@ describe("Players dialog", () => {
     })
 })
 
+describe("Start game from the lobby", () => {
+    function openLobby() {
+        const room = game(GameState.Open)
+        room.players.push(
+            { ...player(outsiderId), creator: false, name: "Guest" },
+            {
+                ...player("00000000-0000-4000-8000-000000000003"),
+                creator: false,
+                name: "Third player",
+            },
+        )
+        testState.game = room
+        testState.user = { ...user(), id: hostId }
+        renderGame()
+        return room
+    }
+
+    it("blocks concurrent click and shortcut starts while waiting for the room to start", async () => {
+        const room = openLobby()
+        let accept!: () => void
+        testState.start.mockReturnValueOnce(
+            new Promise((resolve) => (accept = resolve)),
+        )
+        const start = screen.getByRole("button", { name: "Start game" })
+        const shortcut = testState.bindings.get("alt + shift + s")!
+        act(() => {
+            start.click()
+            shortcut.onPressed({ finalKeyEvent: { preventDefault: vi.fn() } })
+        })
+        expect(testState.start).toHaveBeenCalledExactlyOnceWith(room.id)
+        const actions = screen.getByRole("region", { name: "Room actions" })
+        expect(within(actions).getByText("Starting game…")).toHaveAttribute(
+            "aria-live",
+            "polite",
+        )
+        expect(start).toBeDisabled()
+        await act(async () => accept())
+        expect(start).toBeDisabled()
+        MockEventSource.instances[0].changeState(
+            GameState.Guessing,
+            room.players,
+        )
+        expect(screen.getByRole("button", { name: "Stop game" })).toBeEnabled()
+        expect(screen.queryByText("Starting game…")).not.toBeInTheDocument()
+    })
+
+    it("re-enables Start and reports the server error when verification fails", async () => {
+        const room = openLobby()
+        let reject!: (error: unknown) => void
+        testState.start.mockReturnValueOnce(
+            new Promise((_, fail) => (reject = fail)),
+        )
+        const start = screen.getByRole("button", { name: "Start game" })
+        await userEvent.click(start)
+        expect(start).toBeDisabled()
+        await act(async () => reject({ message: "Not enough playable hits" }))
+        expect(testState.showError).toHaveBeenCalledWith(
+            "Not enough playable hits",
+        )
+        expect(start).toBeEnabled()
+        await userEvent.click(start)
+        expect(testState.start).toHaveBeenNthCalledWith(2, room.id)
+    })
+})
+
 describe("Play again", () => {
     function finishGame(mode: GameMode, asHost = true) {
         const room = game(GameState.Guessing)
