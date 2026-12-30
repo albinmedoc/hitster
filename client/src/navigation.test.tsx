@@ -35,6 +35,28 @@ afterEach(async () => {
 })
 
 describe("Navigation", () => {
+    it("links to the fork's source, main changelog, and pull requests", async () => {
+        const user = userEvent.setup()
+        const fork = "https://github.com/albinmedoc/hitster"
+        renderNavigation(makeUser(true))
+
+        await user.click(screen.getByRole("button", { name: "Main menu" }))
+
+        expect(screen.getByRole("link", { name: "GitHub" })).toHaveAttribute(
+            "href",
+            fork,
+        )
+        expect(screen.getByRole("link", { name: "Changelog" })).toHaveAttribute(
+            "href",
+            `${fork}/blob/main/CHANGELOG.md`,
+        )
+        expect(
+            screen.getByRole("link", { name: "Pull requests" }),
+        ).toHaveAttribute("href", `${fork}/pulls`)
+        expect(screen.queryByRole("link", { name: /issue/i })).toBeNull()
+        expect(screen.getByText(/Toni Barth & Friends/)).toBeInTheDocument()
+    })
+
     it("opens an accessible mobile menu for a virtual player", async () => {
         const user = userEvent.setup()
         renderNavigation(

@@ -270,7 +270,7 @@ export default function Navigation({ user }: { user: User | null }) {
                                 i18nKey="sourceCodeAvailableAt"
                                 components={[
                                     <a
-                                        href="https://github.com/Timtam/hitster"
+                                        href="https://github.com/albinmedoc/hitster"
                                         target="_blank"
                                         rel="noreferrer"
                                     />,
@@ -279,7 +279,7 @@ export default function Navigation({ user }: { user: User | null }) {
                         </p>
                         <p>
                             {t("version", { version: "__VERSION__" })} ({" "}
-                            <a href="https://github.com/Timtam/hitster/blob/__BRANCH__/CHANGELOG.md">
+                            <a href="https://github.com/albinmedoc/hitster/blob/main/CHANGELOG.md">
                                 {t("changelog")}
                             </a>
                             )
@@ -297,16 +297,13 @@ export default function Navigation({ user }: { user: User | null }) {
                             />
                         </p>
                         <p>
-                            <Trans
-                                i18nKey="issue"
-                                components={[
-                                    <a
-                                        href="https://github.com/Timtam/hitster/issues/new"
-                                        target="_blank"
-                                        rel="noreferrer"
-                                    />,
-                                ]}
-                            />
+                            <a
+                                href="https://github.com/albinmedoc/hitster/pulls"
+                                target="_blank"
+                                rel="noreferrer"
+                            >
+                                {t("pullRequests")}
+                            </a>
                         </p>
                     </footer>
                 </Offcanvas.Body>

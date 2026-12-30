@@ -151,7 +151,6 @@ hit_other: Hits
 hitsForPlayer: Hits for {{player}}
 host: Host
 howToPlay: How to play the game
-issue: For bug reports and general feedback please open a <0>GitHub issue</0>.
 issueMessageLabel: Issue message
 issueMessagePlaceholder: Describe the problem with this hit.
 issues: Issues
@@ -303,6 +302,7 @@ processing_other: '{{hits}} processing'
 publicGame: Public game
 publicGameDescription: Anyone can discover and join this room.
 publicGameShortcut: Alt+Shift+U
+pullRequests: Pull requests
 randomPacksLabel: Select random packs
 rememberHits: Remember hits across games?
 reorderHintARIA: Select the items in focus mode to reorder
