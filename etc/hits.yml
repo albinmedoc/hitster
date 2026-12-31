@@ -3646,6 +3646,7 @@ hits:
   belongs_to: ''
   year: 1961
   packs:
+  - e7693a22-00a9-4fcd-af9a-8fd5710cf1a2
   - fb54f72b-6be8-4293-bd94-322e514a1e06
   playback_offset: 2
   id: '45f73506-3ca9-470d-a2d4-b7dcad323697'
@@ -40971,6 +40972,7 @@ hits:
   belongs_to: ''
   year: 1967
   packs:
+  - e7693a22-00a9-4fcd-af9a-8fd5710cf1a2
   - fb54f72b-6be8-4293-bd94-322e514a1e06
   playback_offset: 10
   id: '32f453f8-8ba8-4625-968b-3472675cd5b0'
