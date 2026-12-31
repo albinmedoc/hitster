@@ -1,5 +1,4 @@
 import { HelmetProvider } from "@dr.pogodin/react-helmet"
-import EventManager from "@lomray/event-manager"
 import {
     act,
     fireEvent,
@@ -20,13 +19,11 @@ import {
     type Player,
     type User,
 } from "../entities"
-import { Events } from "../events"
 import Game from "./game.page"
 
 const testState = vi.hoisted(() => ({
     game: null as GameEntity | null,
     user: null as User | null,
-    bindings: new Map<string, { onPressed: (event: unknown) => void }>(),
     get: vi.fn(),
     join: vi.fn<(gameId: string, playerName: string) => Promise<void>>(),
     guess: vi.fn(),
@@ -43,14 +40,6 @@ const testState = vi.hoisted(() => ({
     hitPlayerProps: null as import("./game/hit-player").HitPlayerProps | null,
     realHitPlayer: false,
     audioRequests: vi.fn(),
-}))
-
-vi.mock("@rwh/keystrokes", () => ({
-    bindKeyCombo: (
-        combo: string,
-        handler: { onPressed: (event: unknown) => void },
-    ) => testState.bindings.set(combo, handler),
-    unbindKeyCombo: (combo: string) => testState.bindings.delete(combo),
 }))
 
 vi.mock("react-router", async (importOriginal) => ({
@@ -209,23 +198,7 @@ function renderGame() {
     )
 }
 
-function pressJoinShortcut() {
-    pressShortcut("alt + shift + j")
-}
-
-function pressShortcut(combo: string) {
-    const binding = testState.bindings.get(combo)
-    if (!binding) return
-
-    act(() => {
-        binding.onPressed({
-            finalKeyEvent: { preventDefault: vi.fn() },
-        })
-    })
-}
-
 beforeEach(() => {
-    testState.bindings.clear()
     testState.realHitPlayer = false
     testState.audioRequests.mockClear()
     testState.get.mockReset()
@@ -305,7 +278,9 @@ describe("Game stream recovery", () => {
             "Next move: Local interceptor",
         )
         expect(testState.hitPlayerProps).toMatchObject({ hit: null })
-        pressShortcut("alt + shift + Enter")
+        await userEvent.click(
+            screen.getByRole("button", { name: "Submit guess" }),
+        )
         expect(testState.guess).toHaveBeenCalledExactlyOnceWith(
             "party-room",
             null,
@@ -333,7 +308,8 @@ describe("Game stream recovery", () => {
         renderGame()
         const submit = screen.getByRole("button", { name: "Submit guess" })
 
-        pressShortcut("alt + shift + Enter")
+        await userEvent.click(submit)
+        expect(submit).toBeDisabled()
         await userEvent.click(submit)
         expect(testState.guess).toHaveBeenCalledExactlyOnceWith(
             "party-room",
@@ -342,7 +318,7 @@ describe("Game stream recovery", () => {
             undefined,
         )
         await act(async () => finish())
-        pressShortcut("alt + shift + Enter")
+        await userEvent.click(submit)
         expect(testState.guess).toHaveBeenCalledOnce()
     })
 
@@ -371,7 +347,9 @@ describe("Game stream recovery", () => {
             ],
         })
         renderGame()
-        pressShortcut("alt + shift + Enter")
+        await userEvent.click(
+            screen.getByRole("button", { name: "Submit guess" }),
+        )
 
         const stream = MockEventSource.instances[0]
         stream.emit("error", {})
@@ -382,7 +360,6 @@ describe("Game stream recovery", () => {
         expect(
             screen.queryByRole("button", { name: "Submit guess" }),
         ).not.toBeInTheDocument()
-        pressShortcut("alt + shift + Enter")
         expect(testState.guess).toHaveBeenCalledExactlyOnceWith(
             "party-room",
             null,
@@ -424,10 +401,12 @@ describe("Game stream recovery", () => {
                 screen.getByRole("radio", { name: /before 1980/ }),
             )
 
+            const submit = screen.getByRole("button", { name: "Submit guess" })
+            const skip = screen.getByRole("button", { name: /Skip this hit/ })
             act(() => {
                 stream.dispatchEvent(new Event("error"))
-                pressShortcut("alt + shift + Enter")
-                pressShortcut("alt + shift + i")
+                submit.click()
+                skip.click()
             })
             expect(screen.getByRole("status")).toHaveTextContent(
                 "Reconnecting…",
@@ -438,8 +417,8 @@ describe("Game stream recovery", () => {
             await actions.click(
                 screen.getByRole("button", { name: "Submit guess" }),
             )
-            pressShortcut("alt + shift + Enter")
-            pressShortcut("alt + shift + i")
+            expect(skip).toBeDisabled()
+            await actions.click(skip)
             expect(testState.guess).not.toHaveBeenCalled()
             expect(testState.skip).not.toHaveBeenCalled()
             expect(
@@ -469,7 +448,9 @@ describe("Game stream recovery", () => {
             const slot = screen.getByRole("radio", { name: /before 1980/ })
             expect(slot).not.toBeChecked()
             await actions.click(slot)
-            pressShortcut("alt + shift + Enter")
+            await userEvent.click(
+                screen.getByRole("button", { name: "Submit guess" }),
+            )
             expect(testState.guess).toHaveBeenCalledExactlyOnceWith(
                 "party-room",
                 1,
@@ -506,7 +487,6 @@ describe("Recovery of unacknowledged moves", () => {
             expect(testState.get).toHaveBeenCalledOnce()
             expect(stop).toBeDisabled()
             act(() => stop.click())
-            pressShortcut("alt + shift + s")
             expect(testState.stop).toHaveBeenCalledOnce()
 
             await act(async () => rejectStop(new Error("Stop failed")))
@@ -555,7 +535,7 @@ describe("Playback recovery", () => {
     const newClip = "00000000-0000-4000-8000-000000000011"
 
     it.each(["en", "de", "sv"])(
-        "blocks stale playback by button and shortcut during a held snapshot (%s)",
+        "blocks stale playback during a held snapshot (%s)",
         async (locale) => {
             await i18n.changeLanguage(locale)
             try {
@@ -578,17 +558,15 @@ describe("Playback recovery", () => {
                 act(() => {
                     stream.dispatchEvent(new Event("error"))
                     play.click()
-                    pressShortcut("alt + shift + h")
                 })
                 stream.emit("open", {})
                 act(() => play.click())
-                pressShortcut("alt + shift + h")
                 expect(testState.audioRequests).not.toHaveBeenCalled()
                 expect(play).toBeDisabled()
 
                 await act(async () => recover({ ...running, clip_id: newClip }))
                 expect(play).toBeEnabled()
-                pressShortcut("alt + shift + h")
+                await userEvent.click(play)
                 expect(testState.audioRequests).toHaveBeenCalledExactlyOnceWith(
                     expect.stringContaining(`clip_id=${newClip}&cacheBust=`),
                 )
@@ -832,7 +810,9 @@ describe("Playback recovery", () => {
         MockEventSource.instances[0].emit("replace_clip", { clip_id: newClip })
         expect(screen.getByRole("radio")).not.toBeChecked()
         await actions.click(screen.getByRole("radio"))
-        pressShortcut("alt + shift + Enter")
+        await userEvent.click(
+            screen.getByRole("button", { name: "Submit guess" }),
+        )
         expect(testState.guess).toHaveBeenCalledExactlyOnceWith(
             "party-room",
             1,
@@ -890,21 +870,69 @@ describe("Playable audio error messages", () => {
     })
 })
 
-describe("Game join keyboard shortcut", () => {
+describe("Game join controls", () => {
+    it("does not open the name prompt on Alt+Shift+J", async () => {
+        const actions = userEvent.setup()
+        renderGame()
+        expect(screen.getByRole("button", { name: "Join game" })).toBeEnabled()
+
+        await actions.keyboard("{Alt>}{Shift>}j{/Shift}{/Alt}")
+
+        expect(
+            screen.queryByRole("dialog", { name: "Join game" }),
+        ).not.toBeInTheDocument()
+        expect(testState.join).not.toHaveBeenCalled()
+    })
+
+    it("leaves room, playback, and move commands inert on modified keys", async () => {
+        testState.game = game(GameState.Guessing)
+        testState.game.players[0].state = PlayerState.Guessing
+        testState.game.players[0].slots = [
+            { id: 1, from_year: 0, to_year: 1980 },
+        ]
+        testState.user = { ...user(), id: hostId }
+        testState.realHitPlayer = true
+        const actions = userEvent.setup()
+        renderGame()
+        await actions.click(screen.getAllByRole("radio")[0])
+        screen.getAllByRole("radio")[0].blur()
+        for (const key of [
+            "q",
+            "s",
+            "e",
+            "i",
+            "h",
+            "[Digit1]",
+            "{ArrowDown}",
+            "{Backspace}",
+            "{Enter}",
+        ])
+            await actions.keyboard(`{Alt>}{Shift>}${key}{/Shift}{/Alt}`)
+
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+        expect(screen.getAllByRole("radio")[0]).toBeChecked()
+        expect(testState.guess).not.toHaveBeenCalled()
+        expect(testState.skip).not.toHaveBeenCalled()
+        expect(testState.stop).not.toHaveBeenCalled()
+        expect(testState.audioRequests).not.toHaveBeenCalled()
+    })
+
     it("does not join when a nonparticipant views a running game", () => {
         testState.game = game(GameState.Guessing)
         renderGame()
 
-        pressJoinShortcut()
-
+        const join = screen.getByRole("button", { name: "Join game" })
+        expect(join).toBeDisabled()
+        fireEvent.click(join)
         expect(testState.join).not.toHaveBeenCalled()
     })
 
-    it("asks for a name before joining an open room with the shortcut", async () => {
+    it("asks for a name before joining with Enter on the Join game button", async () => {
         const user = userEvent.setup()
         renderGame()
 
-        pressJoinShortcut()
+        screen.getByRole("button", { name: "Join game" }).focus()
+        await user.keyboard("{Enter}")
 
         expect(testState.join).not.toHaveBeenCalled()
         expect(screen.getByRole("dialog", { name: "Join game" })).toBeVisible()
@@ -926,24 +954,18 @@ describe("Game join keyboard shortcut", () => {
         expect(testState.join).not.toHaveBeenCalled()
     })
 
-    it("suppresses and restores the join shortcut with a drawer overlay", async () => {
+    it("blocks the room join control behind a drawer until it closes", async () => {
+        const actions = userEvent.setup()
         renderGame()
-
+        const join = screen.getByRole("button", { name: "Join game" })
         const drawer = document.createElement("div")
         drawer.dataset.uiOverlay = "drawer"
-        document.body.append(drawer)
-        await waitFor(() =>
-            expect(testState.bindings.has("alt + shift + j")).toBe(false),
-        )
-
-        pressJoinShortcut()
+        await act(async () => document.body.append(drawer))
+        fireEvent.click(join)
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 
-        drawer.remove()
-        await waitFor(() =>
-            expect(testState.bindings.has("alt + shift + j")).toBe(true),
-        )
-        pressJoinShortcut()
+        await act(async () => drawer.remove())
+        await actions.click(join)
         expect(screen.getByRole("dialog", { name: "Join game" })).toBeVisible()
         expect(testState.join).not.toHaveBeenCalled()
     })
@@ -952,8 +974,9 @@ describe("Game join keyboard shortcut", () => {
         testState.user = null
         renderGame()
 
-        pressJoinShortcut()
-
+        const join = screen.getByRole("button", { name: "Join game" })
+        expect(join).toBeDisabled()
+        fireEvent.click(join)
         expect(testState.join).not.toHaveBeenCalled()
     })
 })
@@ -1016,8 +1039,6 @@ describe("Game active round composition", () => {
         expect(
             screen.queryByRole("group", { name: "Timeline" }),
         ).not.toBeInTheDocument()
-        expect(testState.bindings.has("alt + shift + Enter")).toBe(false)
-        expect(testState.bindings.has("alt + shift + @Digit1")).toBe(true)
         expect(screen.getByText("Playback card")).toBeVisible()
         expect(testState.hitPlayerProps).toMatchObject({ hit: null })
     })
@@ -1213,7 +1234,7 @@ describe("Game active round composition", () => {
         )
     })
 
-    it("keeps local skip attached to the guessing virtual player on button and shortcut", async () => {
+    it("keeps local skip attached to the guessing virtual player on click and Space", async () => {
         const sharedRoom = game(GameState.Guessing)
         const virtualPlayer = {
             ...player(outsiderId),
@@ -1236,11 +1257,7 @@ describe("Game active round composition", () => {
         await userEvent.click(
             screen.getByRole("button", { name: /Skip this hit/ }),
         )
-        act(() => {
-            testState.bindings.get("alt + shift + i")?.onPressed({
-                finalKeyEvent: { preventDefault: vi.fn() },
-            })
-        })
+        await userEvent.keyboard(" ")
         expect(testState.skip).toHaveBeenCalledTimes(2)
         expect(testState.skip).toHaveBeenNthCalledWith(
             1,
@@ -1255,7 +1272,7 @@ describe("Game active round composition", () => {
     })
 })
 
-it("navigates eligible local claim choices with arrows without wrapping", async () => {
+it("keeps local claim arrows inert and skips disabled choices with Tab", async () => {
     const room = game(GameState.Guessing)
     room.mode = GameMode.Local
     room.players[0].tokens = 2
@@ -1284,23 +1301,21 @@ it("navigates eligible local claim choices with arrows without wrapping", async 
     const trigger = screen.getByRole("button", { name: /claim/i })
     trigger.focus()
     await actions.keyboard("{ArrowDown}")
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
+    await actions.keyboard(" ")
     expect(trigger).toHaveAttribute("aria-expanded", "true")
     expect(trigger).toHaveFocus()
 
     const first = screen.getByRole("button", { name: "First eligible" })
     const last = screen.getByRole("button", { name: "Last eligible" })
     expect(screen.getByRole("button", { name: "Ineligible" })).toBeDisabled()
-    await actions.keyboard("{ArrowDown}")
-    expect(first).toHaveFocus()
-    await actions.keyboard("{ArrowUp}")
+    await actions.tab()
     expect(first).toHaveFocus()
     await actions.keyboard("{ArrowDown}")
+    expect(first).toHaveFocus()
+    await actions.tab()
     expect(last).toHaveFocus()
-    await actions.keyboard("{ArrowDown}")
-    expect(last).toHaveFocus()
-    await actions.keyboard("{ArrowUp}")
-    expect(first).toHaveFocus()
-    await actions.keyboard("{ArrowDown}{Enter}")
+    await actions.keyboard("{Enter}")
     expect(testState.claim).toHaveBeenCalledExactlyOnceWith(room.id, lastId)
     expect(trigger).toHaveAttribute("aria-expanded", "false")
     expect(trigger).toHaveFocus()
@@ -1425,106 +1440,43 @@ describe("Players dialog", () => {
         expect(screen.queryByRole("dialog")).toBeNull()
     })
 
-    it("keeps digit stats scoped to Players, focuses the matching row, and suspends the round shortcuts", async () => {
-        runningRoom()
-        const announce = vi.spyOn(EventManager, "publish")
+    it("shows player stats while blocking background actions and restores focus on Escape after SSE", async () => {
+        const room = runningRoom()
         const actions = userEvent.setup()
         renderGame()
-        const trigger = screen.getByRole("button", { name: "Players (2)" })
-        const claim = screen.getByRole("button", {
-            name: "Claim a hit by paying 3 tokens",
+        const playersButton = screen.getByRole("button", {
+            name: "Players (2)",
         })
-        trigger.focus()
-        pressShortcut("alt + shift + @Digit2")
+        const radio = screen.getByRole("radio", { name: /before 1980/ })
+        const claim = screen.getByRole("button", { name: /claim/i })
+        playersButton.focus()
+        await actions.keyboard("{Enter}")
         const dialog = within(screen.getByRole("dialog", { name: "Players" }))
-        await waitFor(() =>
-            expect(
-                dialog.getByRole("article", { name: "Player Guest" }),
-            ).toHaveFocus(),
-        )
-        expect(announce).toHaveBeenCalledWith(
-            Events.notification,
-            expect.objectContaining({ text: "Guest: 2 hits, 3 tokens" }),
-        )
-        for (const combo of ["Enter", "s", "q", "e", "i"])
-            expect(testState.bindings.has(`alt + shift + ${combo}`)).toBe(false)
-        // The modal already blocks real outside pointers. Also exercise the
-        // page's capture guard against a directly dispatched click.
+        expect(
+            dialog.getByRole("article", { name: "Player Guest" }),
+        ).toBeVisible()
         fireEvent.click(claim)
         expect(testState.claim).not.toHaveBeenCalled()
-        pressShortcut("alt + shift + @Digit1")
-        expect(
-            dialog.getByRole("article", { name: "Player Host" }),
-        ).toHaveFocus()
 
-        const drawer = document.createElement("div")
-        drawer.dataset.uiOverlay = "drawer"
-        document.body.append(drawer)
-        await waitFor(() =>
-            expect(testState.bindings.has("alt + shift + @Digit2")).toBe(false),
-        )
-        pressShortcut("alt + shift + @Digit2")
+        MockEventSource.instances[0].changeState(GameState.Confirming, [
+            { ...room.players[0], state: PlayerState.Waiting },
+            { ...room.players[1], state: PlayerState.Confirming },
+        ])
+        expect(radio).not.toBeInTheDocument()
         expect(
             dialog.getByRole("article", { name: "Player Host" }),
-        ).toHaveFocus()
-        drawer.remove()
-        await actions.click(dialog.getByRole("button", { name: "Close" }))
-        await waitFor(() => expect(trigger).toHaveFocus())
-        expect(testState.bindings.has("alt + shift + Enter")).toBe(true)
-        announce.mockRestore()
+        ).toBeVisible()
+        await actions.keyboard("{Escape}")
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+        await waitFor(() => expect(playersButton).toHaveFocus())
     })
-
-    it.each(["kept", "removed"])(
-        "restores focus on Escape when the shortcut's timeline opener is %s by SSE",
-        async (opener) => {
-            const room = runningRoom()
-            const actions = userEvent.setup()
-            renderGame()
-            const radio = screen.getByRole("radio", { name: /before 1980/ })
-            const playersButton = screen.getByRole("button", {
-                name: "Players (2)",
-            })
-            radio.focus()
-            pressShortcut("alt + shift + @Digit2")
-            const dialog = within(
-                screen.getByRole("dialog", { name: "Players" }),
-            )
-            await waitFor(() =>
-                expect(
-                    dialog.getByRole("article", { name: "Player Guest" }),
-                ).toHaveFocus(),
-            )
-
-            const stream = MockEventSource.instances[0]
-            if (opener === "removed") {
-                stream.changeState(GameState.Confirming, [
-                    { ...room.players[0], state: PlayerState.Waiting },
-                    { ...room.players[1], state: PlayerState.Confirming },
-                ])
-                expect(radio).not.toBeInTheDocument()
-            } else {
-                stream.changeState(GameState.Guessing, room.players)
-                expect(radio).toBeInTheDocument()
-            }
-            pressShortcut("alt + shift + @Digit1")
-            expect(
-                dialog.getByRole("article", { name: "Player Host" }),
-            ).toHaveFocus()
-
-            await actions.keyboard("{Escape}")
-            expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-            expect(opener === "kept" ? radio : playersButton).toHaveFocus()
-        },
-    )
 
     it("does not replace focus another control acquires during dismissal", async () => {
         runningRoom()
         const actions = userEvent.setup()
         renderGame()
-        const radio = screen.getByRole("radio", { name: /before 1980/ })
         const settings = screen.getByRole("button", { name: "Game settings" })
-        radio.focus()
-        pressShortcut("alt + shift + @Digit2")
+        await actions.click(screen.getByRole("button", { name: "Players (2)" }))
         expect(screen.getByRole("dialog", { name: "Players" })).toBeVisible()
 
         const dialog = screen.getByRole("dialog", { name: "Players" })
@@ -1670,10 +1622,12 @@ describe("Play again", () => {
         },
     )
 
-    it("does not offer a remote guest a rematch or start shortcut", () => {
+    it("does not offer a remote guest a rematch or a start control", () => {
         const { results } = finishGame(GameMode.Public, false)
         expect(results.queryByRole("button", { name: "Play again" })).toBeNull()
-        pressShortcut("alt + shift + s")
+        expect(
+            screen.queryByRole("button", { name: "Start game", hidden: true }),
+        ).not.toBeInTheDocument()
         expect(testState.start).not.toHaveBeenCalled()
     })
 
@@ -1706,7 +1660,7 @@ describe("Play again", () => {
         expect(
             screen.getByRole("button", { name: "Start game" }),
         ).toBeDisabled()
-        pressShortcut("alt + shift + s")
+        await actions.click(screen.getByRole("button", { name: "Start game" }))
         expect(testState.start).toHaveBeenCalledExactlyOnceWith(room.id)
         stream.changeState(GameState.Guessing, room.players)
         expect(screen.getByRole("button", { name: "Stop game" })).toBeEnabled()
@@ -1845,7 +1799,6 @@ describe("Play again", () => {
                 const start = screen.getByRole("button", { name: "Start game" })
                 expect(start).toBeDisabled()
                 act(() => start.click())
-                pressShortcut("alt + shift + s")
                 expect(testState.start).toHaveBeenCalledExactlyOnceWith(room.id)
 
                 if (acknowledgment === "SSE") {
@@ -1956,8 +1909,8 @@ describe("Play again", () => {
 })
 
 describe("Compact room controls", () => {
-    it.each(["button", "shortcut"])(
-        "still starts a lobby game via the %s",
+    it.each(["click", "Enter"])(
+        "starts a lobby game with %s on the Start game button",
         async (control) => {
             const room = game(GameState.Open)
             room.players.push({ ...player(outsiderId), creator: false })
@@ -1966,11 +1919,13 @@ describe("Compact room controls", () => {
             renderGame()
             const [stream] = MockEventSource.instances
 
-            if (control === "button")
-                await userEvent.click(
-                    screen.getByRole("button", { name: "Start game" }),
-                )
-            else pressShortcut("alt + shift + s")
+            const start = screen.getByRole("button", { name: "Start game" })
+            const actions = userEvent.setup()
+            if (control === "click") await actions.click(start)
+            else {
+                start.focus()
+                await actions.keyboard("{Enter}")
+            }
 
             expect(testState.start).toHaveBeenCalledExactlyOnceWith(room.id)
             stream.changeState(GameState.Guessing, room.players)
@@ -1981,19 +1936,18 @@ describe("Compact room controls", () => {
         },
     )
 
-    it("does not bind the creator settings shortcut for a signed-in noncreator", () => {
+    it("does not display the creator settings control for a signed-in noncreator", () => {
         testState.user = {
             ...user(),
             permissions: { ...user().permissions, write_hits: true },
         }
         renderGame()
-        expect(testState.bindings.has("alt + shift + e")).toBe(false)
         expect(
             screen.queryByRole("button", { name: "Game settings" }),
         ).toBeNull()
     })
 
-    it("keeps running-room leave confirmation on both the button and shortcut", async () => {
+    it("keeps running-room leave confirmation on click and focused Enter", async () => {
         testState.leave.mockClear()
         testState.game = game(GameState.Guessing)
         testState.user = { ...user(), id: hostId }
@@ -2003,10 +1957,9 @@ describe("Compact room controls", () => {
         const confirmation = within(screen.getByRole("dialog"))
         expect(testState.leave).not.toHaveBeenCalled()
         await actions.click(confirmation.getByRole("button", { name: "No" }))
-        await waitFor(() =>
-            expect(testState.bindings.has("alt + shift + q")).toBe(true),
-        )
-        pressShortcut("alt + shift + q")
+        const leave = screen.getByRole("button", { name: "Leave game" })
+        await waitFor(() => expect(leave).toHaveFocus())
+        await actions.keyboard("{Enter}")
         expect(testState.leave).not.toHaveBeenCalled()
         await actions.click(
             within(screen.getByRole("dialog")).getByRole("button", {

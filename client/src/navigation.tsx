@@ -14,13 +14,12 @@ import { Drawer } from "./components/ui/overlays"
 import type { User } from "./entities"
 import { Events, type HitsProgressUpdateData } from "./events"
 import SettingsModal from "./modals/settings"
-import ShortcutsModal from "./modals/shortcuts"
 
 const linkClass =
     "tw:ui-focus tw:inline-flex tw:min-h-target tw:items-center tw:rounded-control tw:px-3 tw:py-2 tw:font-semibold tw:text-ink! tw:no-underline! tw:hover:bg-surface-raised tw:[&[aria-current=page]]:bg-surface-raised tw:[&[aria-current=page]]:text-accent!"
 const menuButtonClass = "tw:justify-start tw:text-left"
 const fork = "https://github.com/albinmedoc/hitster"
-type Destination = "settings" | "shortcuts" | "welcome"
+type Destination = "settings" | "welcome"
 
 export default function Navigation({ user }: { user: User | null }) {
     const navigate = useNavigate()
@@ -279,13 +278,6 @@ export default function Navigation({ user }: { user: User | null }) {
                         <Button
                             variant="ghost"
                             className={menuButtonClass}
-                            onClick={() => openFromMenu("shortcuts")}
-                        >
-                            {t("keyboardShortcut", { count: 2 })}
-                        </Button>
-                        <Button
-                            variant="ghost"
-                            className={menuButtonClass}
                             onClick={() => openFromMenu("settings")}
                         >
                             {t("settings")}
@@ -346,10 +338,6 @@ export default function Navigation({ user }: { user: User | null }) {
             </Drawer>
             <SettingsModal
                 show={dialog === "settings"}
-                onHide={() => setDialog(null)}
-            />
-            <ShortcutsModal
-                show={dialog === "shortcuts"}
                 onHide={() => setDialog(null)}
             />
         </>

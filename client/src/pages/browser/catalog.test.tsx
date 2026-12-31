@@ -1,5 +1,6 @@
 import { HelmetProvider } from "@dr.pogodin/react-helmet"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router"
 import { beforeEach, expect, it, vi } from "vitest"
 import type { Context } from "../../context"
@@ -129,6 +130,30 @@ it("exposes copied pagination URLs and hides issue controls without permission",
     expect(screen.getByRole("link", { current: "page" })).toHaveTextContent("2")
     fireEvent.click(previous)
     await waitFor(() => expect(router.state.location.search).toContain("p=1"))
+})
+
+it("does not start dragging a sort criterion with Space", async () => {
+    mount("/hits")
+    const user = userEvent.setup()
+    const title = await screen.findByText("Title", { selector: "li *" })
+
+    fireEvent.keyDown(title, { key: " ", code: "Space" })
+    await user.keyboard("{ArrowDown}")
+
+    expect(title.closest('[aria-pressed="true"]')).toBeNull()
+})
+
+it("reorders sort criteria using a focused move button", async () => {
+    const router = mount("/hits")
+    const user = userEvent.setup()
+    const move = await screen.findByRole("button", { name: "Flytta Title nedåt" })
+    move.focus()
+    await user.keyboard("{Enter}")
+
+    expect(router.state.location.search).toContain(
+        "sort_by=artist&sort_by=title",
+    )
+    expect(move).toHaveFocus()
 })
 
 it("uses a labeled native create form and preserves the payload and selected packs", async () => {

@@ -7,7 +7,7 @@ import { Dialog, Drawer } from "./overlays"
 
 function OverlayStatus() {
     const shown = useModalShown()
-    const blocking = useModalShown(".shortcut-owner")
+    const blocking = useModalShown(".game-end-screen")
     return <output data-testid="status">{`${shown}/${blocking}`}</output>
 }
 
@@ -58,7 +58,7 @@ describe("Tailwind overlays", () => {
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     })
 
-    it("contains Tab navigation and registers shortcut ownership", async () => {
+    it("contains Tab navigation and detects a mounted drawer", async () => {
         render(
             <>
                 <OverlayStatus />
@@ -69,7 +69,7 @@ describe("Tailwind overlays", () => {
                     description="Navigation links"
                     side="left"
                     onClose={vi.fn()}
-                    className="shortcut-owner"
+                    className="game-end-screen"
                 >
                     <button>First</button>
                     <button>Last</button>

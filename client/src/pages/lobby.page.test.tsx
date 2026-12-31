@@ -18,16 +18,7 @@ import Lobby, { LobbyView } from "./lobby.page"
 const routerMocks = vi.hoisted(() => ({
     loadedGames: [] as Game[],
     navigate: vi.fn(),
-    bindings: new Map<string, { onPressed: (event: unknown) => void }>(),
     create: vi.fn(),
-}))
-
-vi.mock("@rwh/keystrokes", () => ({
-    bindKeyCombo: (
-        combo: string,
-        handler: { onPressed: (event: unknown) => void },
-    ) => routerMocks.bindings.set(combo, handler),
-    unbindKeyCombo: (combo: string) => routerMocks.bindings.delete(combo),
 }))
 
 vi.mock("react-router", async (importOriginal) => ({
@@ -123,17 +114,6 @@ function room(id: string) {
     return screen.getByText(id).closest("article")!
 }
 
-function pressShortcut(combo: string) {
-    const binding = routerMocks.bindings.get(combo)
-    if (!binding) return
-
-    act(() => {
-        binding.onPressed({
-            finalKeyEvent: { preventDefault: vi.fn() },
-        })
-    })
-}
-
 afterEach(async () => {
     await i18n.changeLanguage("en")
 })
@@ -142,7 +122,6 @@ beforeEach(() => {
     MockEventSource.instances = []
     routerMocks.loadedGames = []
     routerMocks.navigate.mockReset()
-    routerMocks.bindings.clear()
     routerMocks.create.mockReset().mockResolvedValue(game("created-room"))
     vi.stubGlobal("EventSource", MockEventSource)
 })
@@ -280,7 +259,10 @@ describe("LobbyView", () => {
             vi.fn(() => request),
         )
         const user = userEvent.setup()
-        pressShortcut("alt + shift + l")
+        await user.click(
+            screen.getByRole("button", { name: "Create new game" }),
+        )
+        await user.click(screen.getByRole("button", { name: "Local game" }))
         const dialog = screen.getByRole("dialog", { name: "Create new game" })
         const field = within(dialog).getByRole("textbox", { name: "Your name" })
         const submit = within(dialog).getByRole("button", {
@@ -319,20 +301,32 @@ describe("LobbyView", () => {
 })
 
 describe("Lobby live updates", () => {
-    it("keeps one private-game shortcut active inside the create dialog", async () => {
+    it.each(["u", "r", "l"])(
+        "does not open a creation flow on Alt+Shift+%s",
+        async (key) => {
+            renderLiveLobby([])
+            const user = userEvent.setup()
+
+            await user.keyboard(`{Alt>}{Shift>}${key}{/Shift}{/Alt}`)
+
+            expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+            expect(routerMocks.create).not.toHaveBeenCalled()
+        },
+    )
+
+    it("creates a private game once after submitting the chosen name", async () => {
         renderLiveLobby([])
         const user = userEvent.setup()
 
         await user.click(
             screen.getByRole("button", { name: "Create new game" }),
         )
-        pressShortcut("alt + shift + r")
+        await user.click(screen.getByRole("button", { name: "Private game" }))
 
         expect(routerMocks.create).not.toHaveBeenCalled()
         const dialog = await screen.findByRole("dialog", {
             name: "Create new game",
         })
-        pressShortcut("alt + shift + l")
         await user.type(
             within(dialog).getByRole("textbox", { name: "Your name" }),
             "Mina",
@@ -345,10 +339,13 @@ describe("Lobby live updates", () => {
         )
     })
 
-    it("opens the name dialog from a lobby shortcut without creating until submit", async () => {
+    it("opens the name dialog from the local game option without creating until submit", async () => {
         renderLiveLobby([])
         const user = userEvent.setup()
-        pressShortcut("alt + shift + l")
+        await user.click(
+            screen.getByRole("button", { name: "Create new game" }),
+        )
+        await user.click(screen.getByRole("button", { name: "Local game" }))
 
         const dialog = screen.getByRole("dialog", { name: "Create new game" })
         expect(routerMocks.create).not.toHaveBeenCalled()
@@ -359,26 +356,6 @@ describe("Lobby live updates", () => {
         await user.keyboard("{Enter}")
         expect(routerMocks.create).toHaveBeenCalledWith(GameMode.Local, "Host")
         expect(routerMocks.navigate).toHaveBeenCalledWith("/game/created-room")
-    })
-
-    it("suppresses create shortcuts while an unrelated overlay is open", async () => {
-        renderLiveLobby([])
-        const user = userEvent.setup()
-        await user.click(
-            screen.getByRole("button", { name: "Create new game" }),
-        )
-
-        const drawer = document.createElement("div")
-        drawer.dataset.uiOverlay = "drawer"
-        document.body.append(drawer)
-        await waitFor(() =>
-            expect(routerMocks.bindings.has("alt + shift + r")).toBe(false),
-        )
-
-        pressShortcut("alt + shift + r")
-
-        expect(routerMocks.create).not.toHaveBeenCalled()
-        drawer.remove()
     })
 
     it("opens one event source for each initially loaded game", () => {

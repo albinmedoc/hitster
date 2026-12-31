@@ -37,9 +37,7 @@ close: Stäng
 colorScheme: Färgtema
 confirmHeading: >-
     Bekräfta om <0>{{player}}</0> gissade rätt på låtens titel och artist. Var rättvis!
-confirmNo: Titeln och artisten gissades inte rätt
 confirmText: Gissade <0>{{player}}</0> rätt på artist och titel?
-confirmYes: Titeln och artisten gissades rätt
 createFirstGame: Skapa det första spelet
 createHit: Lägg till låt
 createNewGame: Skapa nytt spel
@@ -114,7 +112,6 @@ gameSettingsHitDuration: Hur många sekunder av låten ska spelas upp när spela
 gameSettingsHitGoal: Hur många låtar behöver en spelare placera rätt för att vinna?
 gameSettingsNotCreator: Bara värden kan ändra spelets inställningar
 gameSettingsPacks: 'Markera de låtpaket ni vill använda:'
-gameSettingsShortcut: Alt+Shift+E
 gameSettingsStartTokens: Hur många brickor ska varje spelare få när spelet börjar?
 game_one: Spel
 goal: Mål
@@ -155,9 +152,6 @@ invitationLink: Inbjudningslänk
 invitationQrCode: QR-kod för inbjudan
 invitePlayers: Bjud in spelare
 joinGame: Gå med i spelet
-joinGameShortcut: Alt+Shift+J
-keyboardShortcut_one: Tangentbordsgenväg
-keyboardShortcut_other: Tangentbordsgenvägar
 kick: Ta bort från spelet
 kickPlayer: Ta bort {{player}} från spelet
 knownAs: Du visas just nu som {{username}}
@@ -167,7 +161,6 @@ lastModified: Senast ändrad
 leaveGame: Lämna spelet
 leaveGameConfirmationHint: Du får bekräfta innan du lämnar.
 leaveGameQuestion: Vill du lämna spelet medan det fortfarande pågår?
-leaveGameShortcut: Alt+Shift+Q
 light: Ljust
 loading: Laddar …
 loadingGames: Laddar spel …
@@ -175,7 +168,6 @@ lobbyDescription: Gå med i ett öppet rum eller skapa ett nytt och utmana dina 
 lobbyHeading: Dags för musikquiz
 localGame: Lokalt spel
 localGameDescription: Turas om att använda samma enhet när ni spelar tillsammans.
-localGameShortcut: Alt+Shift+L
 login: Logga in som administratör
 logout: Logga ut
 mainMenu: Huvudmeny
@@ -193,7 +185,6 @@ manualAdvanced: >
             </ul>
         </li>
         <li>På din tur kan du betala 3 brickor för att lägga en slumpmässig låt direkt på din tidslinje. Knappen finns bland spelåtgärderna.</li>
-        <li>I huvudmenyn hittar du en lista över spelets tangentbordsgenvägar.</li>
     </ul>
 manualAdvancedTitle: Avancerat
 manualBasic: >
@@ -213,6 +204,8 @@ manualBasic: >
 manualBasicTitle: Grunderna
 message: Meddelande
 mode: Spelläge
+moveSortCriterionDown: Flytta {{label}} nedåt
+moveSortCriterionUp: Flytta {{label}} uppåt
 musicPartyEyebrow: Musik, minnen och vänskaplig tävling
 musicVolume: Musikvolym
 mysterySong: Hemlig låt
@@ -223,7 +216,6 @@ next: Nästa
 'no': Nej
 noHitAvailable: Ingen låt tillgänglig
 noIssues: Inga fel har rapporterats.
-noShortcut: Alt+Shift+N
 noone: ingen
 nooneWins: Ingen vann det här spelet.
 notLoggedIn: Inte inloggad
@@ -261,8 +253,6 @@ pack_other: Låtpaket
 password: Lösenord
 playAgain: Spela igen
 playHit: Spela låten
-playOrStopHit: Spela eller stoppa låten
-playOrStopHitShortcut: Alt+Shift+H
 playbackOffset: Startposition för uppspelning
 playbackFailed: Ljuduppspelningen misslyckades
 playbackLoading: Laddar ljud…
@@ -278,28 +268,20 @@ playbackReplacing: Byter låtklipp…
 playbackRetry: Försök spela upp igen
 playbackUnavailable: Väntar på nästa låt
 playerCardLabel: Spelare {{player}}
-playerStatsNotification: '{{player}}: antal låtar {{hits}}, antal brickor {{tokens}}'
 playersButton: Spelare ({{total}})
 player_one: Spelare
 player_other: Spelare
 previous: Föregående
 privateGame: Privat spel
 privateGameDescription: Dela rumskoden med de vänner du vill bjuda in.
-privateGameShortcut: Alt+Shift+R
 processing_one: '{{hits}} bearbetas'
 processing_other: '{{hits}} bearbetas'
 publicGame: Offentligt spel
 publicGameDescription: Vem som helst kan hitta rummet och gå med.
-publicGameShortcut: Alt+Shift+U
 pullRequests: Pull requests på GitHub
 randomPacksLabel: Välj slumpmässiga låtpaket
 rememberHits: Kom ihåg låtar mellan spelen?
-reorderHintARIA: Växla till fokusläge för att ändra ordningen
 reorderHintVisual: Dra och släpp för att ändra ordningen
-reorderInstructions: >-
-    Tryck på mellanslag för att börja ändra sorteringsordningen. Använd uppåt- och
-    nedåtpilarna för att flytta objektet. Tryck på mellanslag eller Enter för
-    att släppa det på den nya platsen, eller på Escape för att avbryta.
 reportIssue: Rapportera fel
 roomPlayerName: Ditt namn
 roomPlayerNameHint: Välj namnet som andra ser i det här rummet (högst {{max}} tecken).
@@ -323,12 +305,6 @@ search: Sök
 section: Avsnitt
 select: Välj
 selectAll: Välj alla
-selectNextSlot: Välj nästa plats
-selectNextSlotShortcut: Alt+Shift+Down arrow
-selectNoSlot: Avmarkera plats
-selectNoSlotShortcut: Alt+Shift+Backspace
-selectPreviousSlot: Välj föregående plats
-selectPreviousSlotShortcut: Alt+Shift+Up arrow
 selectSlotFirst: Välj en plats först
 selected: Vald
 settings: Inställningar
@@ -338,16 +314,11 @@ skip: Hoppa över
 skipHit: Hoppa över låten för en bricka
 skipHitNoToken: Du behöver en bricka för att hoppa över en låt
 skipHitNotGuessing: Bara den som gissar kan hoppa över låten
-skipHitShortcut: Alt+Shift+I
 sortBy: Sortera efter
 sortDirection: Sorteringsordning
-sortable: Går att sortera
 sourceCodeAvailableAt: Källkoden finns på <0>GitHub</0>
-speakPlayerInfo: Läs upp spelinfo för {{player}}
-speakPlayerInfoShortcut: Alt+Shift+{{player}}
 startGame: Starta spelet
 startGameNotEnoughPlayers: Minst två spelare behövs för att starta spelet
-startGameShortcut: Alt+Shift+S
 startPlaying: Börja spela
 startTokens: Brickor vid start
 startingGame: Startar spelet …
@@ -358,10 +329,8 @@ statusPreparingText: >-
 statusProgressLabel: '{{downloaded}} av {{all}} låtar klara'
 statusTitle: Status
 stopGame: Avsluta spelet
-stopGameShortcut: Alt+Shift+S
 stopHit: Stoppa låten
 submitGuess: Skicka in gissning
-submitGuessShortcut: Alt+Shift+Return
 submitIssue: Skicka felrapport
 submitting: Skickar …
 timeline: Tidslinje
@@ -396,7 +365,6 @@ welcomeWinText: Bygg din tidslinje och nå spelmålet före alla andra.
 welcomeWinTitle: Först till målet vinner
 year: År
 'yes': Ja
-yesShortcut: Alt+Shift+Y
 youClaimedHit: >-
     Du köpte en låt. Det var <0>{{title}}</0> med <1>{{artist}}</1> från
     <2>{{year}}</2>.

@@ -1,5 +1,4 @@
 import {
-    useCallback,
     useEffect,
     useRef,
     useState,
@@ -10,10 +9,6 @@ import { useTranslation } from "react-i18next"
 import { Dialog } from "../../components/ui/overlays"
 import PlayerRoster from "./player-roster"
 
-export const playersModalSelector = ".players-modal"
-
-export type PlayerFocusRequest = { playerId: string }
-
 type PlayersModalProps = Pick<
     ComponentProps<typeof PlayerRoster>,
     | "gameId"
@@ -23,14 +18,12 @@ type PlayersModalProps = Pick<
     | "onKick"
     | "mutationsDisabled"
 > & {
-    focusRequest: PlayerFocusRequest | null
     hasActiveTurn: boolean
     onHide: () => void
     onExit: () => void
 }
 
 export default function PlayersModal({
-    focusRequest,
     hasActiveTurn,
     onHide,
     onExit,
@@ -52,16 +45,6 @@ export default function PlayersModal({
     )
         setOpenedHitsPlayerId(null)
 
-    const focusRequestedPlayer = useCallback(() => {
-        if (!focusRequest) return
-        const row = Array.from(
-            body.current?.querySelectorAll<HTMLElement>("[data-player-id]") ??
-                [],
-        ).find((element) => element.dataset.playerId === focusRequest.playerId)
-        row?.focus()
-    }, [focusRequest])
-
-    useEffect(focusRequestedPlayer, [focusRequestedPlayer])
     useEffect(() => {
         if (document.activeElement !== document.body || !lastFocused.current)
             return
@@ -81,7 +64,6 @@ export default function PlayersModal({
             className="players-modal"
             title={t("player", { count: 2 })}
             closeLabel={t("close")}
-            onOpen={focusRequestedPlayer}
             onClose={onHide}
             onExit={onExit}
             bodyRef={body}

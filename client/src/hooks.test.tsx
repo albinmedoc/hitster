@@ -43,11 +43,11 @@ describe("useModalShown", () => {
         expect(result.current).toBe(false)
     })
 
-    it("exempts the owning panel, but still suppresses shortcuts behind another overlay", async () => {
+    it("detects other overlays while excluding the results dialog", async () => {
         const owner = overlay("dialog")
-        owner.className = "shortcut-owner"
+        owner.className = "game-end-screen"
         document.body.append(owner)
-        const { result } = renderHook(() => useModalShown(".shortcut-owner"))
+        const { result } = renderHook(() => useModalShown(".game-end-screen"))
         expect(result.current).toBe(false)
         const other = overlay("drawer")
         act(() => document.body.append(other))

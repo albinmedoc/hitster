@@ -38,9 +38,7 @@ colorScheme: Farbschema
 confirmHeading: >-
     Du musst nun bestätigen, ob <0>{{player}}</0> den Titel und Interpreten
     korrekt erraten hat. Sei fair!
-confirmNo: Titel und Interpret des Hits wurde nicht richtig erraten
 confirmText: Hat <0>{{player}}</0> den Titel und Interpreten korrekt erraten?
-confirmYes: Titel und Interpret des Hits wurde richtig erraten
 createFirstGame: Erstes Spiel erstellen
 createHit: Hit erstellen
 createNewGame: Spiel erstellen
@@ -121,7 +119,6 @@ gameSettingsHitDuration: Wie viele Sekunden eines Hits werden zu jeder Spielrund
 gameSettingsHitGoal: Wie viele Hits muss ein Spieler erraten, um das Spiel zu gewinnen?
 gameSettingsNotCreator: Nur der Ersteller des Spiels kann es bearbeiten
 gameSettingsPacks: 'Wähle alle die Packs aus, welche in diesem Spiel genutzt werden sollen:'
-gameSettingsShortcut: Alt+Umschalt+E
 gameSettingsStartTokens: Wie viele Chips bekommt jeder Spieler zu Beginn des Spiels?
 game_one: Spiel
 goal: Ziel
@@ -163,9 +160,6 @@ invitationLink: Einladungslink
 invitationQrCode: QR-Code für die Einladung
 invitePlayers: Spieler einladen
 joinGame: Spiel beitreten
-joinGameShortcut: Alt+Umschalt+J
-keyboardShortcut_one: Tastenkombination
-keyboardShortcut_other: Tastenkombinationen
 kick: Kicken
 kickPlayer: '{{player}} kicken'
 knownAs: Du bist derzeit bekannt als {{username}}
@@ -175,7 +169,6 @@ lastModified: Zuletzt geändert
 leaveGame: Spiel verlassen
 leaveGameConfirmationHint: Vor dem Verlassen wirst du um Bestätigung gebeten.
 leaveGameQuestion: Möchtest du das Spiel wirklich verlassen, während es noch läuft?
-leaveGameShortcut: Alt+Umschalt+Q
 light: Hell
 loading: Lädt, bitte warten...
 loadingGames: Spiele werden geladen…
@@ -185,7 +178,6 @@ lobbyDescription: >-
 lobbyHeading: Finde deinen nächsten Musikabend
 localGame: Lokales Spiel
 localGameDescription: Reicht ein Gerät für einen gemeinsamen Musikabend herum.
-localGameShortcut: Alt+Umschalt+L
 login: Anmeldung für die Administration
 logout: Abmelden
 mainMenu: Hauptmenü
@@ -205,7 +197,6 @@ manualAdvanced: >
             </ul>
         </li>
         <li>Du kannst 3 Chips bezahlen, um deiner Zeitleiste einen weiteren Hit hinzuzufügen. Der notwendige Schalter ist in dem Spieleaktionen-Abschnitt zu finden.</li>
-        <li>Du kannst durch die Tastenkombinationen-Seite stöbern, um einen Überblick über alle Tastenkombinationen zu bekommen, welche das Leben in diesem Spiel sehr viel einfacher gestalten können. Du findest die besagte Seite im Hauptmenü.</li>
     </ul>
 manualAdvancedTitle: Fortgeschritten
 manualBasic: >
@@ -226,6 +217,8 @@ manualBasic: >
 manualBasicTitle: Einfach
 message: Nachricht
 mode: Modus
+moveSortCriterionDown: Flytta {{label}} nedåt
+moveSortCriterionUp: Flytta {{label}} uppåt
 musicPartyEyebrow: Musik, Erinnerungen und freundlicher Wettbewerb
 musicVolume: Musiklautstärke
 mysterySong: Unbekannter Song
@@ -236,7 +229,6 @@ next: Nächste
 'no': Nein
 noHitAvailable: Kein Hit verfügbar
 noIssues: Keine Probleme gemeldet.
-noShortcut: Alt+Umschalt+N
 noone: niemand
 nooneWins: Niemand hat dieses Spiel gewonnen.
 notLoggedIn: Nicht angemeldet
@@ -276,8 +268,6 @@ pack_other: Packs
 password: Passwort
 playAgain: Noch einmal spielen
 playHit: Hit abspielen
-playOrStopHit: Hit abspielen oder stoppen
-playOrStopHitShortcut: Alt+Umschalt+H
 playbackOffset: Abspielbeginn
 playbackFailed: Audiowiedergabe fehlgeschlagen
 playbackLoading: Audio wird geladen…
@@ -293,29 +283,20 @@ playbackReplacing: Clip wird ersetzt…
 playbackRetry: Wiedergabe erneut versuchen
 playbackUnavailable: Der nächste Song wird vorbereitet
 playerCardLabel: Spieler {{player}}
-playerStatsNotification: '{{player}}: {{hits}} Hits, {{tokens}} Chips'
 playersButton: Spieler ({{total}})
 player_one: Spieler
 player_other: Spieler
 previous: Vorherige
 privateGame: Privates Spiel
 privateGameDescription: Teile den Raumcode mit den Freunden, die du einladen möchtest.
-privateGameShortcut: Alt+Umschalt+R
 processing_one: '{{hits}} wird verarbeitet'
 processing_other: '{{hits}} werden verarbeitet'
 publicGame: Öffentliches Spiel
 publicGameDescription: Jeder kann diesen Raum finden und beitreten.
-publicGameShortcut: Alt+Umschalt+U
 pullRequests: Pull-Requests
 randomPacksLabel: Wähle zufällige Packs aus
 rememberHits: Hits zwischen Spielen speichern?
-reorderHintARIA: Wähle die Einträge im Fokusmodus aus, um sie zu sortieren
 reorderHintVisual: Mit der Maus ziehen zum sortieren
-reorderInstructions: >-
-    Verwende die Leertaste oder Enter um einen Eintrag zu bewegen. Verwende
-    anschließend die Pfeiltaste hoch/runter, um den Eintrag hoch oder runter zu
-    bewegen. Drücke die Leertaste oder Enter, um den Eintrag zu platzieren, oder
-    Escape, um abzubrechen.
 reportIssue: Problem melden
 roomPlayerName: Dein Name
 roomPlayerNameHint: Wähle den Namen, den andere in diesem Raum sehen (bis zu {{max}} Zeichen).
@@ -339,12 +320,6 @@ search: Suche
 section: Abschnitt
 select: Auswählen
 selectAll: Alles auswählen
-selectNextSlot: Nächsten Slot auswählen
-selectNextSlotShortcut: Alt+Umschalt+Pfeil nach unten
-selectNoSlot: Keinen Slot auswählen
-selectNoSlotShortcut: Alt+Umschalt+Rücktaste
-selectPreviousSlot: Vorherigen Slot auswählen
-selectPreviousSlotShortcut: Alt+Umschalt+Pfeil nach oben
 selectSlotFirst: Wähle erst eine Möglichkeit
 selected: Ausgewählt
 settings: Einstellungen
@@ -354,16 +329,11 @@ skip: Überspringen
 skipHit: Überspringe diesen Hit, indem du einen Chip bezahlst
 skipHitNoToken: Du musst einen Chip bezahlen können, um einen Hit zu überspringen
 skipHitNotGuessing: Nur der Zugspieler kann einen Hit überspringen
-skipHitShortcut: Alt+Umschalt+I
 sortBy: Sortieren nach
 sortDirection: Sortierreihenfolge
-sortable: Sortierbar
 sourceCodeAvailableAt: Quellcode verfügbar auf <0>GitHub</0>
-speakPlayerInfo: Sprich wichtige Informationen zu Spieler {{player}}
-speakPlayerInfoShortcut: Alt+Umschalt+{{player}}
 startGame: Spiel starten
 startGameNotEnoughPlayers: Ein Spiel benötigt mindestens zwei Mitspieler
-startGameShortcut: Alt+Umschalt+S
 startPlaying: Spielen
 startTokens: Start-Chips
 startingGame: Spiel wird gestartet …
@@ -375,10 +345,8 @@ statusPreparingText: >-
 statusProgressLabel: '{{downloaded}} von {{all}} Hits abgeschlossen'
 statusTitle: Status
 stopGame: Spiel stoppen
-stopGameShortcut: Alt+Umschalt+S
 stopHit: Hit stoppen
 submitGuess: Vermutung abschicken
-submitGuessShortcut: Alt+Umschalt+Enter
 submitIssue: Problem senden
 submitting: Wird gesendet...
 timeline: Zeitleiste
@@ -414,7 +382,6 @@ welcomeWinText: Erreiche mit deiner Zeitleiste das Spielziel vor allen anderen.
 welcomeWinTitle: Wer zuerst das Ziel erreicht, gewinnt
 year: Jahr
 'yes': Ja
-yesShortcut: Alt+Umschalt+Y
 youClaimedHit: >-
     Du hast dir einen Hit genommen. Das war <0>{{title}}</0> von
     <1>{{artist}}</1> aus dem Jahr <2>{{year}}</2>.

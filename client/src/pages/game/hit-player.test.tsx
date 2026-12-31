@@ -58,8 +58,6 @@ vi.mock("@uidotdev/usehooks", () => ({
 vi.mock("@lomray/event-manager", () => ({
     default: { publish: vi.fn() },
 }))
-vi.mock("../../hooks", () => ({ useModalShown: () => false }))
-vi.mock("detect-browser", () => ({ detect: () => ({ name: "chrome" }) }))
 
 const revealedHit: Hit = {
     id: "00000000-0000-4000-8000-000000000010",

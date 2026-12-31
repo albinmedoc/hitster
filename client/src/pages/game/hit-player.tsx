@@ -1,11 +1,5 @@
 import EventManager from "@lomray/event-manager"
-import {
-    bindKeyCombo,
-    BrowserKeyComboEvent,
-    unbindKeyCombo,
-} from "@rwh/keystrokes"
 import { useLocalStorage } from "@uidotdev/usehooks"
-import { detect } from "detect-browser"
 import { Howl } from "howler"
 import {
     forwardRef,
@@ -21,7 +15,6 @@ import { useEffectEvent } from "use-effect-event"
 import { Button } from "../../components/ui/controls"
 import type { Hit } from "../../entities"
 import { Events, Sfx } from "../../events"
-import { useModalShown } from "../../hooks"
 
 const PLAYBACK_START_TIMEOUT = 15_000
 
@@ -41,7 +34,6 @@ export type HitPlayerProps = {
     autoplay?: boolean
     playbackBlocked?: boolean
     canStartPlayback?: () => boolean
-    shortcut?: string
     hit?: Hit | null
     sampleTitle?: string
 }
@@ -66,7 +58,6 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
             autoplay,
             playbackBlocked = false,
             canStartPlayback,
-            shortcut,
             hit,
             sampleTitle,
         }: HitPlayerProps,
@@ -87,7 +78,6 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
         const { t } = useTranslation()
         const [volume] = useLocalStorage("musicVolume", "1.0")
         const [sfxVolume] = useLocalStorage("sfxVolume", "1.0")
-        const modalShown = useModalShown()
 
         const release = useCallback((playStopSfx = false) => {
             playbackGeneration.current += 1
@@ -201,18 +191,6 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
             src === "" ||
             (playbackBlocked && status !== "loading" && status !== "playing")
         useEffect(() => {
-            const handlePlayOrStopHit = {
-                onPressed: (e: BrowserKeyComboEvent) => {
-                    e.finalKeyEvent.preventDefault()
-                    toggle()
-                },
-            }
-            if (shortcut === undefined || controlDisabled || modalShown) return
-            bindKeyCombo("alt + shift + h", handlePlayOrStopHit)
-            return () => unbindKeyCombo("alt + shift + h", handlePlayOrStopHit)
-        }, [controlDisabled, shortcut, modalShown])
-
-        useEffect(() => {
             player.current?.volume(parseFloat(volume))
         }, [volume])
 
@@ -271,14 +249,6 @@ export const HitPlayer = forwardRef<HitPlayerRef, HitPlayerProps>(
                 <Button
                     className="now-playing__control"
                     disabled={controlDisabled}
-                    aria-keyshortcuts={!controlDisabled ? shortcut : undefined}
-                    aria-label={
-                        detect()?.name === "firefox" &&
-                        shortcut !== undefined &&
-                        !controlDisabled
-                            ? `${shortcut} ${controlLabel}`
-                            : ""
-                    }
                     onClick={toggle}
                 >
                     {controlLabel}
