@@ -6314,6 +6314,7 @@ hits:
   year: 2006
   packs:
   - '783294ec-ea60-4bcd-bc57-42091af615b4'
+  - e7693a22-00a9-4fcd-af9a-8fd5710cf1a2
   playback_offset: 0
   id: '1a87ff68-1406-4f3a-a226-590359d83b91'
   yt_id: Y7EQaNlsEFs
@@ -6324,6 +6325,7 @@ hits:
   year: 2008
   packs:
   - '5a074ca6-d370-41bb-8926-893a8fadb9cf'
+  - e7693a22-00a9-4fcd-af9a-8fd5710cf1a2
   playback_offset: 0
   id: '23f7bc04-d5b2-454c-8967-8cd798e8ba0a'
   yt_id: G3jIu65Fgq4
@@ -30491,6 +30493,7 @@ hits:
   belongs_to: ''
   year: 2002
   packs:
+  - e7693a22-00a9-4fcd-af9a-8fd5710cf1a2
   - fb54f72b-6be8-4293-bd94-322e514a1e06
   playback_offset: 28
   id: '4908fa80-e328-4838-a473-f557372dcc46'
@@ -31213,6 +31216,7 @@ hits:
   year: 1999
   packs:
   - '5a074ca6-d370-41bb-8926-893a8fadb9cf'
+  - e7693a22-00a9-4fcd-af9a-8fd5710cf1a2
   playback_offset: 42
   id: cfab673d-2ad4-4206-ba65-eb38e0a43e04
   yt_id: bkX1iNUq6Jw
@@ -39611,6 +39615,7 @@ hits:
   belongs_to: ''
   year: 2016
   packs:
+  - e7693a22-00a9-4fcd-af9a-8fd5710cf1a2
   - fb54f72b-6be8-4293-bd94-322e514a1e06
   playback_offset: 15
   id: '336b717b-afe4-4854-b6cd-58de9360f2f9'
@@ -41395,6 +41400,7 @@ hits:
   belongs_to: ''
   year: 1994
   packs:
+  - e7693a22-00a9-4fcd-af9a-8fd5710cf1a2
   - fb54f72b-6be8-4293-bd94-322e514a1e06
   playback_offset: 17
   id: '1619ca48-860a-4427-b934-67f682f4f94d'
@@ -48738,6 +48744,7 @@ hits:
   belongs_to: ''
   year: 2019
   packs:
+  - e7693a22-00a9-4fcd-af9a-8fd5710cf1a2
   - fb54f72b-6be8-4293-bd94-322e514a1e06
   playback_offset: 13
   id: c5bcc448-68a3-458e-81f2-21a764c24846
@@ -53156,6 +53163,7 @@ hits:
   belongs_to: ''
   year: 2010
   packs:
+  - e7693a22-00a9-4fcd-af9a-8fd5710cf1a2
   - fb54f72b-6be8-4293-bd94-322e514a1e06
   playback_offset: 16
   id: e94c92d8-9187-4020-9579-9e8c79ac05c1
@@ -74719,6 +74727,7 @@ hits:
   belongs_to: ''
   year: 2011
   packs:
+  - e7693a22-00a9-4fcd-af9a-8fd5710cf1a2
   - fb54f72b-6be8-4293-bd94-322e514a1e06
   playback_offset: 27
   id: '36ca68b9-a4a8-4d61-bc9e-c6398c58a748'
@@ -78239,3 +78248,6 @@ packs:
 - id: '88653ede-86ae-41ad-b729-308155c9d8a2'
   name: Stage & movie musicals (eng.)
   last_modified: '2025-07-30T13:49:20.8017487Z'
+- id: e7693a22-00a9-4fcd-af9a-8fd5710cf1a2
+  name: Svenska hits
+  last_modified: '2026-12-31T19:36:43Z'
