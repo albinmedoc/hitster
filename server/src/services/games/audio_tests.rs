@@ -629,6 +629,75 @@ fn four_silent_hits(silence: &Silence, pack: Uuid) -> Vec<Hit> {
 }
 
 #[rocket::async_test]
+async fn rematch_remembers_reveals_after_the_current_game_recycles() {
+    let silence = Silence::new();
+    let pack = Uuid::new_v4();
+    let hits = four_silent_hits(&silence, pack);
+    let (games, host, id) = lobby(hits.clone(), pack, 1).await;
+    let first = start(&games, &id, &host).await.unwrap();
+    let turn = first.players.iter().find(|p| p.turn_player).unwrap().id;
+    let (_, first_skip) = games.room(&id).await.skip(&host, Some(turn)).unwrap();
+    let (recycled, _) = games.room(&id).await.skip(&host, Some(turn)).unwrap();
+    assert_eq!(recycled.hits_remaining.front(), Some(&first_skip));
+    games.room(&id).await.stop(Some(&host)).unwrap();
+
+    let plan = games.room(&id).await.prepare_start(&host).unwrap();
+    assert!(plan.fresh.is_empty(), "all four titles were exposed");
+    let ready = plan.verify().unwrap();
+    let rematch = games.room(&id).await.commit_start(ready).unwrap();
+    assert_eq!(rematch.state, GameState::Guessing);
+    assert!(
+        rematch
+            .players
+            .iter()
+            .all(|p| p.hits.len() == 1 && p.tokens == 3)
+    );
+
+    let other = games.add(&host, GameMode::Local, "Host", None, |_| {});
+    let mut room = games.room(&other.id).await;
+    room.join(&host, JoiningPlayer::Local("Guest")).unwrap();
+    let plan = room.prepare_start(&host).unwrap();
+    assert_eq!(plan.fresh.len(), hits.len());
+    assert!(plan.remembered.is_empty());
+}
+
+#[rocket::async_test]
+async fn rematch_deals_hidden_tracks_first_then_plays_seen_tracks() {
+    let silence = Silence::new();
+    let pack = Uuid::new_v4();
+    let (games, host, id) = lobby(four_silent_hits(&silence, pack), pack, 1).await;
+    let first = start(&games, &id, &host).await.unwrap();
+    let hidden_ids: HashSet<_> = first.hits_remaining.iter().map(|hit| hit.id).collect();
+    let seen_ids: HashSet<_> = first
+        .players
+        .iter()
+        .flat_map(|p| &p.hits)
+        .map(|h| h.id)
+        .collect();
+    games.room(&id).await.stop(Some(&host)).unwrap();
+
+    let replay = start(&games, &id, &host).await.unwrap();
+    let opening_ids: HashSet<_> = replay
+        .players
+        .iter()
+        .flat_map(|p| &p.hits)
+        .map(|h| h.id)
+        .collect();
+    assert_eq!(opening_ids, hidden_ids);
+    let remaining_ids: HashSet<_> = replay.hits_remaining.iter().map(|hit| hit.id).collect();
+    assert_eq!(
+        remaining_ids, seen_ids,
+        "both fallback tracks should be in play"
+    );
+
+    let turn = replay.players.iter().find(|p| p.turn_player).unwrap().id;
+    let (next, skipped) = games.room(&id).await.skip(&host, Some(turn)).unwrap();
+    let now_playing = next.hits_remaining.front().unwrap().id;
+    assert!(seen_ids.contains(&now_playing));
+    assert_ne!(now_playing, skipped.id);
+}
+
+#[rocket::async_test]
 async fn guesses_with_a_stale_clip_id_are_rejected_without_scoring() {
     use crate::{guest_onboarding_tests, services::ServiceStore};
     use rocket::http::Status;

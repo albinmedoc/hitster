@@ -36,6 +36,8 @@ struct RoomState {
     game: Option<Game>,
     lobby_revision: u64,
     readiness_check: Arc<RoomMutex<()>>,
+    // Unlike the round's recycle pool, this records only titles shown in this room.
+    revealed_hits: HashSet<Uuid>,
 }
 
 pub(crate) struct LockedRoom {
@@ -71,11 +73,10 @@ impl StartPlan {
         let player_count = self.player_count;
         let required = required_hits(player_count, self.goal);
         let mut checked_files = Vec::new();
-        self.fresh.make_contiguous().shuffle(&mut rng());
-
-        // Verify enough to start; the rest of the shuffled catalog is only a candidate
-        // queue. Later draws revalidate their chosen file before promoting it to the round.
+        // Verify enough to start, preferring fresh hits. Later draws revalidate their
+        // chosen file before promoting it to the round.
         for hits in [&mut self.fresh, &mut self.remembered] {
+            hits.make_contiguous().shuffle(&mut rng());
             let mut index = 0;
             while checked_files.len() < required && index < hits.len() {
                 let path = hits[index].file();
@@ -100,10 +101,6 @@ impl StartPlan {
             });
         }
 
-        // Prefer fresh hits as before, but a restarted game may have fewer than
-        // a full initial deal plus one round in its fresh pool.
-        let needed = (player_count + 1).saturating_sub(self.fresh.len());
-        self.fresh.extend(self.remembered.drain(..needed));
         Ok(VerifiedStart {
             plan: self,
             checked_files,
@@ -263,6 +260,7 @@ impl GameService {
                 game: Some(game),
                 lobby_revision: 0,
                 readiness_check: Arc::default(),
+                revealed_hits: HashSet::new(),
             })),
         );
         publish(&snapshot);
@@ -757,9 +755,9 @@ impl LockedRoom {
                 message: "only the creator can start a game".into(),
             });
         }
-        let history: HashSet<_> = game.remembered_hits.iter().collect();
         let hits = selected_hits(&self.service.hit_service.lock(), &game.packs);
-        let (remembered, fresh) = hits.into_iter().partition(|h| history.contains(h));
+        let (remembered, fresh) = hits.into_iter()
+            .partition(|h| room.revealed_hits.contains(&h.id));
         Ok(StartPlan {
             player_count: game.players.len(),
             goal: game.goal,
@@ -805,8 +803,9 @@ impl LockedRoom {
         }
         room.lobby_revision += 1;
         game.hits_remaining = plan.fresh;
+        game.hits_remaining.extend(plan.remembered);
         game.clip_id = Some(Uuid::new_v4());
-        game.remembered_hits = plan.remembered.into();
+        game.remembered_hits.clear();
         game.state = GameState::Guessing;
         game.players.shuffle(&mut rng());
         game.players[0].state = PlayerState::Guessing;
@@ -816,6 +815,7 @@ impl LockedRoom {
                 .hits_remaining
                 .pop_front()
                 .expect("start verified the opening deal");
+            room.revealed_hits.insert(hit.id);
             player.hits.push(hit.clone());
             game.remembered_hits.push(hit);
             player.tokens = game.start_tokens;
@@ -931,7 +931,9 @@ impl LockedRoom {
     ) -> Result<Game, GuessSlotError> {
         let room = self.room.as_mut().map(|(_, room)| &mut **room);
 
-        if let Some(game) = room.and_then(|room| room.game.as_mut()) {
+        if let Some(room) = room
+            && let Some(game) = room.game.as_mut()
+        {
             if !game.players.iter().any(|p| p.id == user.id) {
                 return Err(GuessSlotError {
                     message: "user is not part of this game".into(),
@@ -1128,6 +1130,7 @@ impl LockedRoom {
                         game.last_scored = Some(player.clone());
                     }
 
+                    room.revealed_hits.insert(current.id);
                     game.remembered_hits.push(current.clone());
 
                     game.state = GameState::Confirming;
@@ -1242,7 +1245,9 @@ impl LockedRoom {
     ) -> Result<(Game, Hit), SkipHitError> {
         let room = self.room.as_mut().map(|(_, room)| &mut **room);
 
-        if let Some(game) = room.and_then(|room| room.game.as_mut()) {
+        if let Some(room) = room
+            && let Some(game) = room.game.as_mut()
+        {
             if !game.players.iter().any(|p| p.id == user.id) {
                 return Err(SkipHitError {
                     message: "user is not part of this game".into(),
@@ -1303,6 +1308,7 @@ impl LockedRoom {
             next.advance(game);
             game.clip_id = Some(Uuid::new_v4());
             game.players[pos].tokens -= 1;
+            room.revealed_hits.insert(current.id);
             game.remembered_hits.push(current.clone());
 
             self.service
@@ -1372,7 +1378,9 @@ impl LockedRoom {
     ) -> Result<(Game, Hit), ClaimHitError> {
         let room = self.room.as_mut().map(|(_, room)| &mut **room);
 
-        if let Some(game) = room.and_then(|room| room.game.as_mut()) {
+        if let Some(room) = room
+            && let Some(game) = room.game.as_mut()
+        {
             if !game.players.iter().any(|p| p.id == user.id) {
                 return Err(ClaimHitError {
                     message: "user is not part of this game".into(),
@@ -1435,6 +1443,7 @@ impl LockedRoom {
             player.tokens -= 3;
             player.hits.push(hit.clone());
             player.slots = self.service.get_slots(&player.hits);
+            room.revealed_hits.insert(hit.id);
             game.remembered_hits.push(hit.clone());
 
             self.service.enqueue_availability_check(Some(hit.clone()));
