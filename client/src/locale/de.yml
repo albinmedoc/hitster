@@ -217,8 +217,8 @@ manualBasic: >
 manualBasicTitle: Einfach
 message: Nachricht
 mode: Modus
-moveSortCriterionDown: Flytta {{label}} nedåt
-moveSortCriterionUp: Flytta {{label}} uppåt
+moveSortCriterionDown: '{{label}} nach unten verschieben'
+moveSortCriterionUp: '{{label}} nach oben verschieben'
 musicPartyEyebrow: Musik, Erinnerungen und freundlicher Wettbewerb
 musicVolume: Musiklautstärke
 mysterySong: Unbekannter Song

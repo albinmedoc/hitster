@@ -213,8 +213,8 @@ manualBasic: >
 manualBasicTitle: Basic
 message: Message
 mode: Mode
-moveSortCriterionDown: Flytta {{label}} nedåt
-moveSortCriterionUp: Flytta {{label}} uppåt
+moveSortCriterionDown: Move {{label}} down
+moveSortCriterionUp: Move {{label}} up
 musicPartyEyebrow: Music, memories, and friendly competition
 musicVolume: Music volume
 mysterySong: Mystery song

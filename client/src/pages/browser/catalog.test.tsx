@@ -146,7 +146,7 @@ it("does not start dragging a sort criterion with Space", async () => {
 it("reorders sort criteria using a focused move button", async () => {
     const router = mount("/hits")
     const user = userEvent.setup()
-    const move = await screen.findByRole("button", { name: "Flytta Title nedåt" })
+    const move = await screen.findByRole("button", { name: "Move Title down" })
     move.focus()
     await user.keyboard("{Enter}")
 
