@@ -26,7 +26,7 @@ use rocket::tokio::{
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     path::PathBuf,
-    sync::Arc,
+    sync::{Arc, Weak},
 };
 use uuid::Uuid;
 
@@ -44,6 +44,24 @@ pub(crate) struct LockedRoom {
     service: Arc<GameService>,
     id: String,
     room: Option<(RoomHandle, OwnedMutexGuard<RoomState>)>,
+}
+
+pub(crate) struct RoomInstance {
+    service: Arc<GameService>,
+    id: String,
+    handle: Weak<RoomMutex<RoomState>>,
+}
+
+impl RoomInstance {
+    pub(crate) fn is_current(&self) -> bool {
+        self.handle.upgrade().is_some_and(|handle| {
+            self.service
+                .rooms
+                .lock()
+                .get(&self.id)
+                .is_some_and(|current| Arc::ptr_eq(current, &handle))
+        })
+    }
 }
 
 pub struct GameService {
@@ -657,6 +675,16 @@ impl LockedRoom {
     pub(crate) fn get_for_transport(&self, user: Option<&User>) -> Option<&Game> {
         let game = self.room.as_ref()?.1.game.as_ref()?;
         (game.mode != GameMode::Solo || Self::is_owner(game, user)).then_some(game)
+    }
+
+    pub(crate) fn transport_instance(&self, user: Option<&User>) -> Option<RoomInstance> {
+        self.get_for_transport(user)?;
+        let (handle, _) = self.room.as_ref()?;
+        Some(RoomInstance {
+            service: self.service.clone(),
+            id: self.id.clone(),
+            handle: Arc::downgrade(handle),
+        })
     }
 
     fn is_owner(game: &Game, user: Option<&User>) -> bool {

@@ -1804,6 +1804,99 @@ async fn an_existing_room_waiter_cannot_mutate_or_remove_a_replacement_room() {
 }
 
 #[rocket::async_test]
+async fn room_event_stream_closes_when_its_id_is_reused_by_solo() {
+    use crate::{
+        games::GameEvent, guest_onboarding_tests, routes::games, services::ServiceStore,
+        users::UserAuthenticator,
+    };
+    use rocket::{
+        State,
+        http::Status,
+        serde::json::Json,
+        tokio::{
+            io::{AsyncBufReadExt, BufReader},
+            sync::broadcast::Sender,
+            time::timeout,
+        },
+    };
+    use std::time::Duration;
+
+    let silence = Silence::new();
+    let pack = Uuid::new_v4();
+    let (games, host, id) = lobby(four_silent_hits(&silence, pack), pack, 1).await;
+    let client = guest_onboarding_tests::client().await;
+    guest_onboarding_tests::guest(&client).await;
+    let store = State::<ServiceStore>::get(client.rocket()).unwrap();
+    store.data.lock().game_service = Some(Arc::clone(&games));
+    let queue = State::<Sender<GameEvent>>::get(client.rocket()).unwrap();
+    let url = format!("/api/games/{id}/events");
+    let response = client.get(&url).dispatch().await;
+    assert_eq!(response.status(), Status::Ok);
+    let mut lines = BufReader::new(response).lines();
+    const WATCHDOG: Duration = Duration::from_secs(5);
+
+    games::update_game(
+        &id,
+        Json(GameSettingsPayload {
+            goal: Some(2),
+            hit_duration: None,
+            start_tokens: None,
+            packs: None,
+        }),
+        UserAuthenticator(host.clone()),
+        store,
+        queue,
+    )
+    .await
+    .unwrap();
+    let event = timeout(WATCHDOG, lines.next_line()).await.unwrap().unwrap();
+    assert_eq!(event.as_deref(), Some("event:update"));
+    let data = timeout(WATCHDOG, lines.next_line()).await.unwrap().unwrap();
+    assert!(data.unwrap().starts_with("data:"));
+    let separator = timeout(WATCHDOG, lines.next_line()).await.unwrap().unwrap();
+    assert_eq!(separator.as_deref(), Some(""));
+
+    games.room(&id).await.leave(&host, None).unwrap();
+    assert!(!games.rooms.lock().contains_key(&id));
+    let solo = games
+        .add_solo(
+            host.clone(),
+            "Private solo owner".into(),
+            Some(GameSettingsPayload {
+                goal: Some(1),
+                hit_duration: Some(1),
+                start_tokens: None,
+                packs: None,
+            }),
+        )
+        .await
+        .unwrap();
+    {
+        let mut rooms = games.rooms.lock();
+        let replacement = rooms.remove(&solo.id).unwrap();
+        replacement.try_lock().unwrap().game.as_mut().unwrap().id = id.clone();
+        assert!(rooms.insert(id.clone(), replacement).is_none());
+    }
+    assert_eq!(client.get(&url).dispatch().await.status(), Status::NotFound);
+    games::stop_game(&id, UserAuthenticator(host), store, queue)
+        .await
+        .unwrap();
+
+    let next_event = timeout(WATCHDOG, async {
+        // Rocket can interleave keepalive comments between events.
+        while let Some(line) = lines.next_line().await.unwrap() {
+            if !line.is_empty() && !line.starts_with(':') {
+                return Some(line);
+            }
+        }
+        None
+    })
+    .await
+    .unwrap();
+    assert_eq!(next_event, None, "old stream emitted a replacement room event");
+}
+
+#[rocket::async_test]
 async fn start_plan_cannot_commit_after_lobby_settings_change_and_revert() {
     let silence = Silence::new();
     let pack = Uuid::new_v4();

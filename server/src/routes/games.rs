@@ -470,19 +470,18 @@ pub async fn events(
     queue: &State<Sender<GameEvent>>,
     mut end: Shutdown,
 ) -> Result<EventStream<BoxStream<'static, Event>>, GetGameError> {
-    let mut rx = queue.subscribe();
-    if serv
-        .game_service()
-        .room(&game_id)
-        .await
-        .get_for_transport(user.as_ref().map(|u| &u.0))
-        .is_none()
-    {
-        return Err(GetGameError {
-            message: "game id not found".into(),
-            http_status_code: 404,
-        });
-    }
+    let (instance, mut rx) = {
+        let room = serv.game_service().room(&game_id).await;
+        let instance = room
+            .transport_instance(user.as_ref().map(|u| &u.0))
+            .ok_or_else(|| GetGameError {
+                message: "game id not found".into(),
+                http_status_code: 404,
+            })?;
+        // Subscribe before releasing the authorized room, so the queue cannot
+        // contain events from an earlier instance of this ID.
+        (instance, queue.subscribe())
+    };
     let stream = stream! {
         loop {
             let msg = select! {
@@ -495,6 +494,9 @@ pub async fn events(
             };
 
             if msg.game_id == game_id {
+                if !instance.is_current() {
+                    break;
+                }
                 yield Event::json(&msg).event(msg.event);
             }
         }

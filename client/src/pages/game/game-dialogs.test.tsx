@@ -1,7 +1,7 @@
 import { act, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
-import { GameMode, GameState, type Game } from "../../entities"
+import { GameMode, GameState, PlayerState, type Game } from "../../entities"
 import AddLocalPlayer from "./add-local-player"
 import LeaveGameQuestion from "./leave-game-question"
 import ReplaceClipDialog from "./replace-clip-dialog"
@@ -170,6 +170,38 @@ it("can check an empty catalog without treating it as still loading", async () =
     await user.click(await screen.findByRole("button", { name: "Check playable songs" }))
     expect(screen.getByRole("status")).toHaveTextContent(/local audio: 0/)
     expect(screen.getByRole("status")).toHaveTextContent(/at least two players/i)
+})
+
+it("does not warn a solo host about needing two players after stopping practice", async () => {
+    service.packReadiness.mockResolvedValueOnce({
+        playable: 25,
+        required: 20,
+        hit_duration: 20,
+        player_count: 1,
+    })
+    const solo: Game = {
+        ...room,
+        mode: GameMode.Solo,
+        players: [
+            {
+                id: "00000000-0000-4000-8000-000000000001",
+                name: "Solo host",
+                state: PlayerState.Waiting,
+                creator: true,
+                hits: [],
+                tokens: 0,
+                slots: [],
+                turn_player: false,
+                guess: null,
+                virtual: false,
+            },
+        ],
+    }
+    const user = userEvent.setup()
+    render(<GameSettings game={solo} editable show onHide={vi.fn()} />)
+    await user.click(await screen.findByRole("button", { name: "Check playable songs" }))
+    expect(screen.getByRole("status")).toHaveTextContent(/20 needed for 1 player/i)
+    expect(screen.getByRole("status")).not.toHaveTextContent(/at least two players/i)
 })
 
 it("keeps room settings read-only for a running game", async () => {

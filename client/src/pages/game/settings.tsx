@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next"
 import { Button, Choice, Field, Input } from "../../components/ui/controls"
 import { Dialog } from "../../components/ui/overlays"
 import {
+    GameMode,
     GameSettings as GameSettingsEntity,
     GameState,
     type Game,
@@ -76,6 +77,7 @@ function SettingsSession({
         <PackReadinessCheck
             key={readinessKey}
             gameId={game.id}
+            mode={game.mode}
             settings={readinessSettings}
         />
     )
@@ -322,9 +324,11 @@ type ReadinessState =
 
 function PackReadinessCheck({
     gameId,
+    mode,
     settings,
 }: {
     gameId: string
+    mode: GameMode
     settings: { goal: number; hit_duration: number; packs: string[] }
 }) {
     const { t } = useTranslation()
@@ -385,7 +389,7 @@ function PackReadinessCheck({
                                 {t("packReadinessLow")}
                             </p>
                         )}
-                        {state.result.player_count < 2 && (
+                        {mode !== GameMode.Solo && state.result.player_count < 2 && (
                             <p className="tw:m-0!">{t("startGameNotEnoughPlayers")}</p>
                         )}
                     </>
