@@ -56,8 +56,7 @@ pub(crate) struct StartPlan {
     player_count: usize,
     goal: u8,
     hit_duration: u8,
-    room: RoomHandle,
-    lobby_revision: u64,
+    lobby: Option<(RoomHandle, u64)>,
     audio: Arc<AudioDurations>,
     fresh: VecDeque<Hit>,
     remembered: VecDeque<Hit>,
@@ -105,6 +104,41 @@ impl StartPlan {
             plan: self,
             checked_files,
         })
+    }
+}
+
+impl VerifiedStart {
+    fn deal(self, service: &GameService, game: &mut Game) -> Result<(), StartGameError> {
+        if self
+            .checked_files
+            .iter()
+            .any(|(path, stamp)| AudioStamp::read(path) != Some(*stamp))
+        {
+            return Err(StartGameError {
+                message: "Local hit audio changed while starting the game; try again".into(),
+                http_status_code: 409,
+            });
+        }
+        game.hits_remaining = self.plan.fresh;
+        game.clip_id = Some(Uuid::new_v4());
+        game.hits_remaining.extend(self.plan.remembered);
+        game.remembered_hits.clear();
+        game.state = GameState::Guessing;
+        game.players.shuffle(&mut rng());
+        game.players[0].state = PlayerState::Guessing;
+        game.players[0].turn_player = true;
+        for player in &mut game.players {
+            let hit = game
+                .hits_remaining
+                .pop_front()
+                .expect("start verified the opening deal");
+            player.hits.push(hit.clone());
+            game.remembered_hits.push(hit);
+            player.tokens = game.start_tokens;
+            player.slots = service.get_slots(&player.hits);
+        }
+        service.enqueue_availability_check(game.hits_remaining.front().cloned());
+        Ok(())
     }
 }
 
@@ -217,6 +251,40 @@ impl GameService {
         settings: Option<&GameSettingsPayload>,
         publish: impl FnOnce(&GamePayload),
     ) -> GamePayload {
+        let game = self.new_game(creator, mode, name, settings);
+        self.register(game, publish)
+    }
+
+    pub(crate) async fn add_solo(
+        self: &Arc<Self>,
+        creator: User,
+        name: String,
+        settings: Option<GameSettingsPayload>,
+    ) -> Result<GamePayload, StartGameError> {
+        let service = self.clone();
+        spawn_blocking(move || {
+            // Validate and deal the unpublished game before it can be found by a request.
+            let mut game = service.new_game(&creator, GameMode::Solo, &name, settings.as_ref());
+            service
+                .plan_start(&game, None, &HashSet::new())
+                .verify()?
+                .deal(&service, &mut game)?;
+            Ok(service.register(game, |_| {}))
+        })
+        .await
+        .map_err(|_| StartGameError {
+            message: "couldn't check local hit audio".into(),
+            http_status_code: 500,
+        })?
+    }
+
+    fn new_game(
+        &self,
+        creator: &User,
+        mode: GameMode,
+        name: &str,
+        settings: Option<&GameSettingsPayload>,
+    ) -> Game {
         let mut player = Player::from_session(creator, name);
         player.creator = true;
         let (hits_remaining, packs) = {
@@ -244,6 +312,10 @@ impl GameService {
         if let Some(settings) = settings {
             self.apply_settings(&mut game, settings);
         }
+        game
+    }
+
+    fn register(&self, mut game: Game, publish: impl FnOnce(&GamePayload)) -> GamePayload {
         let mut snapshot = GamePayload::from(&game);
         let mut rng = rng();
         let mut rooms = self.rooms.lock();
@@ -254,13 +326,14 @@ impl GameService {
             }
         };
         snapshot.id = game.id.clone();
+        let revealed_hits = game.players.iter().flat_map(|player| &player.hits).map(|hit| hit.id).collect();
         rooms.insert(
             game.id.clone(),
             Arc::new(RoomMutex::new(RoomState {
                 game: Some(game),
                 lobby_revision: 0,
                 readiness_check: Arc::default(),
-                revealed_hits: HashSet::new(),
+                revealed_hits,
             })),
         );
         publish(&snapshot);
@@ -273,6 +346,7 @@ impl GameService {
         for room in rooms {
             let room = room.lock().await;
             if let Some(game) = room.game.as_ref()
+                && game.mode != GameMode::Solo
                 && (game.mode == GameMode::Public
                     || user.is_some_and(|user| {
                         game.players.iter().any(|p| {
@@ -490,6 +564,20 @@ impl GameService {
         game.goal = settings.goal.unwrap_or(game.goal);
         game.hit_duration = settings.hit_duration.unwrap_or(game.hit_duration);
     }
+    fn plan_start(&self, game: &Game, lobby: Option<(RoomHandle, u64)>, revealed_hits: &HashSet<Uuid>) -> StartPlan {
+        let hits = selected_hits(&self.hit_service.lock(), &game.packs);
+        let (remembered, fresh) = hits.into_iter().partition(|hit| revealed_hits.contains(&hit.id));
+        StartPlan {
+            player_count: game.players.len(),
+            goal: game.goal,
+            hit_duration: game.hit_duration,
+            lobby,
+            audio: Arc::clone(&self.audio),
+            fresh,
+            remembered,
+        }
+    }
+
     fn reset_to_lobby(game: &mut Game) {
         game.state = GameState::Open;
         game.clip_id = None;
@@ -553,11 +641,19 @@ impl LockedRoom {
         spawn_blocking(move || work(&mut self)).await
     }
 
-    pub fn get(&self, user: Option<&User>) -> Option<&Game> {
+    // Audio and SSE were available by room ID in multiplayer; solo requires the owner.
+    pub(crate) fn get_for_transport(&self, user: Option<&User>) -> Option<&Game> {
         let game = self.room.as_ref()?.1.game.as_ref()?;
-        (game.mode != GameMode::Local
-            || user.is_some_and(|user| game.players.iter().any(|p| p.id == user.id && p.creator)))
-        .then_some(game)
+        (game.mode != GameMode::Solo || Self::is_owner(game, user)).then_some(game)
+    }
+
+    fn is_owner(game: &Game, user: Option<&User>) -> bool {
+        user.is_some_and(|user| game.players.iter().any(|p| p.id == user.id && p.creator))
+    }
+
+    pub fn get(&self, user: Option<&User>) -> Option<&Game> {
+        let game = self.get_for_transport(user)?;
+        (game.mode != GameMode::Local || Self::is_owner(game, user)).then_some(game)
     }
 
     pub fn finish_if_won(&mut self, game: &mut Game) -> Option<Player> {
@@ -575,6 +671,7 @@ impl LockedRoom {
 
         if let Some(room) = room
             && let Some(game) = room.game.as_mut()
+            && game.mode != GameMode::Solo
         {
             if game.state != GameState::Open {
                 Err(JoinGameError {
@@ -733,11 +830,13 @@ impl LockedRoom {
                 http_status_code: 404,
             });
         };
-        let game = room.game.as_ref().ok_or_else(|| StartGameError {
-            message: "game not found".into(),
-            http_status_code: 404,
-        })?;
-        if game.players.len() < 2 {
+        let game = self
+            .get_for_transport(Some(user))
+            .ok_or_else(|| StartGameError {
+                message: "game not found".into(),
+                http_status_code: 404,
+            })?;
+        if game.mode != GameMode::Solo && game.players.len() < 2 {
             return Err(StartGameError {
                 message: "you need at least two players to start a game".into(),
                 http_status_code: 409,
@@ -755,26 +854,12 @@ impl LockedRoom {
                 message: "only the creator can start a game".into(),
             });
         }
-        let hits = selected_hits(&self.service.hit_service.lock(), &game.packs);
-        let (remembered, fresh) = hits.into_iter()
-            .partition(|h| room.revealed_hits.contains(&h.id));
-        Ok(StartPlan {
-            player_count: game.players.len(),
-            goal: game.goal,
-            hit_duration: game.hit_duration,
-            room: handle.clone(),
-            lobby_revision: room.lobby_revision,
-            audio: Arc::clone(&self.service.audio),
-            fresh,
-            remembered,
-        })
+        Ok(self
+            .service
+            .plan_start(game, Some((handle.clone(), room.lobby_revision)), &room.revealed_hits))
     }
 
     pub(crate) fn commit_start(&mut self, ready: VerifiedStart) -> Result<Game, StartGameError> {
-        let VerifiedStart {
-            plan,
-            checked_files,
-        } = ready;
         let Some((handle, guard)) = self.room.as_mut() else {
             return Err(StartGameError {
                 message: "game not found".into(),
@@ -786,43 +871,22 @@ impl LockedRoom {
             message: "game not found".into(),
             http_status_code: 404,
         })?;
-        if !Arc::ptr_eq(handle, &plan.room) || room.lobby_revision != plan.lobby_revision {
+        if !ready
+            .plan
+            .lobby
+            .as_ref()
+            .is_some_and(|(original, revision)| {
+                Arc::ptr_eq(handle, original) && room.lobby_revision == *revision
+            })
+        {
             return Err(StartGameError {
                 message: "The room changed while checking audio; try starting again".into(),
                 http_status_code: 409,
             });
         }
-        if checked_files
-            .iter()
-            .any(|(path, stamp)| AudioStamp::read(path) != Some(*stamp))
-        {
-            return Err(StartGameError {
-                message: "Local hit audio changed while starting the game; try again".into(),
-                http_status_code: 409,
-            });
-        }
+        ready.deal(&self.service, game)?;
+        room.revealed_hits.extend(game.players.iter().flat_map(|player| &player.hits).map(|hit| hit.id));
         room.lobby_revision += 1;
-        game.hits_remaining = plan.fresh;
-        game.hits_remaining.extend(plan.remembered);
-        game.clip_id = Some(Uuid::new_v4());
-        game.remembered_hits.clear();
-        game.state = GameState::Guessing;
-        game.players.shuffle(&mut rng());
-        game.players[0].state = PlayerState::Guessing;
-        game.players[0].turn_player = true;
-        for player in &mut game.players {
-            let hit = game
-                .hits_remaining
-                .pop_front()
-                .expect("start verified the opening deal");
-            room.revealed_hits.insert(hit.id);
-            player.hits.push(hit.clone());
-            game.remembered_hits.push(hit);
-            player.tokens = game.start_tokens;
-            player.slots = self.service.get_slots(&player.hits);
-        }
-        self.service
-            .enqueue_availability_check(game.hits_remaining.front().cloned());
         Ok(game.clone())
     }
 
@@ -863,17 +927,14 @@ impl LockedRoom {
 
     pub(crate) fn get_hit(
         &self,
+        user: Option<&User>,
         hit_id: Option<Uuid>,
         clip_id: Option<Uuid>,
     ) -> Result<(PathBuf, AudioStamp), HitError> {
-        let game = self
-            .room
-            .as_ref()
-            .and_then(|(_, room)| room.game.as_ref())
-            .ok_or_else(|| HitError {
-                message: "game not found".into(),
-                http_status_code: 404,
-            })?;
+        let game = self.get_for_transport(user).ok_or_else(|| HitError {
+            message: "game not found".into(),
+            http_status_code: 404,
+        })?;
         if game.state == GameState::Open {
             return Err(HitError {
                 message: "game currently isn't running".into(),
@@ -1197,7 +1258,7 @@ impl LockedRoom {
                     http_status_code: 409,
                 })?;
             let previous = game.hits_remaining.front().cloned();
-            if confirm {
+            if confirm && game.mode != GameMode::Solo {
                 game.players.get_mut(turn_player_pos).unwrap().tokens += 1;
             }
 

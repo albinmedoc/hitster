@@ -127,6 +127,38 @@ beforeEach(() => {
 })
 
 describe("LobbyView", () => {
+    it("starts private solo practice directly from the lobby with a guest name", async () => {
+        renderLiveLobby([])
+        const user = userEvent.setup()
+        const opener = screen.getByRole("button", { name: "Solo practice" })
+        await user.click(opener)
+        const dialog = screen.getByRole("dialog", { name: "Solo practice" })
+        expect(screen.queryByText("Choose your game")).not.toBeInTheDocument()
+        expect(
+            within(dialog).getByRole("textbox", { name: "Your name" }),
+        ).toHaveFocus()
+        await user.keyboard("{Escape}")
+        await waitFor(() => expect(opener).toHaveFocus())
+        expect(routerMocks.create).not.toHaveBeenCalled()
+
+        await user.click(opener)
+        await user.type(
+            screen.getByRole("textbox", { name: "Your name" }),
+            "  Astrid  ",
+        )
+        await user.click(
+            within(screen.getByRole("dialog")).getByRole("button", {
+                name: "Start practice",
+            }),
+        )
+        expect(routerMocks.create).toHaveBeenCalledExactlyOnceWith(
+            "Solo",
+            "Astrid",
+        )
+        expect(routerMocks.navigate).toHaveBeenCalledExactlyOnceWith(
+            "/game/created-room",
+        )
+    })
     it("shows every room detail and an explicit action", () => {
         renderLobby([game()])
 

@@ -113,6 +113,8 @@ pub enum GameMode {
     Private,
     /// the game is private, only the creator can see and control the game
     Local,
+    /// unlisted practice for the owning session, with no other players
+    Solo,
 }
 
 #[derive(Clone, Eq, PartialEq, Debug)]

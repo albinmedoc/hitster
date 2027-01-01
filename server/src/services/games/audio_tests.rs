@@ -606,7 +606,7 @@ async fn start_selects_only_trimmed_audio_meeting_game_duration() {
     assert!(!dealt.contains(&current.id));
     assert!(valid.iter().any(|h| h.id == current.id));
     assert_eq!(
-        games.room(&id).await.get_hit(None, None).unwrap().0,
+        games.room(&id).await.get_hit(None, None, None).unwrap().0,
         current.file()
     );
     assert!(
@@ -695,6 +695,313 @@ async fn rematch_deals_hidden_tracks_first_then_plays_seen_tracks() {
     let now_playing = next.hits_remaining.front().unwrap().id;
     assert!(seen_ids.contains(&now_playing));
     assert_ne!(now_playing, skipped.id);
+#[rocket::async_test]
+async fn solo_guest_practice_rejects_an_empty_catalog_without_registering_a_room() {
+    use crate::{guest_onboarding_tests, services::ServiceStore};
+    use rocket::http::Status;
+    use serde_json::json;
+
+    let client = guest_onboarding_tests::client().await;
+    guest_onboarding_tests::guest(&client).await;
+    let games = client
+        .rocket()
+        .state::<ServiceStore>()
+        .unwrap()
+        .game_service();
+    let response = client
+        .post("/api/games")
+        .json(&json!({"mode": "Solo", "player_name": "Practice Guest"}))
+        .dispatch()
+        .await;
+    assert_eq!(response.status(), Status::Conflict);
+    assert!(
+        response
+            .into_string()
+            .await
+            .unwrap()
+            .contains("enough playable hits")
+    );
+    assert!(games.rooms.lock().is_empty());
+}
+
+#[rocket::async_test]
+async fn solo_guest_practice_is_private_and_plays_through_to_a_new_run() {
+    use crate::{GlobalEvent, games::GameEvent, guest_onboarding_tests, services::ServiceStore};
+    use rocket::{http::Status, tokio::sync::broadcast::Sender};
+    use serde_json::{Value, json};
+
+    let client = guest_onboarding_tests::client().await;
+    guest_onboarding_tests::guest(&client).await;
+    let silence = Silence::new();
+    let pack = Uuid::new_v4();
+    let mut hits = four_silent_hits(&silence, pack);
+    for i in 4..6 {
+        let hit = silence.hit(&format!("silent-{i}"), pack, true);
+        fs::copy(hits[0].file(), hit.file()).unwrap();
+        hits.push(hit);
+    }
+    let (games, _, _) = lobby(hits, pack, 1).await;
+    client
+        .rocket()
+        .state::<ServiceStore>()
+        .unwrap()
+        .data
+        .lock()
+        .game_service = Some(Arc::clone(&games));
+    let mut global = client
+        .rocket()
+        .state::<Sender<GlobalEvent>>()
+        .unwrap()
+        .subscribe();
+    let mut events = client
+        .rocket()
+        .state::<Sender<GameEvent>>()
+        .unwrap()
+        .subscribe();
+    let create = client.post("/api/games").json(&json!({
+        "mode": "Solo", "player_name": "  Practice Guest  ", "settings": {"goal": 3, "hit_duration": 1}
+    })).dispatch().await;
+    assert_eq!(create.status(), Status::Created);
+    let mut game: Value = create.into_json().await.unwrap();
+    let room = format!("/api/games/{}", game["id"].as_str().unwrap());
+    assert_eq!(game["mode"], "Solo");
+    assert_eq!(game["state"], "Guessing");
+    assert_eq!(game["players"].as_array().unwrap().len(), 1);
+    assert_eq!(game["players"][0]["name"], "Practice Guest");
+    assert_eq!(game["players"][0]["hits"].as_array().unwrap().len(), 1);
+    assert!(game["hit"].is_null());
+    let list: Value = client
+        .get("/api/games")
+        .dispatch()
+        .await
+        .into_json()
+        .await
+        .unwrap();
+    assert_eq!(list["games"], json!([]));
+    assert!(global.try_recv().is_err());
+    assert_eq!(
+        client
+            .get(format!("{room}/events"))
+            .dispatch()
+            .await
+            .status(),
+        Status::Ok
+    );
+
+    let other = guest_onboarding_tests::client().await;
+    other
+        .rocket()
+        .state::<ServiceStore>()
+        .unwrap()
+        .data
+        .lock()
+        .game_service = Some(Arc::clone(&games));
+    let clip = game["clip_id"].as_str().unwrap().to_string();
+    let audio = format!("{room}/hit?clip_id={clip}");
+    for url in [&room, &format!("{room}/events"), &audio] {
+        assert_eq!(other.get(url).dispatch().await.status(), Status::NotFound);
+    }
+    guest_onboarding_tests::guest(&other).await;
+    assert_eq!(other.get(&room).dispatch().await.status(), Status::NotFound);
+    assert_eq!(
+        other
+            .get(format!("{room}/events"))
+            .dispatch()
+            .await
+            .status(),
+        Status::NotFound
+    );
+    assert_eq!(
+        other.get(&audio).dispatch().await.status(),
+        Status::NotFound
+    );
+    let opening_id = game["players"][0]["hits"][0]["id"].as_str().unwrap();
+    assert_eq!(
+        other
+            .get(format!("{room}/hit/{opening_id}"))
+            .dispatch()
+            .await
+            .status(),
+        Status::NotFound
+    );
+    assert_eq!(
+        other
+            .patch(format!("{room}/join"))
+            .json(&json!({"player_name": "Other"}))
+            .dispatch()
+            .await
+            .status(),
+        Status::NotFound
+    );
+    assert!(
+        !other
+            .post(format!("{room}/guess"))
+            .json(&json!({"id": 1, "clip_id": clip}))
+            .dispatch()
+            .await
+            .status()
+            .class()
+            .is_success()
+    );
+    assert!(events.try_recv().is_err());
+    assert!(
+        client
+            .get(&audio)
+            .dispatch()
+            .await
+            .into_bytes()
+            .await
+            .unwrap()
+            .len()
+            > 0
+    );
+
+    for round in 1..=2 {
+        let slot = game["players"][0]["slots"][0]["id"].clone();
+        assert_eq!(
+            client
+                .post(format!("{room}/guess"))
+                .json(&json!({
+                    "id": slot, "clip_id": game["clip_id"]
+                }))
+                .dispatch()
+                .await
+                .status(),
+            Status::Ok
+        );
+        assert_eq!(events.try_recv().unwrap().event, "guess");
+        let changed = events.try_recv().unwrap();
+        assert_eq!(changed.event, "change_state");
+        assert_eq!(changed.hit.unwrap().year, 2000);
+        assert_eq!(
+            changed.state,
+            Some(if round == 1 {
+                GameState::Confirming
+            } else {
+                GameState::Open
+            })
+        );
+        if round == 1 {
+            let revealed: Value = client
+                .get(&room)
+                .dispatch()
+                .await
+                .into_json()
+                .await
+                .unwrap();
+            assert_eq!(revealed["hit"]["year"], 2000);
+            assert_eq!(revealed["players"][0]["hits"].as_array().unwrap().len(), 2);
+            assert_eq!(
+                client
+                    .post(format!("{room}/confirm"))
+                    .json(&json!({"confirm": true}))
+                    .dispatch()
+                    .await
+                    .status(),
+                Status::Ok
+            );
+            assert_eq!(events.try_recv().unwrap().state, Some(GameState::Guessing));
+            game = client
+                .get(&room)
+                .dispatch()
+                .await
+                .into_json()
+                .await
+                .unwrap();
+            assert_eq!(game["players"][0]["tokens"], 2);
+            assert_ne!(game["clip_id"], clip);
+            assert!(game["hit"].is_null());
+        } else {
+            assert_eq!(changed.winner.unwrap().hits.len(), 3);
+        }
+    }
+
+    assert_eq!(
+        other
+            .patch(format!("{room}/join"))
+            .json(&json!({"player_name": "Other"}))
+            .dispatch()
+            .await
+            .status(),
+        Status::NotFound
+    );
+    assert_eq!(
+        client
+            .patch(format!("{room}/join/Other"))
+            .dispatch()
+            .await
+            .status(),
+        Status::NotFound
+    );
+    assert!(
+        !other
+            .patch(format!("{room}/start"))
+            .dispatch()
+            .await
+            .status()
+            .class()
+            .is_success()
+    );
+    assert_eq!(
+        client
+            .patch(format!("{room}/start"))
+            .dispatch()
+            .await
+            .status(),
+        Status::Ok
+    );
+    assert_eq!(events.try_recv().unwrap().state, Some(GameState::Guessing));
+    assert_eq!(
+        client
+            .patch(format!("{room}/leave"))
+            .dispatch()
+            .await
+            .status(),
+        Status::Ok
+    );
+    assert_eq!(
+        client.get(&room).dispatch().await.status(),
+        Status::NotFound
+    );
+    assert!(global.try_recv().is_err());
+}
+
+#[rocket::async_test]
+async fn multiplayer_modes_still_reject_a_single_player_even_with_playable_audio() {
+    use crate::{guest_onboarding_tests, services::ServiceStore};
+    use rocket::http::Status;
+    use serde_json::{Value, json};
+
+    let client = guest_onboarding_tests::client().await;
+    guest_onboarding_tests::guest(&client).await;
+    let silence = Silence::new();
+    let pack = Uuid::new_v4();
+    let (games, _, _) = lobby(four_silent_hits(&silence, pack), pack, 1).await;
+    client
+        .rocket()
+        .state::<ServiceStore>()
+        .unwrap()
+        .data
+        .lock()
+        .game_service = Some(games);
+    for mode in ["Local", "Private", "Public"] {
+        let response = client.post("/api/games")
+            .json(&json!({"mode": mode, "player_name": "Host", "settings": {"goal": 2, "hit_duration": 1}}))
+            .dispatch().await;
+        assert_eq!(response.status(), Status::Created);
+        let game: Value = response.into_json().await.unwrap();
+        assert_eq!(game["state"], "Open");
+        let room = format!("/api/games/{}", game["id"].as_str().unwrap());
+        let rejected = client.patch(format!("{room}/start")).dispatch().await;
+        assert_eq!(rejected.status(), Status::Conflict);
+        assert!(
+            rejected
+                .into_string()
+                .await
+                .unwrap()
+                .contains("at least two players")
+        );
+    }
 }
 
 #[rocket::async_test]
@@ -1023,7 +1330,7 @@ async fn current_audio_rejects_replacement_with_same_length_and_mtime() {
     let pack = Uuid::new_v4();
     let (games, host, id) = lobby(four_silent_hits(&silence, pack), pack, 1).await;
     let game = start(&games, &id, &host).await.unwrap();
-    let (path, _) = games.room(&id).await.get_hit(None, None).unwrap();
+    let (path, _) = games.room(&id).await.get_hit(None, None, None).unwrap();
     let metadata = fs::metadata(&path).unwrap();
     let temporary = silence.0.join("replacement");
     fs::write(&temporary, vec![0_u8; metadata.len() as usize]).unwrap();
@@ -1038,7 +1345,7 @@ async fn current_audio_rejects_replacement_with_same_length_and_mtime() {
     );
     assert_eq!(fs::metadata(&path).unwrap().len(), metadata.len());
 
-    let error = games.room(&id).await.get_hit(None, None).unwrap_err();
+    let error = games.room(&id).await.get_hit(None, None, None).unwrap_err();
     assert_eq!(error.http_status_code, 409);
     assert_eq!(
         games.room(&id).await.get(Some(&host)).cloned().unwrap(),
@@ -1059,7 +1366,7 @@ async fn current_audio_cannot_be_guessed_after_it_disappears() {
         games
             .room(&id)
             .await
-            .get_hit(None, None)
+            .get_hit(None, None, None)
             .unwrap_err()
             .http_status_code,
         404
@@ -1109,7 +1416,7 @@ async fn reject_interception_with_missing_audio(intercept: bool) {
         games
             .room(&id)
             .await
-            .get_hit(None, None)
+            .get_hit(None, None, None)
             .unwrap_err()
             .http_status_code,
         404
@@ -1136,7 +1443,7 @@ async fn reject_interception_with_missing_audio(intercept: bool) {
         let restarted = start(&games, &id, &host).await.unwrap();
         assert_eq!(restarted.state, GameState::Guessing);
         assert_ne!(restarted.hits_remaining.front(), Some(missing));
-        assert!(games.room(&id).await.get_hit(None, None).is_ok());
+        assert!(games.room(&id).await.get_hit(None, None, None).is_ok());
     } else {
         silence.write(missing, "1.000");
         let resumed = games
@@ -1220,7 +1527,7 @@ async fn leave_uses_a_playable_recycled_hit_when_the_fresh_tail_disappears() {
     assert_eq!(after.state, GameState::Guessing);
     assert_eq!(after.hits_remaining.front(), Some(&recycled));
     assert_eq!(
-        games.room(&id).await.get_hit(None, None).unwrap().0,
+        games.room(&id).await.get_hit(None, None, None).unwrap().0,
         recycled.file()
     );
     assert_eq!(after.players.iter().filter(|p| p.turn_player).count(), 1);

@@ -334,12 +334,18 @@ skip: Skip
 skipHit: Skip this hit by paying one token
 skipHitNoToken: You need to pay a token to skip a hit
 skipHitNotGuessing: Only the guessing player can skip a hit
+soloFinalTrack: 'Last track: {{title}} — {{artist}} ({{year}})'
+soloGame: Solo practice
+soloNextTrack: Next track
+soloNextTrackHint: Check the release year, then move on to the next track.
+soloTrackRevealed: Track revealed
 sortBy: Sort by
 sortDirection: Sort direction
 sourceCodeAvailableAt: Source Code available at <0>GitHub</0>
 startGame: Start game
 startGameNotEnoughPlayers: At least two players must be part of a game
 startPlaying: Start playing
+startPractice: Start practice
 startTokens: Start tokens
 startingGame: Starting game…
 state: State

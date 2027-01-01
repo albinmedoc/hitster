@@ -15,11 +15,11 @@ use crate::{
 use rocket::{
     Shutdown, State,
     fs::NamedFile,
-    futures::stream::Stream,
+    futures::stream::{BoxStream, StreamExt},
     http::Status,
     response::{
-        status::{BadRequest, Created, Custom},
-        stream::{Event, EventStream},
+        status::{Created, Custom},
+        stream::{Event, EventStream, stream},
     },
     serde::json::Json,
     tokio::{
@@ -44,29 +44,42 @@ fn validate_player_name(name: &str) -> Result<&str, &'static str> {
 ///
 /// Create a game with a display name for the creator and optional game settings.
 /// The current session owns the game and can change its settings later.
+/// Solo practice starts immediately if enough playable audio is available.
 
 #[openapi(tag = "Games")]
 #[post("/games", format = "json", data = "<data>")]
-pub fn create_game(
+pub async fn create_game(
     data: Json<CreateGamePayload>,
     user: UserAuthenticator,
     serv: &State<ServiceStore>,
     queue: &State<Sender<GlobalEvent>>,
-) -> Result<Created<Json<GamePayload>>, BadRequest<Json<MessageResponse>>> {
-    let name = validate_player_name(&data.player_name).map_err(|message| {
-        BadRequest(Json(MessageResponse {
-            message: message.into(),
-            r#type: "error".into(),
-        }))
-    })?;
+) -> Result<Created<Json<GamePayload>>, Custom<Json<MessageResponse>>> {
+    let error = |status, message| {
+        Custom(
+            status,
+            Json(MessageResponse {
+                message,
+                r#type: "error".into(),
+            }),
+        )
+    };
+    let data = data.into_inner();
+    let name = validate_player_name(&data.player_name)
+        .map_err(|message| error(Status::BadRequest, message.into()))?;
     let mode = data.mode.unwrap_or(GameMode::Public);
-    let game = serv
-        .game_service()
-        .add(&user.0, mode, name, data.settings.as_ref(), |game| {
+    let service = serv.game_service();
+    let game = if mode == GameMode::Solo {
+        service
+            .add_solo(user.0, name.to_owned(), data.settings)
+            .await
+            .map_err(|e| error(Status::new(e.http_status_code), e.message))?
+    } else {
+        service.add(&user.0, mode, name, data.settings.as_ref(), |game| {
             if mode == GameMode::Public {
                 let _ = queue.send(GlobalEvent::CreateGame(game.clone()));
             }
-        });
+        })
+    };
 
     Ok(Created::new(format!("/games/{}", game.id)).body(Json(game)))
 }
@@ -80,6 +93,7 @@ pub fn create_game(
 ///   * If no user or an invalid user is provided, only public games are fetched
 ///
 ///   * If a valid user is provided, only public games and games created by this user are returned
+///   * Solo sessions are never listed
 
 #[openapi(tag = "Games")]
 #[get("/games")]
@@ -451,11 +465,25 @@ pub async fn get_game(
 #[get("/games/<game_id>/events")]
 pub async fn events(
     game_id: String,
+    user: Option<UserAuthenticator>,
+    serv: &State<ServiceStore>,
     queue: &State<Sender<GameEvent>>,
     mut end: Shutdown,
-) -> EventStream<impl Stream<Item = Event>> {
+) -> Result<EventStream<BoxStream<'static, Event>>, GetGameError> {
     let mut rx = queue.subscribe();
-    EventStream! {
+    if serv
+        .game_service()
+        .room(&game_id)
+        .await
+        .get_for_transport(user.as_ref().map(|u| &u.0))
+        .is_none()
+    {
+        return Err(GetGameError {
+            message: "game id not found".into(),
+            http_status_code: 404,
+        });
+    }
+    let stream = stream! {
         loop {
             let msg = select! {
                 msg = rx.recv() => match msg {
@@ -470,7 +498,8 @@ pub async fn events(
                 yield Event::json(&msg).event(msg.event);
             }
         }
-    }
+    };
+    Ok(EventStream::from(stream.boxed()))
 }
 
 /// # Get the audio file for the current or a revealed hit
@@ -486,6 +515,7 @@ pub async fn hit(
     game_id: &str,
     hit_id: PathBuf,
     clip_id: Option<&str>,
+    user: Option<UserAuthenticator>,
     serv: &State<ServiceStore>,
 ) -> Result<NamedFile, HitError> {
     let hit_id = hit_id.to_str().and_then(|h| Uuid::parse_str(h).ok());
@@ -500,7 +530,7 @@ pub async fn hit(
         .game_service()
         .room(game_id)
         .await
-        .blocking(move |room| room.get_hit(hit_id, clip_id))
+        .blocking(move |room| room.get_hit(user.as_ref().map(|u| &u.0), hit_id, clip_id))
         .await
         .map_err(|_| HitError {
             message: "couldn't check local hit audio".into(),

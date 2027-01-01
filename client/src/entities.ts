@@ -94,6 +94,7 @@ export enum GameMode {
     Public = "Public",
     Private = "Private",
     Local = "Local",
+    Solo = "Solo",
 }
 
 export enum PlayerState {

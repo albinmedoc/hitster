@@ -323,12 +323,18 @@ skip: Hoppa över
 skipHit: Hoppa över låten för en bricka
 skipHitNoToken: Du behöver en bricka för att hoppa över en låt
 skipHitNotGuessing: Bara den som gissar kan hoppa över låten
+soloFinalTrack: 'Sista låten: {{title}} – {{artist}} ({{year}})'
+soloGame: Soloträning
+soloNextTrack: Nästa låt
+soloNextTrackHint: Kolla utgivningsåret och gå sedan vidare till nästa låt.
+soloTrackRevealed: Låten är avslöjad
 sortBy: Sortera efter
 sortDirection: Sorteringsordning
 sourceCodeAvailableAt: Källkoden finns på <0>GitHub</0>
 startGame: Starta spelet
 startGameNotEnoughPlayers: Minst två spelare behövs för att starta spelet
 startPlaying: Börja spela
+startPractice: Börja träna
 startTokens: Brickor vid start
 startingGame: Startar spelet …
 state: Status

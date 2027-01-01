@@ -47,7 +47,9 @@ export default function GameActions({
         !reconnecting && (isOpen ? roomState.canStart : roomState.canStop)
     const startStopLabel = isOpen ? t("startGame") : t("stopGame")
     const startStopReason =
-        playerCount < 2 ? t("startGameNotEnoughPlayers") : null
+        mode !== GameMode.Solo && playerCount < 2
+            ? t("startGameNotEnoughPlayers")
+            : null
     const addPlayerReason = !isOpen ? t("addPlayerNotWaitingShort") : null
 
     return (
@@ -71,7 +73,7 @@ export default function GameActions({
                     >
                         {t("leaveGame")}
                     </Button>
-                ) : (
+                ) : mode !== GameMode.Solo ? (
                     <Button
                         disabled={reconnecting || !roomState.canJoin}
                         onClick={onJoinOrLeave}
@@ -79,7 +81,7 @@ export default function GameActions({
                         <BsBoxArrowInRight aria-hidden="true" />
                         {t("joinGame")}
                     </Button>
-                )}
+                ) : null}
 
                 {roomState.isCreator ? (
                     <div className="game-action-group">

@@ -2,7 +2,12 @@ import { Helmet } from "@dr.pogodin/react-helmet"
 import EventManager from "@lomray/event-manager"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { BsMusicNoteList, BsPeople, BsPlusLg } from "react-icons/bs"
+import {
+    BsHeadphones,
+    BsMusicNoteList,
+    BsPeople,
+    BsPlusLg,
+} from "react-icons/bs"
 import { Link, useLoaderData, useNavigate } from "react-router"
 import EmptyState from "../components/empty-state"
 import PageHeader from "../components/page-header"
@@ -127,17 +132,26 @@ export function LobbyView({
                     title={t("lobbyHeading")}
                     description={t("lobbyDescription")}
                     actions={
-                        <Button
-                            ref={createButton}
-                            className="tw:w-full tw:sm:w-auto"
-                            disabled={!canCreate}
-                            onClick={(event) =>
-                                openModePicker(event.currentTarget)
-                            }
-                        >
-                            <BsPlusLg aria-hidden="true" />
-                            {t("createNewGame")}
-                        </Button>
+                        <div className="tw:grid tw:gap-2 tw:sm:flex tw:sm:flex-wrap">
+                            <Button
+                                ref={createButton}
+                                disabled={!canCreate}
+                                onClick={(event) =>
+                                    openModePicker(event.currentTarget)
+                                }
+                            >
+                                <BsPlusLg aria-hidden="true" />
+                                {t("createNewGame")}
+                            </Button>
+                            <Button
+                                variant="secondary"
+                                disabled={!canCreate}
+                                onClick={() => setDialog(GameMode.Solo)}
+                            >
+                                <BsHeadphones aria-hidden="true" />
+                                {t("soloGame")}
+                            </Button>
+                        </div>
                     }
                 />
             </FA>
@@ -246,8 +260,14 @@ export function LobbyView({
             </Dialog>
             {askingForName && (
                 <PlayerNameModal
-                    title={t("createNewGame")}
-                    action={t("createNewGame")}
+                    title={t(
+                        dialog === GameMode.Solo ? "soloGame" : "createNewGame",
+                    )}
+                    action={t(
+                        dialog === GameMode.Solo
+                            ? "startPractice"
+                            : "createNewGame",
+                    )}
                     onHide={() => setDialog(null)}
                     onExit={restorePickerOpener}
                     onSubmit={(name) => onCreateGame(dialog, name)}

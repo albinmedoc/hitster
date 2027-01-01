@@ -27,6 +27,7 @@ export default function SlotSelector({
     onActionError?: (error: unknown) => void
 }) {
     const { action, actionPlayer, turnPlayer, canUseTimeline } = round
+    const solo = game.mode === GameMode.Solo
     const canMakeMove = !backgroundBlocked && !mutationsDisabled
     const [selectedSlotId, setSelectedSlotId] = useState("0")
     const { t } = useTranslation()
@@ -51,7 +52,8 @@ export default function SlotSelector({
             if (
                 !canMakeMove ||
                 mutationsAllowed?.() === false ||
-                action !== PlayerState.Confirming
+                action !== PlayerState.Confirming ||
+                (solo && confirm)
             )
                 return
             try {
@@ -68,6 +70,7 @@ export default function SlotSelector({
             game.id,
             mutationsAllowed,
             onActionError,
+            solo,
             trackMutation,
         ],
     )
@@ -154,6 +157,8 @@ export default function SlotSelector({
                             components={[<b />]}
                         />
                     )
+                ) : solo ? (
+                    t("soloTrackRevealed")
                 ) : (
                     <Trans
                         i18nKey="confirmHeading"
@@ -164,7 +169,15 @@ export default function SlotSelector({
                     />
                 )}
             </h3>
-            {action === PlayerState.Confirming ? (
+            {action === PlayerState.Confirming && solo ? (
+                <Button
+                    className="tw:min-h-12 tw:w-full tw:wrap-anywhere"
+                    disabled={mutationsDisabled}
+                    onClick={() => void confirm(false)}
+                >
+                    {t("soloNextTrack")}
+                </Button>
+            ) : action === PlayerState.Confirming ? (
                 <div className="round-action-bar round-action-bar--confirm">
                     <p className="timeline-panel__hint">
                         <Trans

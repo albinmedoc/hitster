@@ -435,6 +435,7 @@ export default function Game() {
                     // The Open payload resets the lobby roster. Preserve the active
                     // scores, using the winner's payload for their final move.
                     const finalGame = deepcopy(g)
+                    if (g.mode === GameMode.Solo) finalGame.hit = ge.hit ?? null
                     const winner = ge.winner ?? null
                     if (winner)
                         finalGame.players = finalGame.players.map((p) =>
@@ -660,9 +661,12 @@ export default function Game() {
         else if (action === PlayerState.Intercepting)
             nextAction = t("roundNextIntercept")
         else if (action === PlayerState.Confirming)
-            nextAction = t("roundNextConfirm", {
-                player: turnPlayer?.name ?? t("noone"),
-            })
+            nextAction =
+                game.mode === GameMode.Solo
+                    ? t("soloNextTrackHint")
+                    : t("roundNextConfirm", {
+                          player: turnPlayer?.name ?? t("noone"),
+                      })
     }
 
     return (

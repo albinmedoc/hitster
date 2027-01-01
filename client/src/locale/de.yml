@@ -338,12 +338,18 @@ skip: Überspringen
 skipHit: Überspringe diesen Hit, indem du einen Chip bezahlst
 skipHitNoToken: Du musst einen Chip bezahlen können, um einen Hit zu überspringen
 skipHitNotGuessing: Nur der Zugspieler kann einen Hit überspringen
+soloFinalTrack: 'Letzter Song: {{title}} – {{artist}} ({{year}})'
+soloGame: Solo-Training
+soloNextTrack: Nächster Song
+soloNextTrackHint: Schau dir das Erscheinungsjahr an und geh dann zum nächsten Song.
+soloTrackRevealed: Song aufgedeckt
 sortBy: Sortieren nach
 sortDirection: Sortierreihenfolge
 sourceCodeAvailableAt: Quellcode verfügbar auf <0>GitHub</0>
 startGame: Spiel starten
 startGameNotEnoughPlayers: Ein Spiel benötigt mindestens zwei Mitspieler
 startPlaying: Spielen
+startPractice: Training starten
 startTokens: Start-Chips
 startingGame: Spiel wird gestartet …
 state: Status

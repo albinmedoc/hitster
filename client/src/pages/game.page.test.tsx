@@ -1588,6 +1588,110 @@ describe("Players dialog", () => {
     })
 })
 
+describe("Solo practice", () => {
+    it("places a track, reveals it, advances without a token vote, then replays", async () => {
+        const room = game(GameState.Guessing)
+        const firstClip = "00000000-0000-4000-8000-000000000020"
+        const nextClip = "00000000-0000-4000-8000-000000000021"
+        const replayClip = "00000000-0000-4000-8000-000000000022"
+        const revealed = {
+            id: "00000000-0000-4000-8000-000000000030",
+            title: "Synthetic practice clip",
+            artist: "Silence",
+            year: 1975,
+            belongs_to: "",
+            packs: [],
+        }
+        room.mode = GameMode.Solo
+        room.clip_id = firstClip
+        const guessing = {
+            ...room.players[0],
+            state: PlayerState.Guessing,
+            slots: [{ id: 1, from_year: 0, to_year: 1980 }],
+        }
+        room.players = [guessing]
+        testState.game = room
+        testState.user = { ...user(), id: hostId }
+        renderGame()
+        const [stream] = MockEventSource.instances
+        expect(testState.hitPlayerProps?.src).toBe(
+            `/api/games/${room.id}/hit?clip_id=${firstClip}`,
+        )
+        expect(screen.getByRole("button", { name: "Stop game" })).toBeEnabled()
+        expect(
+            screen.queryByText(/at least two players/i),
+        ).not.toBeInTheDocument()
+        expect(
+            screen.queryByRole("button", { name: "Join game" }),
+        ).not.toBeInTheDocument()
+        const actions = userEvent.setup()
+        await actions.click(screen.getByRole("radio", { name: /before 1980/ }))
+        await actions.click(
+            screen.getByRole("button", { name: /submit guess/i }),
+        )
+        expect(testState.guess).toHaveBeenCalledExactlyOnceWith(
+            room.id,
+            1,
+            undefined,
+            firstClip,
+        )
+        const confirming = {
+            ...guessing,
+            state: PlayerState.Confirming,
+            hits: [revealed],
+        }
+        stream.emit("change_state", {
+            state: GameState.Confirming,
+            players: [confirming],
+            hit: revealed,
+            last_scored: confirming,
+        })
+        expect(screen.getByText(revealed.title)).toBeVisible()
+        expect(
+            screen.queryByRole("button", { name: "Yes" }),
+        ).not.toBeInTheDocument()
+        pressShortcut("alt + shift + y")
+        expect(testState.confirm).not.toHaveBeenCalled()
+        await actions.click(screen.getByRole("button", { name: "Next track" }))
+        expect(testState.confirm).toHaveBeenCalledExactlyOnceWith(
+            room.id,
+            false,
+        )
+        stream.emit("change_state", {
+            state: GameState.Guessing,
+            players: [{ ...guessing, hits: [revealed] }],
+            clip_id: nextClip,
+        })
+        expect(testState.hitPlayerProps?.src).toBe(
+            `/api/games/${room.id}/hit?clip_id=${nextClip}`,
+        )
+        expect(
+            screen.getByRole("radio", { name: /before 1980/ }),
+        ).not.toBeChecked()
+        stream.emit("change_state", {
+            state: GameState.Open,
+            players: [{ ...guessing, state: PlayerState.Waiting }],
+            winner: confirming,
+            hit: { ...revealed, title: "Final synthetic clip" },
+        })
+        const results = within(
+            screen.getByRole("dialog", { name: "The game ended!" }),
+        )
+        expect(results.getByText(/Final synthetic clip/)).toBeVisible()
+        await actions.click(results.getByRole("button", { name: "Play again" }))
+        expect(testState.start).toHaveBeenCalledExactlyOnceWith(room.id)
+        stream.emit("change_state", {
+            state: GameState.Guessing,
+            players: [guessing],
+            clip_id: replayClip,
+        })
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+        expect(testState.hitPlayerProps?.src).toBe(
+            `/api/games/${room.id}/hit?clip_id=${replayClip}`,
+        )
+    })
+})
+
 describe("Play again", () => {
     function finishGame(mode: GameMode, asHost = true) {
         const room = game(GameState.Guessing)
