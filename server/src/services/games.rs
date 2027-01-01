@@ -367,19 +367,23 @@ impl GameService {
                     .collect::<HashMap<_, _>>()
             };
             let selected = selected_paths();
-            let checked_files: Vec<_> = selected
+            let baseline: Vec<_> = selected
                 .values()
-                .filter_map(|path| {
-                    service
-                        .audio
-                        .playable(path, hit_duration)
-                        .map(|stamp| (path, stamp))
-                })
+                .map(|path| (path, AudioStamp::read(path)))
                 .collect();
-            // Recheck the counted files after the full scan, outside room and catalog locks.
-            if checked_files
-                .iter()
-                .any(|(path, stamp)| AudioStamp::read(path) != Some(*stamp))
+            let mut playable = 0;
+            let mut changed = false;
+            for (path, before) in &baseline {
+                if let Some(stamp) = service.audio.playable(path, hit_duration) {
+                    playable += 1;
+                    changed |= Some(stamp) != *before;
+                }
+            }
+            // Check every candidate, including missing and unplayable audio, outside shared locks.
+            if changed
+                || baseline
+                    .iter()
+                    .any(|(path, before)| AudioStamp::read(path) != *before)
             {
                 return Err((
                     Status::Conflict,
@@ -393,7 +397,7 @@ impl GameService {
                 ));
             }
             // The blocking work owns the lease even if its HTTP caller goes away.
-            Ok((checked_files.len(), lease))
+            Ok((playable, lease))
         })
         .await
         .map_err(|_| {

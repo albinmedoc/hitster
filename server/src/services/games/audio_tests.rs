@@ -465,7 +465,10 @@ async fn pack_readiness_releases_room_and_catalog_locks_and_rejects_a_stale_rost
     );
 }
 
-async fn assert_pack_readiness_rejects_midscan_change(change: impl FnOnce(&GameService, Hit)) {
+async fn assert_pack_readiness_rejects_midscan_change(
+    initial_duration: &str,
+    change: impl FnOnce(&GameService, &Silence, Hit),
+) {
     use rocket::tokio::{self, sync::mpsc, time::timeout};
     use std::{sync::mpsc as blocking_channel, time::Duration};
 
@@ -474,7 +477,7 @@ async fn assert_pack_readiness_rejects_midscan_change(change: impl FnOnce(&GameS
     let pack = Uuid::new_v4();
     let hits = [silence.hit("a", pack, false), silence.hit("b", pack, false)];
     for hit in &hits {
-        silence.write(hit, "1.000");
+        silence.write(hit, initial_duration);
     }
     let (mut games, host, id) = lobby(hits.to_vec(), pack, 1).await;
     let (probing, mut entered) = mpsc::unbounded_channel();
@@ -519,7 +522,7 @@ async fn assert_pack_readiness_rejects_midscan_change(change: impl FnOnce(&GameS
     let last = timeout(WATCHDOG, entered.recv()).await.unwrap().unwrap();
     assert_ne!(first, last);
     let counted = hits.into_iter().find(|hit| hit.file() == first).unwrap();
-    change(&games, counted);
+    change(&games, &silence, counted);
     release.send(()).unwrap();
 
     let status = request
@@ -539,7 +542,7 @@ async fn assert_pack_readiness_rejects_midscan_change(change: impl FnOnce(&GameS
 
 #[rocket::async_test]
 async fn pack_readiness_rejects_a_counted_file_removed_during_the_last_probe() {
-    assert_pack_readiness_rejects_midscan_change(|_, counted| {
+    assert_pack_readiness_rejects_midscan_change("1.000", |_, _, counted| {
         fs::remove_file(counted.file()).unwrap();
     })
     .await;
@@ -547,9 +550,17 @@ async fn pack_readiness_rejects_a_counted_file_removed_during_the_last_probe() {
 
 #[rocket::async_test]
 async fn pack_readiness_rejects_selected_membership_changed_during_the_last_probe() {
-    assert_pack_readiness_rejects_midscan_change(|games, mut counted| {
+    assert_pack_readiness_rejects_midscan_change("1.000", |games, _, mut counted| {
         counted.packs.clear();
         games.hit_service.lock().insert_hit(counted);
+    })
+    .await;
+}
+
+#[rocket::async_test]
+async fn pack_readiness_rejects_an_unplayable_file_replaced_during_the_last_probe() {
+    assert_pack_readiness_rejects_midscan_change("0.900", |_, silence, rejected| {
+        silence.write(&rejected, "1.000");
     })
     .await;
 }
