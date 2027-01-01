@@ -11,12 +11,14 @@ const service = vi.hoisted(() => ({
     addPlayer: vi.fn(),
     update: vi.fn(),
     getAllPacks: vi.fn(),
+    packReadiness: vi.fn(),
 }))
 
 vi.mock("../../services/games.service", () => ({
     default: class {
         addPlayer = service.addPlayer
         update = service.update
+        packReadiness = service.packReadiness
     },
 }))
 vi.mock("../../services/hits.service", () => ({
@@ -92,6 +94,82 @@ it("saves labelled room controls and the selected pack IDs with native form subm
         hit_duration: 20,
         packs: ["pack-b"],
     })
+})
+
+it("checks local playability only when the host asks and previews unsaved pack settings", async () => {
+    service.packReadiness.mockResolvedValueOnce({
+        playable: 4,
+        required: 16,
+        hit_duration: 18,
+        player_count: 2,
+    })
+    const user = userEvent.setup()
+    render(<GameSettings game={room} editable show onHide={vi.fn()} />)
+    const panel = within(screen.getByRole("dialog", { name: "Game settings" }))
+    await user.click(await panel.findByRole("checkbox", { name: /Pack B/ }))
+    const duration = panel.getByRole("spinbutton", { name: /duration/i })
+    const goal = panel.getByRole("spinbutton", { name: "Goal" })
+    await user.clear(goal)
+    await user.type(goal, "4")
+    await user.clear(duration)
+    await user.type(duration, "18")
+    expect(service.packReadiness).not.toHaveBeenCalled()
+    await user.click(panel.getByRole("button", { name: "Check playable songs" }))
+    expect(service.packReadiness).toHaveBeenCalledExactlyOnceWith(
+        room.id,
+        { packs: ["pack-a", "pack-b"], hit_duration: 18, goal: 4 },
+        expect.any(AbortSignal),
+    )
+    expect(await panel.findByRole("status")).toHaveTextContent(
+        "Unique songs with at least 18 s of local audio: 4. 16 needed for 2 players.",
+    )
+    expect(panel.getByRole("status")).toHaveTextContent(/select more packs or shorten the clip duration/i)
+    expect(panel.getByRole("button", { name: "Save" })).toBeEnabled()
+    expect(service.update).not.toHaveBeenCalled()
+})
+
+it("discards a pending check when the draft changes and lets the host retry after an error", async () => {
+    type Result = { playable: number; required: number; hit_duration: number; player_count: number }
+    let finish!: (value: Result) => void
+    const pending = new Promise<Result>((resolve) => { finish = resolve })
+    service.packReadiness
+        .mockReturnValueOnce(pending)
+        .mockRejectedValueOnce(new Error("Offline"))
+        .mockResolvedValueOnce({ playable: 50, required: 40, hit_duration: 20, player_count: 2 })
+    const user = userEvent.setup()
+    render(<GameSettings game={room} editable show onHide={vi.fn()} />)
+    const panel = within(screen.getByRole("dialog", { name: "Game settings" }))
+    const check = () => panel.getByRole("button", { name: "Check playable songs" })
+    await user.click(await panel.findByRole("button", { name: "Check playable songs" }))
+    expect(check()).toBeDisabled()
+    expect(panel.getByRole("status")).toHaveTextContent("Checking local audio…")
+    await user.click(panel.getByRole("checkbox", { name: /Pack B/ }))
+    expect(service.packReadiness.mock.calls[0][2].aborted).toBe(true)
+    expect(service.packReadiness).toHaveBeenCalledTimes(1)
+    await user.click(check())
+    expect(panel.getByRole("status")).toHaveTextContent(/could not check/i)
+    await user.click(check())
+    expect(panel.getByRole("status")).toHaveTextContent(/local audio: 50/)
+    await act(async () => finish({ playable: 3, required: 40, hit_duration: 20, player_count: 2 }))
+    expect(panel.getByRole("status")).toHaveTextContent(/local audio: 50/)
+    expect(panel.getByRole("status")).not.toHaveTextContent(/shorten/i)
+})
+
+it("does not offer a check to a non-host in an open room", async () => {
+    render(<GameSettings game={room} editable={false} show onHide={vi.fn()} />)
+    await screen.findByRole("spinbutton", { name: "Goal" })
+    expect(screen.queryByRole("button", { name: "Check playable songs" })).not.toBeInTheDocument()
+    expect(service.packReadiness).not.toHaveBeenCalled()
+})
+
+it("can check an empty catalog without treating it as still loading", async () => {
+    service.getAllPacks.mockResolvedValueOnce([])
+    service.packReadiness.mockResolvedValueOnce({ playable: 0, required: 20, hit_duration: 20, player_count: 1 })
+    const user = userEvent.setup()
+    render(<GameSettings game={{ ...room, packs: [] }} editable show onHide={vi.fn()} />)
+    await user.click(await screen.findByRole("button", { name: "Check playable songs" }))
+    expect(screen.getByRole("status")).toHaveTextContent(/local audio: 0/)
+    expect(screen.getByRole("status")).toHaveTextContent(/at least two players/i)
 })
 
 it("keeps room settings read-only for a running game", async () => {

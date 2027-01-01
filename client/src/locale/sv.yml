@@ -250,6 +250,15 @@ ownedBy: >-
     <0>Koninklijke Jumbo B.V.</0>.
 pack_one: Låtpaket
 pack_other: Låtpaket
+packReadinessAllPacks: Om inga låtpaket är valda används alla låtpaket.
+packReadinessCheck: Kontrollera spelbara låtar
+packReadinessError: Det gick inte att kontrollera de lokala ljudfilerna. Försök igen.
+packReadinessHint: Kontrollera inställningarna innan du sparar. Bara lokala ljudfiler räknas, och de kontrolleras igen när spelet startar.
+packReadinessLoading: Kontrollerar lokala ljudfiler…
+packReadinessLow: Välj fler låtpaket eller korta speltiden per låt och kontrollera igen.
+packReadinessNoPacks: Det finns inga låtpaket i katalogen.
+packReadinessResult_one: 'Unika låtar med minst {{seconds}} s lokalt ljud: {{playable}}. För {{count}} spelare behövs {{required}}.'
+packReadinessResult_other: 'Unika låtar med minst {{seconds}} s lokalt ljud: {{playable}}. För {{count}} spelare behövs {{required}}.'
 password: Lösenord
 playAgain: Spela igen
 playHit: Spela låten

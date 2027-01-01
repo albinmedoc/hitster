@@ -2,7 +2,7 @@ use crate::{
     GlobalEvent,
     games::{
         ClipPayload, ConfirmationPayload, CreateGamePayload, GameEvent, GameMode, GamePayload,
-        GameSettingsPayload, GameState, JoinGamePayload, SlotPayload,
+        GameSettingsPayload, GameState, JoinGamePayload, PackReadinessPayload, SlotPayload,
     },
     responses::{
         ClaimHitError, ConfirmSlotError, GamesResponse, GetGameError, GuessSlotError, HitError,
@@ -227,6 +227,38 @@ pub async fn leave_game(
             message: "couldn't check local hit audio".into(),
             http_status_code: 500,
         })?
+}
+
+/// # Check pack readiness
+///
+/// The host of an open room can preview how many selected hits have enough local
+/// audio for the current roster. Omitted settings use the room's saved values.
+/// This check does not save draft settings or start the game.
+#[openapi(tag = "Games")]
+#[post(
+    "/games/<game_id>/pack-readiness",
+    format = "json",
+    data = "<settings>"
+)]
+pub async fn pack_readiness(
+    game_id: &str,
+    settings: Json<GameSettingsPayload>,
+    user: UserAuthenticator,
+    serv: &State<ServiceStore>,
+) -> Result<Json<PackReadinessPayload>, Custom<Json<MessageResponse>>> {
+    serv.game_service()
+        .pack_readiness(game_id, &user.0, &settings)
+        .await
+        .map(Json)
+        .map_err(|(status, message)| {
+            Custom(
+                status,
+                Json(MessageResponse {
+                    message: message.into(),
+                    r#type: "error".into(),
+                }),
+            )
+        })
 }
 
 /// # Start a game

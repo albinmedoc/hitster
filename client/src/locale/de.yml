@@ -265,6 +265,15 @@ ownedBy: >-
     welches <0>Koninklijke Jumbo B.V.</0> gehört.
 pack_one: Pack
 pack_other: Packs
+packReadinessAllPacks: Wenn keine Packs ausgewählt sind, werden alle Packs verwendet.
+packReadinessCheck: Abspielbare Titel prüfen
+packReadinessError: Lokale Audiodateien konnten nicht geprüft werden. Versuche es erneut.
+packReadinessHint: Prüfe diese Einstellungen vor dem Speichern. Es zählen nur lokale Audiodateien, die beim Start erneut geprüft werden.
+packReadinessLoading: Lokale Audiodateien werden geprüft…
+packReadinessLow: Wähle mehr Packs oder verkürze die Abspielzeit und prüfe erneut.
+packReadinessNoPacks: Im Katalog sind keine Packs vorhanden.
+packReadinessResult_one: 'Verschiedene Titel mit mindestens {{seconds}} s lokalem Audio: {{playable}}. Für {{count}} Spieler werden {{required}} benötigt.'
+packReadinessResult_other: 'Verschiedene Titel mit mindestens {{seconds}} s lokalem Audio: {{playable}}. Für {{count}} Spieler werden {{required}} benötigt.'
 password: Passwort
 playAgain: Noch einmal spielen
 playHit: Hit abspielen

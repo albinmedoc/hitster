@@ -1,7 +1,8 @@
 use super::audio::{AudioDurations, AudioStamp};
 use crate::{
     games::{
-        Game, GameMode, GamePayload, GameSettingsPayload, GameState, Player, PlayerState, Slot,
+        Game, GameMode, GamePayload, GameSettingsPayload, GameState, PackReadinessPayload, Player,
+        PlayerState, Slot,
     },
     responses::{
         ClaimHitError, ConfirmSlotError, GuessSlotError, HitError, JoinGameError, LeaveGameError,
@@ -9,7 +10,7 @@ use crate::{
     },
     services::{HitService, ServiceHandle},
 };
-use hitster_core::{Hit, User};
+use hitster_core::{Hit, HitId, User};
 use itertools::sorted;
 use parking_lot::Mutex;
 use rand::{
@@ -34,6 +35,7 @@ type RoomHandle = Arc<RoomMutex<RoomState>>;
 struct RoomState {
     game: Option<Game>,
     lobby_revision: u64,
+    readiness_check: Arc<RoomMutex<()>>,
 }
 
 pub(crate) struct LockedRoom {
@@ -67,7 +69,7 @@ pub(crate) struct VerifiedStart {
 impl StartPlan {
     pub(crate) fn verify(mut self) -> Result<VerifiedStart, StartGameError> {
         let player_count = self.player_count;
-        let required = (player_count * self.goal as usize * 2).max(player_count + 1);
+        let required = required_hits(player_count, self.goal);
         let mut checked_files = Vec::new();
         self.fresh.make_contiguous().shuffle(&mut rng());
 
@@ -126,6 +128,26 @@ impl NextHit {
             }
         }
     }
+}
+
+fn required_hits(player_count: usize, goal: u8) -> usize {
+    (player_count * usize::from(goal) * 2).max(player_count + 1)
+}
+
+fn selected_hits(catalog: &HitService, packs: &[Uuid]) -> Vec<Hit> {
+    let mut ids = HashSet::new();
+    catalog
+        .get_hits_for_packs(packs)
+        .into_iter()
+        // A catalog alias can outlive a hit update; only use the entry indexed by UUID.
+        .filter(|hit| {
+            catalog
+                .get_hit(&HitId::Id(hit.id))
+                .is_some_and(|canonical| std::ptr::eq(canonical, *hit))
+                && ids.insert(hit.id)
+        })
+        .cloned()
+        .collect()
 }
 
 fn unavailable_audio_message(seconds: u8) -> String {
@@ -240,6 +262,7 @@ impl GameService {
             Arc::new(RoomMutex::new(RoomState {
                 game: Some(game),
                 lobby_revision: 0,
+                readiness_check: Arc::default(),
             })),
         );
         publish(&snapshot);
@@ -278,6 +301,98 @@ impl GameService {
             id: id.into(),
             room,
         }
+    }
+
+    pub(crate) async fn pack_readiness(
+        self: &Arc<Self>,
+        id: &str,
+        user: &User,
+        draft: &GameSettingsPayload,
+    ) -> Result<PackReadinessPayload, (Status, &'static str)> {
+        let (handle, revision, lease, packs, player_count, goal, hit_duration) = {
+            let locked = self.room(id).await;
+            let (handle, room) = locked
+                .room
+                .as_ref()
+                .ok_or((Status::NotFound, "game not found"))?;
+            let game = room
+                .game
+                .as_ref()
+                .ok_or((Status::NotFound, "game not found"))?;
+            if !game.players.iter().any(|p| p.id == user.id && p.creator) {
+                return Err((
+                    Status::Forbidden,
+                    "only the creator can check pack readiness",
+                ));
+            }
+            if game.state != GameState::Open {
+                return Err((Status::Conflict, "the game is already running"));
+            }
+            let lease = room.readiness_check.clone().try_lock_owned().map_err(|_| {
+                (
+                    Status::Conflict,
+                    "a pack readiness check is already running",
+                )
+            })?;
+            (
+                handle.clone(),
+                room.lobby_revision,
+                lease,
+                draft.packs.clone().unwrap_or_else(|| game.packs.clone()),
+                game.players.len(),
+                draft.goal.unwrap_or(game.goal),
+                draft.hit_duration.unwrap_or(game.hit_duration),
+            )
+        };
+
+        let use_all_packs = draft.packs.as_ref().is_some_and(Vec::is_empty);
+        let service = self.clone();
+        let (playable, _lease) = spawn_blocking(move || {
+            let hits = {
+                let catalog = service.hit_service.lock();
+                let packs = if use_all_packs {
+                    catalog.get_packs().into_iter().map(|p| p.id).collect()
+                } else {
+                    packs
+                };
+                selected_hits(&catalog, &packs)
+            };
+            let playable = hits
+                .iter()
+                .filter(|hit| service.audio.playable(&hit.file(), hit_duration).is_some())
+                .count();
+            // The blocking work owns the lease even if its HTTP caller goes away.
+            (playable, lease)
+        })
+        .await
+        .map_err(|_| {
+            (
+                Status::InternalServerError,
+                "couldn't check local hit audio",
+            )
+        })?;
+
+        let locked = self.room(id).await;
+        if !locked.room.as_ref().is_some_and(|(current, room)| {
+            Arc::ptr_eq(current, &handle)
+                && room.lobby_revision == revision
+                && room
+                    .game
+                    .as_ref()
+                    .is_some_and(|game| game.state == GameState::Open)
+        }) {
+            return Err((
+                Status::Conflict,
+                "the room changed while checking pack readiness",
+            ));
+        }
+
+        Ok(PackReadinessPayload {
+            playable,
+            required: required_hits(player_count, goal),
+            hit_duration,
+            player_count,
+        })
     }
 
     pub(crate) async fn leave_all(
@@ -608,14 +723,8 @@ impl LockedRoom {
             });
         }
         let history: HashSet<_> = game.remembered_hits.iter().collect();
-        let (remembered, fresh) = self
-            .service
-            .hit_service
-            .lock()
-            .get_hits_for_packs(&game.packs)
-            .into_iter()
-            .cloned()
-            .partition(|h| history.contains(h));
+        let hits = selected_hits(&self.service.hit_service.lock(), &game.packs);
+        let (remembered, fresh) = hits.into_iter().partition(|h| history.contains(h));
         Ok(StartPlan {
             player_count: game.players.len(),
             goal: game.goal,

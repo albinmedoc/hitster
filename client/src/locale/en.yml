@@ -261,6 +261,15 @@ ownedBy: >-
     owned by <0>Koninklijke Jumbo B.V.</0>.
 pack_one: Pack
 pack_other: Packs
+packReadinessAllPacks: If no packs are selected, all packs are used.
+packReadinessCheck: Check playable songs
+packReadinessError: Could not check local audio. Try again.
+packReadinessHint: Check these settings before saving. Only local audio counts, and Start checks it again.
+packReadinessLoading: Checking local audio…
+packReadinessLow: Select more packs or shorten the clip duration, then check again.
+packReadinessNoPacks: There are no song packs in the catalog.
+packReadinessResult_one: 'Unique songs with at least {{seconds}} s of local audio: {{playable}}. {{required}} needed for {{count}} player.'
+packReadinessResult_other: 'Unique songs with at least {{seconds}} s of local audio: {{playable}}. {{required}} needed for {{count}} players.'
 password: Password
 playAgain: Play again
 playHit: Play hit

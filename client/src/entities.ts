@@ -149,6 +149,15 @@ export const GameSettings = z.object({
 
 export type GameSettings = z.infer<typeof GameSettings>
 
+export const PackReadiness = z.object({
+    playable: z.int().nonnegative(),
+    required: z.int().nonnegative(),
+    hit_duration: z.int().nonnegative(),
+    player_count: z.int().positive(),
+})
+
+export type PackReadiness = z.infer<typeof PackReadiness>
+
 export const GameEvent = z.object({
     state: z.optional(z.nativeEnum(GameState)),
     players: z.optional(z.array(Player)),

@@ -40,6 +40,14 @@ pub struct GameSettingsPayload {
     pub packs: Option<Vec<Uuid>>,
 }
 
+#[derive(Serialize, JsonSchema)]
+pub struct PackReadinessPayload {
+    pub playable: usize,
+    pub required: usize,
+    pub hit_duration: u8,
+    pub player_count: usize,
+}
+
 /// options when creating a game
 
 #[derive(Deserialize, Serialize, JsonSchema, Clone, Eq, PartialEq, Debug)]

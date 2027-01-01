@@ -176,6 +176,296 @@ async fn lobby(hits: Vec<Hit>, pack: Uuid, seconds: u8) -> (Arc<GameService>, Us
 }
 
 #[rocket::async_test]
+async fn pack_readiness_counts_the_unique_playable_local_draft_without_saving_it() {
+    use crate::{GameEvent, guest_onboarding_tests, services::ServiceStore};
+    use rocket::tokio::sync::broadcast::Sender;
+    use serde_json::{Value, json};
+
+    let client = guest_onboarding_tests::client().await;
+    guest_onboarding_tests::guest(&client).await;
+    let silent = Silence::new();
+    let a = Uuid::new_v4();
+    let b = Uuid::new_v4();
+    let c = Uuid::new_v4();
+    let mut shared = silent.hit("shared", a, false);
+    shared.packs.push(b);
+    silent.write(&shared, "2.000");
+    let short = silent.hit("short", b, true);
+    silent.write(&short, "1.999");
+    let second = silent.hit("second", b, true);
+    silent.write(&second, "2.000");
+    let missing = silent.hit("missing", a, true);
+    let corrupt = silent.hit("corrupt", b, true);
+    fs::write(corrupt.file(), vec![0_u8; 20000]).unwrap();
+    let unselected = silent.hit("unselected", c, true);
+    silent.write(&unselected, "2.000");
+
+    let store = client.rocket().state::<ServiceStore>().unwrap();
+    let hits = store.hit_service();
+    let (download, mut download_jobs) = rocket::tokio::sync::broadcast::channel(8);
+    let (process, mut process_jobs) = rocket::tokio::sync::broadcast::channel(8);
+    let (availability, mut availability_jobs) = rocket::tokio::sync::broadcast::channel(8);
+    {
+        let mut hits = hits.lock();
+        hits.set_download_info(download, process);
+        hits.set_availability_sender(availability);
+        for id in [a, b, c] {
+            hits.insert_pack(Pack {
+                id,
+                name: id.to_string(),
+                last_modified: OffsetDateTime::UNIX_EPOCH,
+            });
+        }
+        for hit in [shared, short, second, missing, corrupt, unselected] {
+            hits.insert_hit(hit);
+        }
+    }
+    let game: Value = client
+        .post("/api/games")
+        .json(&json!({"player_name": "Host", "mode": "Local", "settings": {"packs": [a]}}))
+        .dispatch()
+        .await
+        .into_json()
+        .await
+        .unwrap();
+    let url = format!("/api/games/{}", game["id"].as_str().unwrap());
+    assert_eq!(
+        client
+            .patch(format!("{url}/join/Guest"))
+            .dispatch()
+            .await
+            .status(),
+        Status::Ok
+    );
+    assert_eq!(
+        client
+            .patch(format!("{url}/join/Other"))
+            .dispatch()
+            .await
+            .status(),
+        Status::Ok
+    );
+    let before: Value = client.get(&url).dispatch().await.into_json().await.unwrap();
+    let mut events = client
+        .rocket()
+        .state::<Sender<GameEvent>>()
+        .unwrap()
+        .subscribe();
+    let response = client
+        .post(format!("{url}/pack-readiness"))
+        .json(&json!({"packs": [a, b, a], "hit_duration": 2, "goal": 3}))
+        .dispatch()
+        .await;
+    assert_eq!(response.status(), Status::Ok);
+    assert_eq!(
+        response.into_json::<Value>().await.unwrap(),
+        json!({
+            "playable": 2, "required": 18, "hit_duration": 2, "player_count": 3
+        })
+    );
+    let after: Value = client.get(&url).dispatch().await.into_json().await.unwrap();
+    assert_eq!(after, before);
+    assert!(events.try_recv().is_err());
+    assert!(matches!(
+        download_jobs.try_recv(),
+        Err(rocket::tokio::sync::broadcast::error::TryRecvError::Empty)
+    ));
+    assert!(matches!(
+        process_jobs.try_recv(),
+        Err(rocket::tokio::sync::broadcast::error::TryRecvError::Empty)
+    ));
+    assert!(matches!(
+        availability_jobs.try_recv(),
+        Err(rocket::tokio::sync::broadcast::error::TryRecvError::Empty)
+    ));
+
+    // Just one second shorter makes the short file eligible. An empty draft pack
+    // selection expands to all packs, as it does when these settings are saved.
+    let all: Value = client
+        .post(format!("{url}/pack-readiness"))
+        .json(&json!({"packs": [], "hit_duration": 1, "goal": 1}))
+        .dispatch()
+        .await
+        .into_json()
+        .await
+        .unwrap();
+    assert_eq!(
+        all,
+        json!({"playable": 4, "required": 6, "hit_duration": 1, "player_count": 3})
+    );
+}
+
+#[rocket::async_test]
+async fn pack_readiness_is_host_only_and_scoped_to_the_open_room() {
+    use crate::{guest_onboarding_tests, services::ServiceStore};
+    use serde_json::{Value, json};
+
+    let client = guest_onboarding_tests::client().await;
+    guest_onboarding_tests::guest(&client).await;
+    let store = client.rocket().state::<ServiceStore>().unwrap();
+    let games = store.game_service();
+    let other = User {
+        id: Uuid::new_v4(),
+        name: "Other host".into(),
+        password: String::new(),
+        tokens: vec![],
+        r#virtual: true,
+        permissions: Default::default(),
+    };
+    let foreign = games.add(&other, GameMode::Private, "Other host", None, |_| {});
+    let foreign_url = format!("/api/games/{}/pack-readiness", foreign.id);
+    let join_url = format!("/api/games/{}/join", foreign.id);
+    assert_eq!(
+        client
+            .patch(join_url)
+            .json(&json!({"player_name": "Guest"}))
+            .dispatch()
+            .await
+            .status(),
+        Status::Ok
+    );
+    assert_eq!(
+        client
+            .post(foreign_url)
+            .json(&json!({}))
+            .dispatch()
+            .await
+            .status(),
+        Status::Forbidden
+    );
+    assert_eq!(
+        client
+            .post("/api/games/no-room/pack-readiness")
+            .json(&json!({}))
+            .dispatch()
+            .await
+            .status(),
+        Status::NotFound
+    );
+
+    let game: Value = client.post("/api/games")
+        .json(&json!({"mode": "Local", "player_name": "Host", "settings": {"hit_duration": 2, "goal": 1}}))
+        .dispatch().await.into_json().await.unwrap();
+    let url = format!("/api/games/{}/pack-readiness", game["id"].as_str().unwrap());
+    let solo: Value = client
+        .post(&url)
+        .json(&json!({}))
+        .dispatch()
+        .await
+        .into_json()
+        .await
+        .unwrap();
+    assert_eq!(
+        solo,
+        json!({"playable": 0, "required": 2, "hit_duration": 2, "player_count": 1})
+    );
+
+    let mut room = games.room(game["id"].as_str().unwrap()).await;
+    room.room.as_mut().unwrap().1.game.as_mut().unwrap().state = GameState::Guessing;
+    drop(room);
+    assert_eq!(
+        client.post(url).json(&json!({})).dispatch().await.status(),
+        Status::Conflict
+    );
+}
+
+#[rocket::async_test]
+async fn pack_readiness_releases_room_and_catalog_locks_and_rejects_a_stale_roster() {
+    use crate::{guest_onboarding_tests, services::ServiceStore};
+    use rocket::tokio::{self, sync::mpsc, time::timeout};
+    use serde_json::{Value, json};
+    use std::{sync::mpsc as blocking_channel, time::Duration};
+
+    const WATCHDOG: Duration = Duration::from_secs(3);
+    let client = Arc::new(guest_onboarding_tests::client().await);
+    guest_onboarding_tests::guest(&client).await;
+    let store = client.rocket().state::<ServiceStore>().unwrap();
+    let silent = Silence::new();
+    let pack = Uuid::new_v4();
+    let hit = silent.hit("gated-preview", pack, false);
+    silent.write(&hit, "1.000");
+    let hits = store.hit_service();
+    hits.lock().insert_hit(hit);
+    let (probing, mut entered) = mpsc::unbounded_channel();
+    let (release, resume) = blocking_channel::channel();
+    let resume = Arc::new(Mutex::new(Some(resume)));
+    let mut games = GameService::new(hits.clone());
+    Arc::get_mut(&mut games.audio).unwrap().source = Some(Box::new(move |_, file| {
+        let resume = resume.clone();
+        let probing = probing.clone();
+        Box::new(ReadHook {
+            file,
+            before_first_read: Some(move || {
+                let resume = resume.lock().take();
+                if let Some(resume) = resume {
+                    probing.send(()).unwrap();
+                    resume.recv_timeout(WATCHDOG * 3).unwrap();
+                }
+                Ok(())
+            }),
+        })
+    }));
+    store.data.lock().game_service = Some(Arc::new(games));
+    let room: Value = client.post("/api/games")
+        .json(&json!({"mode": "Local", "player_name": "Host", "settings": {"packs": [pack], "hit_duration": 1, "goal": 1}}))
+        .dispatch().await.into_json().await.unwrap();
+    let room_url = format!("/api/games/{}", room["id"].as_str().unwrap());
+    let check_url = format!("{room_url}/pack-readiness");
+    let request = tokio::spawn({
+        let client = client.clone();
+        let check_url = check_url.clone();
+        async move {
+            client
+                .post(check_url)
+                .json(&json!({}))
+                .dispatch()
+                .await
+                .status()
+        }
+    });
+    timeout(WATCHDOG, entered.recv())
+        .await
+        .unwrap()
+        .expect("preview entered cold audio read");
+    let outcome = timeout(WATCHDOG, async {
+        let duplicate = client
+            .post(&check_url)
+            .json(&json!({}))
+            .dispatch()
+            .await
+            .status();
+        let join = client
+            .patch(format!("{room_url}/join/NewPlayer"))
+            .dispatch()
+            .await
+            .status();
+        let catalog_free = tokio::task::spawn_blocking(move || hits.lock().get_hits().len())
+            .await
+            .unwrap();
+        (duplicate, join, catalog_free)
+    })
+    .await;
+    release.send(()).unwrap();
+    assert_eq!(request.await.unwrap(), Status::Conflict);
+    assert_eq!(
+        outcome.expect("scan blocked the room or catalog"),
+        (Status::Conflict, Status::Ok, 1)
+    );
+    let result: Value = client
+        .post(check_url)
+        .json(&json!({}))
+        .dispatch()
+        .await
+        .into_json()
+        .await
+        .unwrap();
+    assert_eq!(
+        result,
+        json!({"playable": 1, "required": 4, "hit_duration": 1, "player_count": 2})
+    );
+}
+
+#[rocket::async_test]
 async fn start_selects_only_trimmed_audio_meeting_game_duration() {
     let silent = Silence::new();
     let pack = Uuid::new_v4();
