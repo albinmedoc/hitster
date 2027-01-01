@@ -311,6 +311,8 @@ pub struct GameEvent {
     #[serde(skip)]
     pub event: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub room_closed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub players: Option<Vec<PlayerPayload>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state: Option<GameState>,
@@ -331,6 +333,7 @@ impl Default for GameEvent {
         Self {
             game_id: "".into(),
             event: "".into(),
+            room_closed: None,
             players: None,
             state: None,
             clip_id: None,

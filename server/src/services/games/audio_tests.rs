@@ -1908,6 +1908,7 @@ async fn room_event_stream_closes_when_its_id_is_reused_by_solo() {
         .unwrap()
         .unwrap();
     assert!(final_data.starts_with("data:"));
+    assert!(final_data.contains("\"room_closed\":true"));
     assert!(!final_data.contains("Private solo owner"));
     let next_event = timeout(WATCHDOG, async {
         // Rocket can interleave keepalive comments between events.

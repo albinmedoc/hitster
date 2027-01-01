@@ -494,6 +494,10 @@ export default function Game() {
 
         listen("leave", (e) => {
             const ge = GameEvent.parse(JSON.parse(e.data))
+            if (ge.room_closed) {
+                navigate("/")
+                return
+            }
             const player = ge.players?.[0]
             if (!player) return
             EventManager.publish(Events.leftGame, {

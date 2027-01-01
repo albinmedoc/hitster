@@ -1513,6 +1513,16 @@ describe("Players dialog", () => {
         expect(dialog.getByRole("link", { name: "Older song" })).toBeVisible()
     })
 
+    it("returns to the lobby when the room closes even if earlier departures were missed", () => {
+        const room = runningRoom()
+        renderGame()
+        MockEventSource.instances[0].emit("leave", {
+            players: [room.players[1]],
+            room_closed: true,
+        })
+        expect(testState.navigate).toHaveBeenCalledWith("/")
+    })
+
     it("queues the end screen behind Players without stacking dialogs", async () => {
         const room = runningRoom()
         const actions = userEvent.setup()

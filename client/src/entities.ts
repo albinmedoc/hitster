@@ -161,6 +161,7 @@ export type PackReadiness = z.infer<typeof PackReadiness>
 
 export const GameEvent = z.object({
     state: z.optional(z.nativeEnum(GameState)),
+    room_closed: z.boolean().optional(),
     players: z.optional(z.array(Player)),
     hit: z.optional(Hit),
     clip_id: z.uuid().optional(),

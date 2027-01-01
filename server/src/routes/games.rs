@@ -499,6 +499,7 @@ pub async fn events(
                 if let Some(player) = instance.final_departure() {
                     yield Event::json(&GameEvent {
                         players: Some(vec![player]),
+                        room_closed: Some(true),
                         ..Default::default()
                     }).event("leave");
                     break;
