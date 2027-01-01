@@ -1650,7 +1650,7 @@ describe("Solo practice", () => {
         expect(
             screen.queryByRole("button", { name: "Yes" }),
         ).not.toBeInTheDocument()
-        pressShortcut("alt + shift + y")
+        await actions.keyboard("{Alt>}{Shift>}y{/Shift}{/Alt}")
         expect(testState.confirm).not.toHaveBeenCalled()
         await actions.click(screen.getByRole("button", { name: "Next track" }))
         expect(testState.confirm).toHaveBeenCalledExactlyOnceWith(
