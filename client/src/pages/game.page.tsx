@@ -1,12 +1,6 @@
 import { Helmet } from "@dr.pogodin/react-helmet"
 import EventManager from "@lomray/event-manager"
-import {
-    bindKeyCombo,
-    BrowserKeyComboEvent,
-    unbindKeyCombo,
-} from "@rwh/keystrokes"
 import deepcopy from "deep-copy"
-import { detect } from "detect-browser"
 import {
     useCallback,
     useEffect,
@@ -59,7 +53,7 @@ import { deriveGameRoomState, deriveGameRoundState } from "./game/game-state"
 import { HitPlayer } from "./game/hit-player"
 import LeaveGameQuestion from "./game/leave-game-question"
 import LocalClaimDisclosure from "./game/local-claim-disclosure"
-import PlayersModal, { type PlayerFocusRequest } from "./game/players-modal"
+import PlayersModal from "./game/players-modal"
 import ReplaceClipDialog from "./game/replace-clip-dialog"
 import RoundPanel from "./game/round-panel"
 import GameSettings from "./game/settings"
@@ -96,9 +90,6 @@ export default function Game() {
     const [replacementFor, setReplacementFor] = useImmer<string | null>(null)
     const [showPlayers, setShowPlayers] = useImmer(false)
     const playersButton = useRef<HTMLButtonElement>(null)
-    const playersOpener = useRef<HTMLElement | null>(null)
-    const [playerFocusRequest, setPlayerFocusRequest] =
-        useImmer<PlayerFocusRequest | null>(null)
     const [gameResult, setGameResult] = useImmer<GameEndedData | null>(null)
     const rematchRequest = useRef<{ dismissed: boolean } | null>(null)
     const [rematchPending, setRematchPending] = useImmer(false)
@@ -146,29 +137,8 @@ export default function Game() {
     const showGameEnd =
         gameResult !== null && !roomOverlayOpen && !otherModalShown
     const backgroundBlocked = roomOverlayOpen || showGameEnd || modalShown
-    const openPlayers = useCallback(
-        (opener: Element | null) => {
-            if (showPlayers) return
-            playersOpener.current =
-                opener instanceof HTMLElement ? opener : playersButton.current
-            setShowPlayers(true)
-        },
-        [showPlayers, setShowPlayers],
-    )
-    const focusPlayerStats = useCallback(
-        (playerId: string) => {
-            openPlayers(document.activeElement)
-            setPlayerFocusRequest({ playerId })
-        },
-        [openPlayers, setPlayerFocusRequest],
-    )
-
     const restorePlayersFocus = useCallback(() => {
-        const opener = playersOpener.current
-        playersOpener.current = null
         // The overlay's focus scope has released; don't disturb a new owner.
-        if (document.activeElement !== document.body) return
-        if (opener?.isConnected) opener.focus()
         if (document.activeElement === document.body)
             playersButton.current?.focus()
     }, [])
@@ -307,12 +277,6 @@ export default function Game() {
             reportActionError,
         )
     }
-
-    const canStartOrStopGame = useCallback((): boolean => {
-        return game.state === GameState.Open
-            ? roomState.canStart && !rematchPending
-            : roomState.canStop
-    }, [game.state, rematchPending, roomState.canStart, roomState.canStop])
 
     useEffect(() => {
         const eventSource = new EventSource(`/api/games/${game.id}/events`)
@@ -471,6 +435,7 @@ export default function Game() {
                     // The Open payload resets the lobby roster. Preserve the active
                     // scores, using the winner's payload for their final move.
                     const finalGame = deepcopy(g)
+                    if (g.mode === GameMode.Solo) finalGame.hit = ge.hit ?? null
                     const winner = ge.winner ?? null
                     if (winner)
                         finalGame.players = finalGame.players.map((p) =>
@@ -529,6 +494,10 @@ export default function Game() {
 
         listen("leave", (e) => {
             const ge = GameEvent.parse(JSON.parse(e.data))
+            if (ge.room_closed) {
+                navigate("/")
+                return
+            }
             const player = ge.players?.[0]
             if (!player) return
             EventManager.publish(Events.leftGame, {
@@ -650,74 +619,6 @@ export default function Game() {
         if (!reconnecting) recoveringRef.current = false
     }, [reconnecting, recoveryCount])
 
-    // register keystrokes
-    useEffect(() => {
-        const handleJoinGame = {
-            onPressed: (e: BrowserKeyComboEvent) => {
-                e.finalKeyEvent.preventDefault()
-                void joinOrLeaveGame()
-            },
-        }
-        const handleLeaveGame = {
-            onPressed: (e: BrowserKeyComboEvent) => {
-                e.finalKeyEvent.preventDefault()
-                void joinOrLeaveGame()
-            },
-        }
-        const handleStartOrStopGame = {
-            onPressed: (e: BrowserKeyComboEvent) => {
-                e.finalKeyEvent.preventDefault()
-                if (canStartOrStopGame()) startOrStopGame()
-            },
-        }
-        const handleShowSettings = {
-            onPressed: (e: BrowserKeyComboEvent) => {
-                e.finalKeyEvent.preventDefault()
-                if (roomState.isCreator) setShowSettings(true)
-            },
-        }
-        const handleSkipHit = {
-            onPressed: (e: BrowserKeyComboEvent) => {
-                e.finalKeyEvent.preventDefault()
-                if (canSkip()) skipHit()
-            },
-        }
-
-        if (!backgroundBlocked && !reconnecting) {
-            if (game.players.some((p) => p.id === user?.id))
-                bindKeyCombo("alt + shift + q", handleLeaveGame)
-            else if (roomState.canJoin)
-                bindKeyCombo("alt + shift + j", handleJoinGame)
-
-            bindKeyCombo("alt + shift + s", handleStartOrStopGame)
-            bindKeyCombo("alt + shift + i", handleSkipHit)
-            if (roomState.isCreator)
-                bindKeyCombo("alt + shift + e", handleShowSettings)
-        }
-
-        return () => {
-            unbindKeyCombo("alt + shift + j", handleJoinGame)
-            unbindKeyCombo("alt + shift + q", handleLeaveGame)
-            unbindKeyCombo("alt + shift + e", handleShowSettings)
-            unbindKeyCombo("alt + shift + s", handleStartOrStopGame)
-            unbindKeyCombo("alt + shift + i", handleSkipHit)
-        }
-    }, [
-        canSkip,
-        canStartOrStopGame,
-        game.state,
-        game.players,
-        joinOrLeaveGame,
-        backgroundBlocked,
-        reconnecting,
-        roomState.canJoin,
-        roomState.isCreator,
-        setShowSettings,
-        skipHit,
-        startOrStopGame,
-        user,
-    ])
-
     const round = deriveGameRoundState(game, user?.id)
     const { turnPlayer } = round
     const confirmer = game.players.find(
@@ -764,9 +665,12 @@ export default function Game() {
         else if (action === PlayerState.Intercepting)
             nextAction = t("roundNextIntercept")
         else if (action === PlayerState.Confirming)
-            nextAction = t("roundNextConfirm", {
-                player: turnPlayer?.name ?? t("noone"),
-            })
+            nextAction =
+                game.mode === GameMode.Solo
+                    ? t("soloNextTrackHint")
+                    : t("roundNextConfirm", {
+                          player: turnPlayer?.name ?? t("noone"),
+                      })
     }
 
     return (
@@ -813,7 +717,7 @@ export default function Game() {
                             reconnecting={reconnecting}
                             showPlayers={showPlayers}
                             playersButtonRef={playersButton}
-                            onOpenPlayers={openPlayers}
+                            onOpenPlayers={() => setShowPlayers(true)}
                             onJoinOrLeave={() => void joinOrLeaveGame()}
                             onStartOrStop={() => void startOrStopGame()}
                             onOpenSettings={() => {
@@ -831,12 +735,8 @@ export default function Game() {
                             currentUserId={user?.id ?? null}
                             isCreator={roomState.isCreator}
                             hasActiveTurn={game.state !== GameState.Open}
-                            focusRequest={playerFocusRequest}
                             onExit={restorePlayersFocus}
-                            onHide={() => {
-                                setShowPlayers(false)
-                                setPlayerFocusRequest(null)
-                            }}
+                            onHide={() => setShowPlayers(false)}
                             onKick={(playerId) => {
                                 if (mutationsAllowed())
                                     void gameService.kickPlayer(
@@ -978,7 +878,6 @@ export default function Game() {
                                             ? 0
                                             : game.hit_duration
                                     }
-                                    shortcut={t("playOrStopHitShortcut")}
                                     playbackBlocked={reconnecting}
                                     canStartPlayback={mutationsAllowed}
                                     hit={game.hit}
@@ -1030,8 +929,6 @@ export default function Game() {
                                 mutationsDisabled={reconnecting}
                                 mutationsAllowed={mutationsAllowed}
                                 trackMutation={trackMutation}
-                                playersModalOpen={showPlayers}
-                                onReadPlayerStats={focusPlayerStats}
                                 onActionError={reportActionError}
                             />
                         }
@@ -1063,16 +960,6 @@ export default function Game() {
                                 <Button
                                     variant="secondary"
                                     disabled={reconnecting || !canSkip()}
-                                    aria-keyshortcuts={
-                                        canSkip() ? t("skipHitShortcut") : ""
-                                    }
-                                    aria-label={
-                                        detect()?.name === "firefox"
-                                            ? canSkip()
-                                                ? `${t("skipHitShortcut")} ${t("skipHit")}`
-                                                : ""
-                                            : ""
-                                    }
                                     onClick={skipHit}
                                 >
                                     {canSkip()

@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next"
 import { Button } from "../../components/ui/controls"
 import { Dialog } from "../../components/ui/overlays"
 import { useContext } from "../../context"
-import type { Game, Player } from "../../entities"
+import { GameMode, type Game, type Player } from "../../entities"
 
 export default function GameEndScreen({
     game,
@@ -65,6 +65,15 @@ export default function GameEndScreen({
                       ? t("otherWins", { player: winner.name })
                       : t("nooneWins")}
             </h3>
+            {game.mode === GameMode.Solo && game.hit && (
+                <p className="tw:wrap-anywhere">
+                    {t("soloFinalTrack", {
+                        title: game.hit.title,
+                        artist: game.hit.artist,
+                        year: game.hit.year,
+                    })}
+                </p>
+            )}
             <div className="tw:overflow-x-auto tw:rounded-control tw:border tw:border-solid tw:border-line">
                 <table className="tw:w-full tw:text-start tw:text-sm tw:[&_th]:px-3 tw:[&_td]:px-3 tw:[&_th]:py-2 tw:[&_td]:py-2 tw:[&_th]:wrap-anywhere">
                     <caption className="tw:caption-top! tw:px-3 tw:py-2! tw:font-semibold tw:text-muted!">

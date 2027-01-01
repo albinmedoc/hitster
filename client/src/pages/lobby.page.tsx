@@ -1,14 +1,13 @@
 import { Helmet } from "@dr.pogodin/react-helmet"
 import EventManager from "@lomray/event-manager"
-import {
-    bindKeyCombo,
-    BrowserKeyComboEvent,
-    unbindKeyCombo,
-} from "@rwh/keystrokes"
-import { detect } from "detect-browser"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { BsMusicNoteList, BsPeople, BsPlusLg } from "react-icons/bs"
+import {
+    BsHeadphones,
+    BsMusicNoteList,
+    BsPeople,
+    BsPlusLg,
+} from "react-icons/bs"
 import { Link, useLoaderData, useNavigate } from "react-router"
 import EmptyState from "../components/empty-state"
 import PageHeader from "../components/page-header"
@@ -26,7 +25,6 @@ import {
     JoinedGameData,
 } from "../events"
 import FA from "../focus-anchor"
-import { useModalShown } from "../hooks"
 import PlayerNameModal from "../modals/player-name"
 import GameService from "../services/games.service"
 import { removeGame } from "./lobby-state"
@@ -98,9 +96,6 @@ export function LobbyView({
     const createButton = useRef<HTMLButtonElement>(null)
     const modePickerOpener = useRef<HTMLButtonElement | null>(null)
     const pendingMode = useRef<GameMode | null>(null)
-    const modalShown = useModalShown(
-        dialog === "mode" ? ".create-game-modal" : undefined,
-    )
     const askingForName = dialog !== null && dialog !== "mode"
 
     const restorePickerOpener = () => {
@@ -129,37 +124,6 @@ export function LobbyView({
         setDialog("mode")
     }
 
-    useEffect(() => {
-        if (!canCreate || modalShown || askingForName) return
-
-        const bindings = (
-            [
-                ["alt + shift + u", GameMode.Public],
-                ["alt + shift + r", GameMode.Private],
-                ["alt + shift + l", GameMode.Local],
-            ] as const
-        ).map(
-            ([combo, mode]) =>
-                [
-                    combo,
-                    {
-                        onPressed: (event: BrowserKeyComboEvent) => {
-                            if (pendingMode.current !== null) return
-                            event.finalKeyEvent.preventDefault()
-                            if (dialog === "mode") chooseFromPicker(mode)
-                            else setDialog((current) => current ?? mode)
-                        },
-                    },
-                ] as const,
-        )
-
-        bindings.forEach(([combo, handler]) => bindKeyCombo(combo, handler))
-        return () =>
-            bindings.forEach(([combo, handler]) =>
-                unbindKeyCombo(combo, handler),
-            )
-    }, [askingForName, canCreate, dialog, modalShown])
-
     return (
         <PageShell>
             <FA>
@@ -168,17 +132,26 @@ export function LobbyView({
                     title={t("lobbyHeading")}
                     description={t("lobbyDescription")}
                     actions={
-                        <Button
-                            ref={createButton}
-                            className="tw:w-full tw:sm:w-auto"
-                            disabled={!canCreate}
-                            onClick={(event) =>
-                                openModePicker(event.currentTarget)
-                            }
-                        >
-                            <BsPlusLg aria-hidden="true" />
-                            {t("createNewGame")}
-                        </Button>
+                        <div className="tw:grid tw:gap-2 tw:sm:flex tw:sm:flex-wrap">
+                            <Button
+                                ref={createButton}
+                                disabled={!canCreate}
+                                onClick={(event) =>
+                                    openModePicker(event.currentTarget)
+                                }
+                            >
+                                <BsPlusLg aria-hidden="true" />
+                                {t("createNewGame")}
+                            </Button>
+                            <Button
+                                variant="secondary"
+                                disabled={!canCreate}
+                                onClick={() => setDialog(GameMode.Solo)}
+                            >
+                                <BsHeadphones aria-hidden="true" />
+                                {t("soloGame")}
+                            </Button>
+                        </div>
                     }
                 />
             </FA>
@@ -240,42 +213,33 @@ export function LobbyView({
                 title={t("chooseGame")}
                 description={t("chooseGameDescription")}
                 closeLabel={t("close")}
-                className="create-game-modal"
                 restoreFocus={false}
                 onClose={() => setDialog(null)}
                 onExit={onPickerExit}
             >
-                <div id="create-game-modal" className="tw:grid tw:gap-2">
+                <div className="tw:grid tw:gap-2">
                     {[
                         {
                             mode: GameMode.Public,
                             title: t("publicGame"),
                             description: t("publicGameDescription"),
-                            shortcut: t("publicGameShortcut"),
                         },
                         {
                             mode: GameMode.Private,
                             title: t("privateGame"),
                             description: t("privateGameDescription"),
-                            shortcut: t("privateGameShortcut"),
                         },
                         {
                             mode: GameMode.Local,
                             title: t("localGame"),
                             description: t("localGameDescription"),
-                            shortcut: t("localGameShortcut"),
                         },
                     ].map((option) => (
                         <Button
                             key={option.mode}
                             variant="secondary"
                             className="tw:w-full tw:justify-between tw:px-4 tw:py-3 tw:text-left"
-                            aria-keyshortcuts={option.shortcut}
-                            aria-label={
-                                detect()?.name === "firefox"
-                                    ? `${option.shortcut} ${option.title}`
-                                    : option.title
-                            }
+                            aria-label={option.title}
                             onClick={() => chooseFromPicker(option.mode)}
                         >
                             <span className="tw:grid tw:gap-1">
@@ -296,8 +260,14 @@ export function LobbyView({
             </Dialog>
             {askingForName && (
                 <PlayerNameModal
-                    title={t("createNewGame")}
-                    action={t("createNewGame")}
+                    title={t(
+                        dialog === GameMode.Solo ? "soloGame" : "createNewGame",
+                    )}
+                    action={t(
+                        dialog === GameMode.Solo
+                            ? "startPractice"
+                            : "createNewGame",
+                    )}
                     onHide={() => setDialog(null)}
                     onExit={restorePickerOpener}
                     onSubmit={(name) => onCreateGame(dialog, name)}

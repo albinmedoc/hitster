@@ -94,6 +94,7 @@ export enum GameMode {
     Public = "Public",
     Private = "Private",
     Local = "Local",
+    Solo = "Solo",
 }
 
 export enum PlayerState {
@@ -149,8 +150,18 @@ export const GameSettings = z.object({
 
 export type GameSettings = z.infer<typeof GameSettings>
 
+export const PackReadiness = z.object({
+    playable: z.int().nonnegative(),
+    required: z.int().nonnegative(),
+    hit_duration: z.int().nonnegative(),
+    player_count: z.int().positive(),
+})
+
+export type PackReadiness = z.infer<typeof PackReadiness>
+
 export const GameEvent = z.object({
     state: z.optional(z.nativeEnum(GameState)),
+    room_closed: z.boolean().optional(),
     players: z.optional(z.array(Player)),
     hit: z.optional(Hit),
     clip_id: z.uuid().optional(),

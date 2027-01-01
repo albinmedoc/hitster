@@ -38,9 +38,7 @@ colorScheme: Color scheme
 confirmHeading: >-
     You now need to confirm if <0>{{player}}</0> guessed title and artist of the
     song correctly. Be fair!
-confirmNo: title and artist of the hit was guessed incorrectly
 confirmText: Did <0>{{player}}</0> guess artist and title correctly?
-confirmYes: title and artist of the hit was guessed correctly
 createFirstGame: Create the first game
 createHit: Create hit
 createNewGame: Create new game
@@ -121,7 +119,6 @@ gameSettingsHitDuration: How many seconds of a hit will every player hear when g
 gameSettingsHitGoal: How many hits do the players need to guess correctly in order to win?
 gameSettingsNotCreator: Only the creator can edit the game settings
 gameSettingsPacks: 'Check all the packs you want to use in this game:'
-gameSettingsShortcut: Alt+Shift+E
 gameSettingsStartTokens: How many tokens should every player get when starting a game?
 game_one: Game
 goal: Goal
@@ -162,9 +159,6 @@ invitationLink: Invitation link
 invitationQrCode: Invitation QR code
 invitePlayers: Invite players
 joinGame: Join game
-joinGameShortcut: Alt+Shift+J
-keyboardShortcut_one: Keyboard shortcut
-keyboardShortcut_other: Keyboard shortcuts
 kick: Kick
 kickPlayer: Kick {{player}}
 knownAs: You are currently known as {{username}}
@@ -174,7 +168,6 @@ lastModified: Last modified
 leaveGame: Leave game
 leaveGameConfirmationHint: You will be asked to confirm before leaving.
 leaveGameQuestion: Do you want to leave the game while it's still running?
-leaveGameShortcut: Alt+Shift+Q
 light: Light
 loading: Loading...
 loadingGames: Loading games…
@@ -182,7 +175,6 @@ lobbyDescription: Join an open room or start a fresh timeline challenge for your
 lobbyHeading: Find your next music night
 localGame: Local game
 localGameDescription: Pass one device around for an in-person music night.
-localGameShortcut: Alt+Shift+L
 login: Administrator login
 logout: Logout
 mainMenu: Main menu
@@ -201,7 +193,6 @@ manualAdvanced: >
             </ul>
         </li>
         <li>You can also pay 3 tokens during your turn to immediately add a random hit to your time line. Find the corresponding button within the game actions section.</li>
-        <li>You can browse the shortcuts page to get an overview over all the hidden key shortcuts across the entire game, which can make your life much easier. Said page can be found within the main menu.</li>
     </ul>
 manualAdvancedTitle: Advanced
 manualBasic: >
@@ -222,6 +213,8 @@ manualBasic: >
 manualBasicTitle: Basic
 message: Message
 mode: Mode
+moveSortCriterionDown: Move {{label}} down
+moveSortCriterionUp: Move {{label}} up
 musicPartyEyebrow: Music, memories, and friendly competition
 musicVolume: Music volume
 mysterySong: Mystery song
@@ -232,7 +225,6 @@ next: Next
 'no': 'No'
 noHitAvailable: No hit available
 noIssues: No issues reported.
-noShortcut: Alt+Shift+N
 noone: noone
 nooneWins: Noone won this game.
 notLoggedIn: Not logged in
@@ -269,11 +261,18 @@ ownedBy: >-
     owned by <0>Koninklijke Jumbo B.V.</0>.
 pack_one: Pack
 pack_other: Packs
+packReadinessAllPacks: If no packs are selected, all packs are used.
+packReadinessCheck: Check playable songs
+packReadinessError: Could not check local audio. Try again.
+packReadinessHint: Check these settings before saving. Only local audio counts, and Start checks it again.
+packReadinessLoading: Checking local audio…
+packReadinessLow: Select more packs or shorten the clip duration, then check again.
+packReadinessNoPacks: There are no song packs in the catalog.
+packReadinessResult_one: 'Unique songs with at least {{seconds}} s of local audio: {{playable}}. {{required}} needed for {{count}} player.'
+packReadinessResult_other: 'Unique songs with at least {{seconds}} s of local audio: {{playable}}. {{required}} needed for {{count}} players.'
 password: Password
 playAgain: Play again
 playHit: Play hit
-playOrStopHit: Play or stop hit
-playOrStopHitShortcut: Alt+Shift+H
 playbackOffset: Playback offset
 playbackFailed: Audio playback failed
 playbackLoading: Loading audio…
@@ -289,29 +288,20 @@ playbackReplacing: Replacing clip…
 playbackRetry: Retry playback
 playbackUnavailable: Waiting for the next song
 playerCardLabel: Player {{player}}
-playerStatsNotification: '{{player}}: {{hits}} hits, {{tokens}} tokens'
 playersButton: Players ({{total}})
 player_one: Player
 player_other: Players
 previous: Previous
 privateGame: Private game
 privateGameDescription: Share the room code with friends you want to invite.
-privateGameShortcut: Alt+Shift+R
 processing_one: '{{hits}} processing'
 processing_other: '{{hits}} processing'
 publicGame: Public game
 publicGameDescription: Anyone can discover and join this room.
-publicGameShortcut: Alt+Shift+U
 pullRequests: Pull requests
 randomPacksLabel: Select random packs
 rememberHits: Remember hits across games?
-reorderHintARIA: Select the items in focus mode to reorder
 reorderHintVisual: Drag and drop to reorder
-reorderInstructions: >-
-    Press space to start reordering the sorting criteria. While dragging, use
-    the up and down arrow keys to move the item up or down respectively. Press
-    space or enter again to drop the item in its new position, or press escape
-    to cancel.
 reportIssue: Report issue
 roomPlayerName: Your name
 roomPlayerNameHint: Choose the name other players will see in this room (up to {{max}} characters).
@@ -335,12 +325,6 @@ search: Search
 section: Abschnitt
 select: Select
 selectAll: Select all
-selectNextSlot: Select next slot
-selectNextSlotShortcut: Alt+Shift+Down arrow
-selectNoSlot: Select no slot
-selectNoSlotShortcut: Alt+Shift+Backspace
-selectPreviousSlot: Select previous slot
-selectPreviousSlotShortcut: Alt+Shift+Up arrow
 selectSlotFirst: Select a slot first
 selected: Selected
 settings: Settings
@@ -350,17 +334,18 @@ skip: Skip
 skipHit: Skip this hit by paying one token
 skipHitNoToken: You need to pay a token to skip a hit
 skipHitNotGuessing: Only the guessing player can skip a hit
-skipHitShortcut: Alt+Shift+I
+soloFinalTrack: 'Last track: {{title}} — {{artist}} ({{year}})'
+soloGame: Solo practice
+soloNextTrack: Next track
+soloNextTrackHint: Check the release year, then move on to the next track.
+soloTrackRevealed: Track revealed
 sortBy: Sort by
 sortDirection: Sort direction
-sortable: Sortable
 sourceCodeAvailableAt: Source Code available at <0>GitHub</0>
-speakPlayerInfo: Speak important information about player {{player}}
-speakPlayerInfoShortcut: Alt+Shift+{{player}}
 startGame: Start game
 startGameNotEnoughPlayers: At least two players must be part of a game
-startGameShortcut: Alt+Shift+S
 startPlaying: Start playing
+startPractice: Start practice
 startTokens: Start tokens
 startingGame: Starting game…
 state: State
@@ -371,10 +356,8 @@ statusPreparingText: >-
 statusProgressLabel: '{{downloaded}} out of {{all}} hits ready'
 statusTitle: Status
 stopGame: Stop game
-stopGameShortcut: Alt+Shift+S
 stopHit: Stop hit
 submitGuess: Submit guess
-submitGuessShortcut: Alt+Shift+Return
 submitIssue: Submit issue
 submitting: Submitting...
 timeline: Timeline
@@ -410,7 +393,6 @@ welcomeWinText: Build your timeline to the game goal before everyone else.
 welcomeWinTitle: First to the goal wins
 year: Year
 'yes': 'Yes'
-yesShortcut: Alt+Shift+Y
 youClaimedHit: >-
     You claimed a hit. This was <0>{{title}}</0> by <1>{{artist}}</1> from
     <2>{{year}}</2>.

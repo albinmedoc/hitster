@@ -25,6 +25,15 @@ function renderHeader(
 }
 
 describe("GameHeader", () => {
+    it("identifies a solo session without offering an invitation after a run", () => {
+        renderHeader({ mode: GameMode.Solo, state: GameState.Open })
+        expect(
+            screen.getByRole("heading", { name: "Solo practice" }),
+        ).toBeVisible()
+        expect(
+            screen.queryByRole("button", { name: "Invite players" }),
+        ).not.toBeInTheDocument()
+    })
     it.each([GameMode.Public, GameMode.Private])(
         "copies the canonical room link for a participant in an open %s game",
         async (mode) => {

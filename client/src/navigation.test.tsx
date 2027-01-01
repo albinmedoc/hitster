@@ -136,23 +136,15 @@ describe("Navigation", () => {
         },
     )
 
-    it("organizes shortcut help in a named table with column headers", async () => {
+    it("does not offer shortcut help in the main menu", async () => {
         const user = userEvent.setup()
         renderNavigation(makeUser(true))
-        const opener = screen.getByRole("button", { name: "Main menu" })
-        await user.click(opener)
-        await user.click(
-            screen.getByRole("button", { name: "Keyboard shortcuts" }),
-        )
+        await user.click(screen.getByRole("button", { name: "Main menu" }))
 
+        expect(screen.getByRole("dialog", { name: "Main menu" })).toBeVisible()
         expect(
-            await screen.findByRole("table", { name: "Keyboard shortcuts" }),
-        ).toBeVisible()
-        expect(
-            screen.getByRole("columnheader", { name: "Keyboard shortcut" }),
-        ).toBeVisible()
-        await user.keyboard("{Escape}")
-        await waitFor(() => expect(opener).toHaveFocus())
+            screen.queryByRole("button", { name: "Keyboard shortcuts" }),
+        ).not.toBeInTheDocument()
     })
 
     it("links to the fork's source, main changelog, and pull requests", async () => {

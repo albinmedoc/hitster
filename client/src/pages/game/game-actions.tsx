@@ -1,4 +1,3 @@
-import { detect } from "detect-browser"
 import type { Ref } from "react"
 import { useTranslation } from "react-i18next"
 import {
@@ -21,7 +20,7 @@ interface GameActionsProps {
     reconnecting?: boolean
     showPlayers: boolean
     playersButtonRef?: Ref<HTMLButtonElement>
-    onOpenPlayers: (opener: HTMLButtonElement) => void
+    onOpenPlayers: () => void
     onJoinOrLeave: () => void
     onStartOrStop: () => void
     onOpenSettings: () => void
@@ -46,12 +45,11 @@ export default function GameActions({
     const isOpen = state === GameState.Open
     const canStartOrStop =
         !reconnecting && (isOpen ? roomState.canStart : roomState.canStop)
-    const startStopShortcut = isOpen
-        ? t("startGameShortcut")
-        : t("stopGameShortcut")
     const startStopLabel = isOpen ? t("startGame") : t("stopGame")
     const startStopReason =
-        playerCount < 2 ? t("startGameNotEnoughPlayers") : null
+        mode !== GameMode.Solo && playerCount < 2
+            ? t("startGameNotEnoughPlayers")
+            : null
     const addPlayerReason = !isOpen ? t("addPlayerNotWaitingShort") : null
 
     return (
@@ -62,7 +60,7 @@ export default function GameActions({
                     variant="secondary"
                     aria-haspopup="dialog"
                     aria-expanded={showPlayers}
-                    onClick={(event) => onOpenPlayers(event.currentTarget)}
+                    onClick={onOpenPlayers}
                 >
                     <BsPerson aria-hidden="true" />
                     {t("playersButton", { total: playerCount })}
@@ -72,26 +70,18 @@ export default function GameActions({
                         variant="secondary"
                         onClick={onJoinOrLeave}
                         disabled={reconnecting}
-                        aria-keyshortcuts={
-                            reconnecting ? undefined : t("leaveGameShortcut")
-                        }
                     >
                         {t("leaveGame")}
                     </Button>
-                ) : (
+                ) : mode !== GameMode.Solo ? (
                     <Button
                         disabled={reconnecting || !roomState.canJoin}
                         onClick={onJoinOrLeave}
-                        aria-keyshortcuts={
-                            !reconnecting && roomState.canJoin
-                                ? t("joinGameShortcut")
-                                : undefined
-                        }
                     >
                         <BsBoxArrowInRight aria-hidden="true" />
                         {t("joinGame")}
                     </Button>
-                )}
+                ) : null}
 
                 {roomState.isCreator ? (
                     <div className="game-action-group">
@@ -99,14 +89,6 @@ export default function GameActions({
                             variant={isOpen ? "primary" : "danger"}
                             disabled={!canStartOrStop}
                             onClick={onStartOrStop}
-                            aria-keyshortcuts={
-                                canStartOrStop ? startStopShortcut : undefined
-                            }
-                            aria-label={
-                                detect()?.name === "firefox" && canStartOrStop
-                                    ? `${startStopShortcut} ${startStopLabel}`
-                                    : undefined
-                            }
                             aria-describedby={
                                 startStopReason
                                     ? "start-stop-requirement"
@@ -133,14 +115,6 @@ export default function GameActions({
                         variant="secondary"
                         aria-haspopup="dialog"
                         disabled={reconnecting}
-                        aria-keyshortcuts={
-                            reconnecting ? undefined : t("gameSettingsShortcut")
-                        }
-                        aria-label={
-                            detect()?.name === "firefox"
-                                ? `${t("gameSettingsShortcut")} ${t("gameSettings")}`
-                                : undefined
-                        }
                         onClick={onOpenSettings}
                     >
                         <BsGear aria-hidden="true" />

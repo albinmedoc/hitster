@@ -1,5 +1,5 @@
 import type { GameMode, GameSettings } from "../entities"
-import { ClipReplacement, Game, GamesResponse } from "../entities"
+import { ClipReplacement, Game, GamesResponse, PackReadiness } from "../entities"
 import fetchAuth from "../fetch"
 
 export default class GameService {
@@ -158,6 +158,22 @@ export default class GameService {
 
         if (res.status == 200) return
         throw { message: (await res.json()).message, status: res.status }
+    }
+
+    async packReadiness(
+        game_id: string,
+        settings: Pick<Required<GameSettings>, "packs" | "hit_duration" | "goal">,
+        signal: AbortSignal,
+    ): Promise<PackReadiness> {
+        const res = await fetch(`/api/games/${game_id}/pack-readiness`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(settings),
+            signal,
+        })
+        if (!res.ok) throw { status: res.status }
+        return PackReadiness.parse(await res.json())
     }
 
     async update(game_id: string, settings: GameSettings) {

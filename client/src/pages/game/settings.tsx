@@ -5,10 +5,12 @@ import { useTranslation } from "react-i18next"
 import { Button, Choice, Field, Input } from "../../components/ui/controls"
 import { Dialog } from "../../components/ui/overlays"
 import {
+    GameMode,
     GameSettings as GameSettingsEntity,
     GameState,
     type Game,
     type Pack,
+    type PackReadiness,
 } from "../../entities"
 import GameService from "../../services/games.service"
 import HitService from "../../services/hits.service"
@@ -27,6 +29,7 @@ export default function GameSettings({
     const [randomPacks, setRandomPacks] = useState(5)
     return show ? (
         <SettingsSession
+            key={game.id}
             {...{ game, editable, onHide, randomPacks, setRandomPacks }}
         />
     ) : null
@@ -52,13 +55,32 @@ function SettingsSession({
     const [goal, setGoal] = useState(String(game.goal))
     const [startTokens, setStartTokens] = useState(String(game.start_tokens))
     const [hitDuration, setHitDuration] = useState(String(game.hit_duration))
-    const [availablePacks, setAvailablePacks] = useState<Pack[]>([])
+    const [availablePacks, setAvailablePacks] = useState<Pack[]>()
     const [packs, setPacks] = useState(game.packs)
     const selectAllPacks = useRef<HTMLInputElement>(null)
-    const packIds = availablePacks.map(({ id }) => id)
+    const packIds = availablePacks?.map(({ id }) => id) ?? []
     const allSelected =
         packIds.length > 0 && packIds.every((id) => packs.includes(id))
     const someSelected = packIds.some((id) => packs.includes(id))
+    const readinessSettings = {
+        goal: Number(goal),
+        hit_duration: Number(hitDuration),
+        packs,
+    }
+    const readinessKey = JSON.stringify([
+        readinessSettings.goal,
+        readinessSettings.hit_duration,
+        packs.toSorted(),
+        game.players.map(({ id }) => id).toSorted(),
+    ])
+    const readiness = editable && game.state === GameState.Open && (
+        <PackReadinessCheck
+            key={readinessKey}
+            gameId={game.id}
+            mode={game.mode}
+            settings={readinessSettings}
+        />
+    )
 
     useEffect(() => {
         let closed = false
@@ -111,7 +133,7 @@ function SettingsSession({
             closeLabel={t("cancel")}
             size="lg"
             footer={
-                availablePacks.length > 0 ? (
+                availablePacks?.length ? (
                     <>
                         {saveError && (
                             <p
@@ -132,10 +154,15 @@ function SettingsSession({
                 ) : undefined
             }
         >
-            {availablePacks.length === 0 ? (
+            {!availablePacks ? (
                 <p role="status" className="tw:m-0! tw:text-muted">
                     {t("loading")}
                 </p>
+            ) : availablePacks.length === 0 ? (
+                <div className="tw:grid tw:gap-3">
+                    <p className="tw:m-0! tw:text-muted">{t("packReadinessNoPacks")}</p>
+                    {readiness}
+                </div>
             ) : (
                 <div className="tw:grid tw:gap-5">
                     <form
@@ -190,6 +217,12 @@ function SettingsSession({
                         <p className="tw:m-0! tw:text-sm tw:text-muted">
                             {t("gameSettingsPacks")}
                         </p>
+                        {readiness}
+                        {packs.length === 0 && (
+                            <p className="tw:m-0! tw:text-sm tw:text-muted">
+                                {t("packReadinessAllPacks")}
+                            </p>
+                        )}
                         <Choice
                             ref={selectAllPacks}
                             label={t("selectAll")}
@@ -282,5 +315,86 @@ function SettingsSession({
                 </div>
             )}
         </Dialog>
+    )
+}
+
+type ReadinessState =
+    | { kind: "idle" | "pending" | "error" }
+    | { kind: "ready"; result: PackReadiness }
+
+function PackReadinessCheck({
+    gameId,
+    mode,
+    settings,
+}: {
+    gameId: string
+    mode: GameMode
+    settings: { goal: number; hit_duration: number; packs: string[] }
+}) {
+    const { t } = useTranslation()
+    const [state, setState] = useState<ReadinessState>({ kind: "idle" })
+    const pending = useRef<AbortController | null>(null)
+    useEffect(() => () => pending.current?.abort(), [])
+    const valid = [settings.goal, settings.hit_duration].every(
+        (value) => Number.isInteger(value) && value >= 1 && value <= 255,
+    )
+
+    async function check() {
+        if (!valid || pending.current) return
+        const controller = new AbortController()
+        pending.current = controller
+        setState({ kind: "pending" })
+        try {
+            const result = await new GameService().packReadiness(
+                gameId,
+                settings,
+                controller.signal,
+            )
+            if (!controller.signal.aborted) setState({ kind: "ready", result })
+        } catch {
+            if (!controller.signal.aborted) setState({ kind: "error" })
+        } finally {
+            pending.current = null
+        }
+    }
+
+    return (
+        <div className="tw:grid tw:min-w-0 tw:gap-2 tw:rounded-control tw:border tw:border-solid tw:border-line tw:p-3">
+            <p className="tw:m-0! tw:text-sm tw:text-muted">
+                {t("packReadinessHint")}
+            </p>
+            <Button
+                className="tw:justify-self-start"
+                variant="secondary"
+                disabled={!valid || state.kind === "pending"}
+                onClick={check}
+            >
+                {t("packReadinessCheck")}
+            </Button>
+            <div role="status" aria-atomic="true" className="tw:grid tw:gap-1 tw:text-sm">
+                {state.kind === "pending" && t("packReadinessLoading")}
+                {state.kind === "error" && t("packReadinessError")}
+                {state.kind === "ready" && (
+                    <>
+                        <p className="tw:m-0!">
+                            {t("packReadinessResult", {
+                                count: state.result.player_count,
+                                playable: state.result.playable,
+                                required: state.result.required,
+                                seconds: state.result.hit_duration,
+                            })}
+                        </p>
+                        {state.result.playable < state.result.required && (
+                            <p className="tw:m-0! tw:font-semibold">
+                                {t("packReadinessLow")}
+                            </p>
+                        )}
+                        {mode !== GameMode.Solo && state.result.player_count < 2 && (
+                            <p className="tw:m-0!">{t("startGameNotEnoughPlayers")}</p>
+                        )}
+                    </>
+                )}
+            </div>
+        </div>
     )
 }

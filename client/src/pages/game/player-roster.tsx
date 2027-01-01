@@ -37,9 +37,7 @@ export default function PlayerRoster({
             {players.map((player) => (
                 <article
                     key={player.id}
-                    className="player-card tw:ui-focus"
-                    tabIndex={-1}
-                    data-player-id={player.id}
+                    className="player-card"
                     aria-label={t("playerCardLabel", {
                         player: player.name,
                     })}

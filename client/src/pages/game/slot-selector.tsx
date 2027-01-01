@@ -1,20 +1,12 @@
 import EventManager from "@lomray/event-manager"
-import {
-    bindKeyCombo,
-    BrowserKeyComboEvent,
-    unbindKeyCombo,
-} from "@rwh/keystrokes"
-import { detect } from "detect-browser"
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import React, { useCallback, useMemo, useRef, useState } from "react"
 import { Trans, useTranslation } from "react-i18next"
 import { Button, Choice } from "../../components/ui/controls"
 import type { Game, Slot } from "../../entities"
-import { GameMode, GameState, PlayerState } from "../../entities"
-import { Events, NotificationData, SlotSelectedData } from "../../events"
-import { useModalShown } from "../../hooks"
+import { GameMode, PlayerState } from "../../entities"
+import { Events, SlotSelectedData } from "../../events"
 import GameService from "../../services/games.service"
 import type { GameRoundState } from "./game-state"
-import { playersModalSelector } from "./players-modal"
 import TimelineSlotCard from "./timeline-slot-card"
 
 export default function SlotSelector({
@@ -24,8 +16,6 @@ export default function SlotSelector({
     mutationsDisabled = false,
     mutationsAllowed,
     trackMutation,
-    playersModalOpen = false,
-    onReadPlayerStats,
     onActionError,
 }: {
     game: Game
@@ -34,19 +24,12 @@ export default function SlotSelector({
     mutationsDisabled?: boolean
     mutationsAllowed?: () => boolean
     trackMutation?: (request: () => Promise<void>) => Promise<void>
-    playersModalOpen?: boolean
-    onReadPlayerStats?: (playerId: string) => void
     onActionError?: (error: unknown) => void
 }) {
     const { action, actionPlayer, turnPlayer, canUseTimeline } = round
-    const modalShown = useModalShown()
-    const otherModalShown = useModalShown(playersModalSelector)
-    const canUseShortcuts = !backgroundBlocked && !modalShown
-    const canMakeMove = canUseShortcuts && !mutationsDisabled
-    const canReadPlayerStats =
-        game.state !== GameState.Open &&
-        (canUseShortcuts || (playersModalOpen && !otherModalShown))
-    const [selectedKeySlot, setSelectedKeySlot] = useState("0")
+    const solo = game.mode === GameMode.Solo
+    const canMakeMove = !backgroundBlocked && !mutationsDisabled
+    const [selectedSlotId, setSelectedSlotId] = useState("0")
     const { t } = useTranslation()
     const guessSent = useRef(false)
     const [guessSubmitted, setGuessSubmitted] = useState(false)
@@ -60,8 +43,8 @@ export default function SlotSelector({
         [game.players],
     )
     const selectedSlot =
-        selectedKeySlot !== "0" && !guessedSlotIds.has(selectedKeySlot)
-            ? selectedKeySlot
+        selectedSlotId !== "0" && !guessedSlotIds.has(selectedSlotId)
+            ? selectedSlotId
             : "0"
 
     const confirm = useCallback(
@@ -69,7 +52,8 @@ export default function SlotSelector({
             if (
                 !canMakeMove ||
                 mutationsAllowed?.() === false ||
-                action !== PlayerState.Confirming
+                action !== PlayerState.Confirming ||
+                (solo && confirm)
             )
                 return
             try {
@@ -86,6 +70,7 @@ export default function SlotSelector({
             game.id,
             mutationsAllowed,
             onActionError,
+            solo,
             trackMutation,
         ],
     )
@@ -118,7 +103,7 @@ export default function SlotSelector({
                     game.clip_id ?? undefined,
                 )
             await (trackMutation ? trackMutation(request) : request())
-            setSelectedKeySlot("0")
+            setSelectedSlotId("0")
         } catch (error) {
             guessSent.current = false
             setGuessSubmitted(false)
@@ -137,232 +122,6 @@ export default function SlotSelector({
         selectedSlot,
         mutationsAllowed,
         trackMutation,
-    ])
-
-    useEffect(() => {
-        const handlePreviousSlot = {
-            onPressed: (e: BrowserKeyComboEvent) => {
-                e.finalKeyEvent.preventDefault()
-                if (!canUseTimeline) return
-
-                let slot = "0"
-                const p = turnPlayer
-                if (!p || p.slots.length === 0) return
-
-                if (selectedKeySlot === "0" || selectedKeySlot === "1")
-                    slot = p.slots.length.toString()
-                else slot = (parseInt(selectedKeySlot, 10) - 1).toString()
-
-                const s = p.slots.find((s) => s.id === parseInt(slot, 10))
-                if (!s) return
-                const u = game.players.some((p) => p.guess?.id === s.id)
-
-                let text = ""
-
-                if (s.from_year === 0)
-                    text = t("beforeYear", {
-                        year: s.to_year,
-                    })
-                else if (s.to_year === 0)
-                    text = t("afterYear", {
-                        year: s.from_year,
-                    })
-                else
-                    text = t("betweenYears", {
-                        year1: s.from_year,
-                        year2: s.to_year,
-                    })
-
-                EventManager.publish(Events.notification, {
-                    toast: false,
-                    interruptTts: true,
-                    text: text,
-                } satisfies NotificationData)
-
-                EventManager.publish(Events.slotSelected, {
-                    unavailable: u,
-                    slot: s,
-                    from_year: p.slots[0].to_year,
-                    to_year: p.slots[p.slots.length - 1].from_year,
-                    slot_count: p.slots.length,
-                } satisfies SlotSelectedData)
-
-                setSelectedKeySlot(slot)
-            },
-        }
-
-        const handleNextSlot = {
-            onPressed: (e: BrowserKeyComboEvent) => {
-                e.finalKeyEvent.preventDefault()
-                if (!canUseTimeline) return
-
-                let slot = "0"
-                const p = turnPlayer
-                if (!p || p.slots.length === 0) return
-
-                if (
-                    selectedKeySlot === "0" ||
-                    selectedKeySlot === p.slots.length.toString()
-                )
-                    slot = "1"
-                else slot = (parseInt(selectedKeySlot, 10) + 1).toString()
-
-                const s = p.slots.find((s) => s.id === parseInt(slot, 10))
-                if (!s) return
-                const u = game.players.some((p) => p.guess?.id === s.id)
-
-                let text = ""
-
-                if (s.from_year === 0)
-                    text = t("beforeYear", {
-                        year: s.to_year,
-                    })
-                else if (s.to_year === 0)
-                    text = t("afterYear", {
-                        year: s.from_year,
-                    })
-                else
-                    text = t("betweenYears", {
-                        year1: s.from_year,
-                        year2: s.to_year,
-                    })
-
-                EventManager.publish(Events.notification, {
-                    toast: false,
-                    interruptTts: true,
-                    text: text,
-                } satisfies NotificationData)
-
-                EventManager.publish(Events.slotSelected, {
-                    unavailable: u,
-                    slot: s,
-                    from_year: p.slots[0].to_year,
-                    to_year: p.slots[p.slots.length - 1].from_year,
-                    slot_count: p.slots.length,
-                } satisfies SlotSelectedData)
-
-                setSelectedKeySlot(slot)
-            },
-        }
-
-        const handleResetSlot = {
-            onPressed: (e: BrowserKeyComboEvent) => {
-                e.finalKeyEvent.preventDefault()
-                if (!canUseTimeline) return
-
-                if (selectedKeySlot !== "0") {
-                    setSelectedKeySlot("0")
-
-                    const p = turnPlayer
-                    if (!p || p.slots.length === 0) return
-
-                    EventManager.publish(Events.slotSelected, {
-                        unavailable: true,
-                        slot: null,
-                        from_year: p.slots[0].to_year,
-                        to_year: p.slots[p.slots.length - 1].from_year,
-                        slot_count: p.slots.length,
-                    } satisfies SlotSelectedData)
-                }
-            },
-        }
-
-        const handleGuess = {
-            onPressed: (e: BrowserKeyComboEvent) => {
-                e.finalKeyEvent.preventDefault()
-                guess()
-            },
-        }
-
-        const handleConfirmYes = {
-            onPressed: (e: BrowserKeyComboEvent) => {
-                e.finalKeyEvent.preventDefault()
-
-                if (action !== PlayerState.Confirming) return
-
-                confirm(true)
-            },
-        }
-
-        const handleConfirmNo = {
-            onPressed: (e: BrowserKeyComboEvent) => {
-                e.finalKeyEvent.preventDefault()
-
-                if (action !== PlayerState.Confirming) return
-
-                confirm(false)
-            },
-        }
-
-        const handleReadPlayerStats = Array.from({ length: 10 }, (_, i) => ({
-            onPressed: (e: BrowserKeyComboEvent) => {
-                e.finalKeyEvent.preventDefault()
-                if (!game.players[i]) {
-                    return
-                }
-
-                EventManager.publish(Events.notification, {
-                    toast: false,
-                    interruptTts: true,
-                    text: t("playerStatsNotification", {
-                        player: game.players[i].name,
-                        hits: game.players[i].hits.length,
-                        tokens: game.players[i].tokens,
-                    }),
-                } satisfies NotificationData)
-                onReadPlayerStats?.(game.players[i].id)
-            },
-        }))
-
-        if (canReadPlayerStats) {
-            for (let i = 0; i < 10; i++) {
-                bindKeyCombo(
-                    "alt + shift + @Digit" + (i !== 9 ? i + 1 : 0).toString(),
-                    handleReadPlayerStats[i],
-                )
-            }
-        }
-
-        if (canMakeMove) {
-            if (canUseTimeline) {
-                bindKeyCombo("alt + shift + ArrowUp", handlePreviousSlot)
-                bindKeyCombo("alt + shift + ArrowDown", handleNextSlot)
-                bindKeyCombo("alt + shift + Backspace", handleResetSlot)
-                bindKeyCombo("alt + shift + Enter", handleGuess)
-            }
-            if (action === PlayerState.Confirming) {
-                bindKeyCombo("alt + shift + y", handleConfirmYes)
-                bindKeyCombo("alt + shift + n", handleConfirmNo)
-            }
-        }
-
-        return () => {
-            unbindKeyCombo("alt + shift + ArrowUp", handlePreviousSlot)
-            unbindKeyCombo("alt + shift + ArrowDown", handleNextSlot)
-            unbindKeyCombo("alt + shift + Backspace", handleResetSlot)
-            unbindKeyCombo("alt + shift + Enter", handleGuess)
-            unbindKeyCombo("alt + shift + y", handleConfirmYes)
-            unbindKeyCombo("alt + shift + n", handleConfirmNo)
-
-            for (let i = 0; i < 10; i++) {
-                unbindKeyCombo(
-                    "alt + shift + @Digit" + (i !== 9 ? i + 1 : 0).toString(),
-                    handleReadPlayerStats[i],
-                )
-            }
-        }
-    }, [
-        canReadPlayerStats,
-        canMakeMove,
-        canUseTimeline,
-        action,
-        confirm,
-        game.players,
-        guess,
-        onReadPlayerStats,
-        selectedKeySlot,
-        t,
-        turnPlayer,
     ])
 
     if (action === PlayerState.Waiting) return null
@@ -398,6 +157,8 @@ export default function SlotSelector({
                             components={[<b />]}
                         />
                     )
+                ) : solo ? (
+                    t("soloTrackRevealed")
                 ) : (
                     <Trans
                         i18nKey="confirmHeading"
@@ -408,7 +169,15 @@ export default function SlotSelector({
                     />
                 )}
             </h3>
-            {action === PlayerState.Confirming ? (
+            {action === PlayerState.Confirming && solo ? (
+                <Button
+                    className="tw:min-h-12 tw:w-full tw:wrap-anywhere"
+                    disabled={mutationsDisabled}
+                    onClick={() => void confirm(false)}
+                >
+                    {t("soloNextTrack")}
+                </Button>
+            ) : action === PlayerState.Confirming ? (
                 <div className="round-action-bar round-action-bar--confirm">
                     <p className="timeline-panel__hint">
                         <Trans
@@ -424,12 +193,6 @@ export default function SlotSelector({
                         className="tw:min-h-12 tw:wrap-anywhere"
                         disabled={mutationsDisabled}
                         onClick={async () => await confirm(false)}
-                        aria-keyshortcuts={t("noShortcut")}
-                        aria-label={
-                            detect()?.name === "firefox"
-                                ? `${t("noShortcut")} ${t("no")}`
-                                : ""
-                        }
                     >
                         {t("no")}
                     </Button>
@@ -437,12 +200,6 @@ export default function SlotSelector({
                         className="tw:min-h-12 tw:wrap-anywhere"
                         disabled={mutationsDisabled}
                         onClick={async () => await confirm(true)}
-                        aria-keyshortcuts={t("yesShortcut")}
-                        aria-label={
-                            detect()?.name === "firefox"
-                                ? `${t("yesShortcut")} ${t("yes")}`
-                                : ""
-                        }
                     >
                         {t("yes")}
                     </Button>
@@ -467,7 +224,7 @@ export default function SlotSelector({
                                 disabled={mutationsDisabled}
                                 checked={selectedSlot === "0"}
                                 onChange={(e) => {
-                                    setSelectedKeySlot(e.target.value)
+                                    setSelectedSlotId(e.target.value)
 
                                     const p = turnPlayer
                                     if (!p || p.slots.length === 0) return
@@ -583,7 +340,7 @@ export default function SlotSelector({
                                                                 p.slots.length,
                                                         } satisfies SlotSelectedData,
                                                     )
-                                                    setSelectedKeySlot(
+                                                    setSelectedSlotId(
                                                         e.target.value,
                                                     )
                                                 }}
@@ -636,21 +393,6 @@ export default function SlotSelector({
                                 !canSubmitGuess
                             }
                             onClick={guess}
-                            aria-keyshortcuts={
-                                canSubmitGuess &&
-                                !mutationsDisabled &&
-                                !guessSubmitted
-                                    ? t("submitGuessShortcut")
-                                    : ""
-                            }
-                            aria-label={
-                                detect()?.name === "firefox" &&
-                                canSubmitGuess &&
-                                !mutationsDisabled &&
-                                !guessSubmitted
-                                    ? `${t("submitGuessShortcut")} ${t("submitGuess")}`
-                                    : ""
-                            }
                         >
                             {canSubmitGuess || guessSubmitted
                                 ? t("submitGuess")

@@ -1,5 +1,12 @@
 import EventManager from "@lomray/event-manager"
-import { act, render, screen, waitFor, within } from "@testing-library/react"
+import {
+    act,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+    within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
@@ -14,35 +21,18 @@ import { Events } from "../../events"
 import { deriveGameRoundState } from "./game-state"
 import SlotSelector from "./slot-selector"
 
-type TestKeyEvent = {
-    finalKeyEvent: { preventDefault: () => void }
-}
-
 const state = vi.hoisted(() => ({
     user: null as User | null,
-    modalShown: false,
-    bindings: new Map<string, { onPressed: (event: TestKeyEvent) => void }>(),
     guess: vi.fn(),
     confirm: vi.fn(),
 }))
 
-vi.mock("@rwh/keystrokes", () => ({
-    bindKeyCombo: (
-        combo: string,
-        handler: { onPressed: (event: TestKeyEvent) => void },
-    ) => state.bindings.set(combo, handler),
-    unbindKeyCombo: (combo: string) => state.bindings.delete(combo),
-}))
-vi.mock("../../hooks", () => ({
-    useModalShown: () => state.modalShown,
-}))
 vi.mock("../../services/games.service", () => ({
     default: class MockGameService {
         guess = state.guess
         confirm = state.confirm
     },
 }))
-vi.mock("detect-browser", () => ({ detect: () => ({ name: "chrome" }) }))
 
 const alexId = "00000000-0000-4000-8000-000000000001"
 const beaId = "00000000-0000-4000-8000-000000000002"
@@ -99,99 +89,47 @@ function user(id = alexId): User {
     }
 }
 
-function ViewerSlotSelector({ game }: { game: Game }) {
+function ViewerSlotSelector({
+    game,
+    backgroundBlocked,
+}: {
+    game: Game
+    backgroundBlocked?: boolean
+}) {
     return (
         <SlotSelector
             game={game}
+            backgroundBlocked={backgroundBlocked}
             round={deriveGameRoundState(game, state.user?.id)}
         />
     )
 }
 
-function press(combo: string) {
-    act(() => {
-        state.bindings.get(combo)?.onPressed({
-            finalKeyEvent: { preventDefault: vi.fn() },
-        })
-    })
-}
-
 beforeEach(() => {
     state.user = user()
-    state.modalShown = false
-    state.bindings.clear()
     state.guess.mockReset().mockResolvedValue(undefined)
     state.confirm.mockReset().mockResolvedValue(undefined)
     vi.spyOn(EventManager, "publish").mockClear()
 })
 
 describe("SlotSelector timeline", () => {
-    it("suspends timeline and player-stat shortcuts while an overlay is visible", () => {
-        const timelineShortcuts = [
-            "alt + shift + ArrowUp",
-            "alt + shift + ArrowDown",
-            "alt + shift + Backspace",
-            "alt + shift + Enter",
-        ]
-
-        const playerStatShortcuts = Array.from(
-            { length: 10 },
-            (_, i) => "alt + shift + @Digit" + (i !== 9 ? i + 1 : 0).toString(),
-        )
-        const guessingShortcuts = [...timelineShortcuts, ...playerStatShortcuts]
-        const currentGame = game()
-        const { rerender } = render(<ViewerSlotSelector game={currentGame} />)
-
-        expect([...state.bindings.keys()].sort()).toEqual(
-            [...guessingShortcuts].sort(),
-        )
-
-        state.modalShown = true
-        rerender(<ViewerSlotSelector game={currentGame} />)
-
-        expect(
-            timelineShortcuts.filter((shortcut) =>
-                state.bindings.has(shortcut),
-            ),
-        ).toEqual([])
-
-        expect(
-            playerStatShortcuts.filter((shortcut) =>
-                state.bindings.has(shortcut),
-            ),
-        ).toEqual([])
-
-        state.modalShown = false
-        rerender(<ViewerSlotSelector game={currentGame} />)
-
-        expect([...state.bindings.keys()].sort()).toEqual(
-            [...guessingShortcuts].sort(),
-        )
-    })
-
-    it("suspends confirmation shortcuts while an overlay is visible", () => {
+    it("blocks confirmation while a room overlay owns focus", async () => {
         const confirming = game({
             state: GameState.Confirming,
             players: [player({ state: PlayerState.Confirming })],
         })
-        const { rerender } = render(<ViewerSlotSelector game={confirming} />)
-
-        expect(state.bindings.has("alt + shift + Enter")).toBe(false)
-        expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument()
-        press("alt + shift + y")
-        expect(state.confirm).toHaveBeenCalledWith("party-room", true)
-        state.confirm.mockClear()
-
-        state.modalShown = true
-        rerender(<ViewerSlotSelector game={confirming} />)
-        press("alt + shift + y")
-        press("alt + shift + n")
+        const { rerender } = render(
+            <ViewerSlotSelector game={confirming} backgroundBlocked />,
+        )
+        fireEvent.click(screen.getByRole("button", { name: "Yes" }))
         expect(state.confirm).not.toHaveBeenCalled()
 
-        state.modalShown = false
         rerender(<ViewerSlotSelector game={confirming} />)
-        press("alt + shift + n")
-        expect(state.confirm).toHaveBeenCalledWith("party-room", false)
+        await userEvent.click(screen.getByRole("button", { name: "Yes" }))
+        expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
+            "party-room",
+            true,
+        )
     })
 
     it("keeps occupied slots disabled and identifies their player without relying on color", () => {
@@ -356,7 +294,7 @@ describe("SlotSelector timeline", () => {
         )
     })
 
-    it("allows an intercepting player to submit the shortcut opt-out", async () => {
+    it("allows an intercepting player to submit the default remote opt-out with Enter", async () => {
         const interceptor = player({
             id: beaId,
             name: "Bea",
@@ -378,7 +316,8 @@ describe("SlotSelector timeline", () => {
             />,
         )
 
-        press("alt + shift + Enter")
+        screen.getByRole("button", { name: "Submit guess" }).focus()
+        await userEvent.keyboard("{Enter}")
 
         await waitFor(() =>
             expect(state.guess).toHaveBeenCalledWith(
@@ -402,14 +341,17 @@ describe("SlotSelector timeline", () => {
             />,
         )
 
-        await userActions.click(screen.getByRole("button", { name: "No" }))
+        await userActions.keyboard("{Alt>}{Shift>}ny{/Shift}{/Alt}")
+        expect(state.confirm).not.toHaveBeenCalled()
+        screen.getByRole("button", { name: "No" }).focus()
+        await userActions.keyboard(" ")
         await userActions.click(screen.getByRole("button", { name: "Yes" }))
 
         expect(state.confirm).toHaveBeenNthCalledWith(1, "party-room", false)
         expect(state.confirm).toHaveBeenNthCalledWith(2, "party-room", true)
     })
 
-    it("ignores timeline selection and submit shortcuts for a waiting player", () => {
+    it("offers no timeline or submit control to a waiting player", () => {
         const waitingPlayer = player({
             id: beaId,
             name: "Bea",
@@ -424,9 +366,6 @@ describe("SlotSelector timeline", () => {
         state.user = user(beaId)
         render(<ViewerSlotSelector game={currentGame} />)
 
-        press("alt + shift + ArrowDown")
-        press("alt + shift + Enter")
-
         expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument()
         expect(EventManager.publish).not.toHaveBeenCalledWith(
             Events.slotSelected,
@@ -435,52 +374,42 @@ describe("SlotSelector timeline", () => {
         expect(state.guess).not.toHaveBeenCalled()
     })
 
-    it("preserves keyboard next, reset, and submit behavior and publications", async () => {
+    it("uses native radio arrow navigation and submits the selected slot with Enter", async () => {
         const currentGame = game()
+        const userActions = userEvent.setup()
         render(<ViewerSlotSelector game={currentGame} />)
 
-        press("alt + shift + ArrowDown")
-        expect(screen.getByRole("radio", { name: /before 1980/ })).toBeChecked()
+        await userActions.tab() // Focus the scrollable timeline.
+        await userActions.tab()
+        const first = screen.getByRole("radio", { name: /before 1980/ })
+        expect(first).toHaveFocus()
+        await userActions.keyboard(" ")
+        expect(first).toBeChecked()
+        await userActions.keyboard("{ArrowDown}")
+        const second = screen.getByRole("radio", {
+            name: /between 1980 and 2000/,
+        })
+        expect(second).toHaveFocus()
+        expect(second).toBeChecked()
+        expect(first).not.toBeChecked()
         expect(EventManager.publish).toHaveBeenCalledWith(Events.slotSelected, {
             unavailable: false,
-            slot: currentGame.players[0].slots[0],
+            slot: currentGame.players[0].slots[1],
             from_year: 1980,
             to_year: 2000,
             slot_count: 3,
         })
 
-        press("alt + shift + Backspace")
+        await userActions.tab()
         expect(
-            screen.getByRole("radio", { name: /before 1980/ }),
-        ).not.toBeChecked()
-        expect(EventManager.publish).toHaveBeenCalledWith(Events.slotSelected, {
-            unavailable: true,
-            slot: null,
-            from_year: 1980,
-            to_year: 2000,
-            slot_count: 3,
-        })
-
-        press("alt + shift + ArrowUp")
-        expect(screen.getByRole("radio", { name: /after 2000/ })).toBeChecked()
-        expect(EventManager.publish).toHaveBeenCalledWith(Events.slotSelected, {
-            unavailable: false,
-            slot: currentGame.players[0].slots[2],
-            from_year: 1980,
-            to_year: 2000,
-            slot_count: 3,
-        })
-
-        press("alt + shift + Backspace")
-        press("alt + shift + ArrowDown")
-        press("alt + shift + Enter")
-        await waitFor(() =>
-            expect(state.guess).toHaveBeenCalledWith(
-                "party-room",
-                1,
-                undefined,
-                undefined,
-            ),
+            screen.getByRole("button", { name: "Submit guess" }),
+        ).toHaveFocus()
+        await userActions.keyboard("{Enter}")
+        expect(state.guess).toHaveBeenCalledExactlyOnceWith(
+            "party-room",
+            2,
+            undefined,
+            undefined,
         )
     })
 
@@ -501,8 +430,5 @@ describe("SlotSelector timeline", () => {
             ),
         ).not.toThrow()
         expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument()
-        expect(() => press("alt + shift + ArrowDown")).not.toThrow()
-        expect(() => press("alt + shift + ArrowUp")).not.toThrow()
-        expect(() => press("alt + shift + Backspace")).not.toThrow()
     })
 })

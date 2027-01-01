@@ -40,6 +40,14 @@ pub struct GameSettingsPayload {
     pub packs: Option<Vec<Uuid>>,
 }
 
+#[derive(Serialize, JsonSchema)]
+pub struct PackReadinessPayload {
+    pub playable: usize,
+    pub required: usize,
+    pub hit_duration: u8,
+    pub player_count: usize,
+}
+
 /// options when creating a game
 
 #[derive(Deserialize, Serialize, JsonSchema, Clone, Eq, PartialEq, Debug)]
@@ -105,6 +113,8 @@ pub enum GameMode {
     Private,
     /// the game is private, only the creator can see and control the game
     Local,
+    /// unlisted practice for the owning session, with no other players
+    Solo,
 }
 
 #[derive(Clone, Eq, PartialEq, Debug)]
@@ -301,6 +311,8 @@ pub struct GameEvent {
     #[serde(skip)]
     pub event: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub room_closed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub players: Option<Vec<PlayerPayload>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state: Option<GameState>,
@@ -321,6 +333,7 @@ impl Default for GameEvent {
         Self {
             game_id: "".into(),
             event: "".into(),
+            room_closed: None,
             players: None,
             state: None,
             clip_id: None,

@@ -2,7 +2,6 @@ import {
     closestCenter,
     DndContext,
     DragEndEvent,
-    KeyboardSensor,
     PointerSensor,
     useSensor,
     useSensors,
@@ -10,7 +9,6 @@ import {
 import {
     arrayMove,
     SortableContext,
-    sortableKeyboardCoordinates,
     useSortable,
     verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
@@ -20,11 +18,18 @@ import EventManager from "@lomray/event-manager"
 import { toCamelCase, toPascalCase } from "js-convert-case"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { BsArrowDown, BsArrowUp } from "react-icons/bs"
 import { Link, useLoaderData, useSearchParams } from "react-router"
 import PageHeader from "../components/page-header"
 import PageShell from "../components/page-shell"
 import { buttonClass } from "../components/ui/button-class"
-import { Button, Choice, Field, Input } from "../components/ui/controls"
+import {
+    Button,
+    Choice,
+    Field,
+    IconButton,
+    Input,
+} from "../components/ui/controls"
 import { useContext } from "../context"
 import {
     HitQueryPart,
@@ -63,32 +68,51 @@ const SORT_BY_INDEX = [
     SortBy.Year,
 ]
 
-function SortableItem({ id, label }: { id: number; label: string }) {
+function SortableItem({
+    id,
+    label,
+    canMoveUp,
+    canMoveDown,
+    onMove,
+}: {
+    id: number
+    label: string
+    canMoveUp: boolean
+    canMoveDown: boolean
+    onMove: (offset: -1 | 1) => void
+}) {
     const { t } = useTranslation()
-    const {
-        attributes,
-        listeners,
-        setNodeRef,
-        transform,
-        transition,
-        isDragging,
-    } = useSortable({ id })
+    const { listeners, setNodeRef, transform, transition, isDragging } =
+        useSortable({ id })
 
     return (
         <li
             ref={setNodeRef}
             style={{ transform: CSS.Transform.toString(transform), transition }}
-            className={isDragging ? "tw:relative tw:z-10" : undefined}
+            className={`tw:flex tw:min-w-0 tw:items-center tw:gap-1 tw:rounded-control tw:border tw:border-line tw:bg-surface-raised${isDragging ? " tw:relative tw:z-10" : ""}`}
         >
-            <Button
-                {...attributes}
+            <span
                 {...listeners}
-                aria-roledescription={t("sortable")}
-                variant="secondary"
-                className="tw:w-full tw:touch-none tw:justify-start tw:text-left"
+                className="tw:flex tw:min-h-target tw:min-w-0 tw:flex-1 tw:cursor-grab tw:touch-none tw:items-center tw:gap-2 tw:px-2 tw:text-sm tw:font-semibold tw:wrap-anywhere"
             >
-                <span aria-hidden="true">⠿</span> {label}
-            </Button>
+                <span aria-hidden="true">⠿</span> <span>{label}</span>
+            </span>
+            <IconButton
+                aria-label={t("moveSortCriterionUp", { label })}
+                aria-disabled={!canMoveUp}
+                className="tw:shrink-0 tw:aria-disabled:cursor-not-allowed tw:aria-disabled:opacity-50"
+                onClick={() => canMoveUp && onMove(-1)}
+            >
+                <BsArrowUp aria-hidden="true" />
+            </IconButton>
+            <IconButton
+                aria-label={t("moveSortCriterionDown", { label })}
+                aria-disabled={!canMoveDown}
+                className="tw:shrink-0 tw:aria-disabled:cursor-not-allowed tw:aria-disabled:opacity-50"
+                onClick={() => canMoveDown && onMove(1)}
+            >
+                <BsArrowDown aria-hidden="true" />
+            </IconButton>
         </li>
     )
 }
@@ -114,12 +138,7 @@ export default function Browser() {
     const [dialog, setDialog] = useState<
         { kind: "filter" } | { kind: "hit"; id: string }
     >()
-    const sensors = useSensors(
-        useSensor(PointerSensor),
-        useSensor(KeyboardSensor, {
-            coordinateGetter: sortableKeyboardCoordinates,
-        }),
-    )
+    const sensors = useSensors(useSensor(PointerSensor))
     const updateSearchParams = useCallback(
         (
             update: (params: URLSearchParams) => void,
@@ -322,13 +341,9 @@ export default function Browser() {
         }
     }, [canReadIssues])
 
-    function updateSorting({ active, over }: DragEndEvent) {
-        if (!over || active.id === over.id) return
-        const reordered = arrayMove(
-            sortItems,
-            sortItems.indexOf(active.id as number),
-            sortItems.indexOf(over.id as number),
-        )
+    function moveSortCriterion(from: number, to: number) {
+        if (from === to || to < 0 || to >= sortItems.length) return
+        const reordered = arrayMove(sortItems, from, to)
         updateSearchParams((params) => {
             params.delete("sort_by")
             reordered.forEach((index) =>
@@ -336,6 +351,14 @@ export default function Browser() {
             )
             params.set("p", "1")
         })
+    }
+
+    function updateSorting({ active, over }: DragEndEvent) {
+        if (!over) return
+        moveSortCriterion(
+            sortItems.indexOf(active.id as number),
+            sortItems.indexOf(over.id as number),
+        )
     }
 
     async function exportHits() {
@@ -391,9 +414,6 @@ export default function Browser() {
                             <legend className="tw:mb-1! tw:text-sm! tw:font-semibold!">
                                 {t("sortBy")}
                             </legend>
-                            <span className="tw:sr-only">
-                                {t("reorderHintARIA")}
-                            </span>
                             <p
                                 aria-hidden="true"
                                 className="tw:mb-2! tw:text-sm tw:text-muted"
@@ -454,7 +474,7 @@ export default function Browser() {
                                             }),
                                     },
                                     screenReaderInstructions: {
-                                        draggable: t("reorderInstructions"),
+                                        draggable: "",
                                     },
                                 }}
                             >
@@ -463,11 +483,21 @@ export default function Browser() {
                                     strategy={verticalListSortingStrategy}
                                 >
                                     <ol className="tw:m-0! tw:grid tw:list-none tw:gap-1.5 tw:p-0!">
-                                        {sortItems.map((id) => (
+                                        {sortItems.map((id, index) => (
                                             <SortableItem
                                                 key={id}
                                                 id={id}
                                                 label={criterionLabel(id)}
+                                                canMoveUp={index > 0}
+                                                canMoveDown={
+                                                    index < sortItems.length - 1
+                                                }
+                                                onMove={(offset) =>
+                                                    moveSortCriterion(
+                                                        index,
+                                                        index + offset,
+                                                    )
+                                                }
                                             />
                                         ))}
                                     </ol>

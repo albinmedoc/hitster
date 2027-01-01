@@ -1,16 +1,9 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { GameMode, GameState } from "../../entities"
 import GameActions from "./game-actions"
 import type { GameRoomState } from "./game-state"
-
-const detectedBrowser = vi.hoisted(() => ({ name: "chrome" as string | null }))
-
-vi.mock("detect-browser", () => ({
-    detect: () =>
-        detectedBrowser.name === null ? null : { name: detectedBrowser.name },
-}))
 
 const baseRoomState: GameRoomState = {
     currentPlayerId: null,
@@ -47,16 +40,12 @@ function renderActions(
 }
 
 describe("GameActions", () => {
-    beforeEach(() => {
-        detectedBrowser.name = "chrome"
-    })
-
     it("offers join to an outsider in an open room", async () => {
         const props = renderActions(baseRoomState)
         const user = userEvent.setup()
 
         const join = screen.getByRole("button", { name: "Join game" })
-        expect(join).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+J")
+        expect(join).not.toHaveAttribute("aria-keyshortcuts")
         await user.click(join)
         expect(props.onJoinOrLeave).toHaveBeenCalledOnce()
         expect(screen.queryByRole("button", { name: "Start game" })).toBeNull()
@@ -80,10 +69,10 @@ describe("GameActions", () => {
 
         expect(
             screen.getByRole("button", { name: "Leave game" }),
-        ).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+Q")
+        ).not.toHaveAttribute("aria-keyshortcuts")
         expect(
             screen.getByRole("button", { name: "Stop game" }),
-        ).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+S")
+        ).not.toHaveAttribute("aria-keyshortcuts")
         expect(
             screen.getByText("You will be asked to confirm before leaving."),
         ).toBeInTheDocument()
@@ -293,53 +282,7 @@ describe("GameActions", () => {
         expect(onJoinOrLeave).not.toHaveBeenCalled()
     })
 
-    it("includes enabled start and settings shortcuts in Firefox accessible names", () => {
-        detectedBrowser.name = "firefox"
-        renderActions({
-            ...baseRoomState,
-            currentPlayerId: "host",
-            isParticipant: true,
-            isCreator: true,
-            canJoin: false,
-            canLeave: true,
-            canStart: true,
-        })
-
-        expect(
-            screen.getByRole("button", {
-                name: "Alt+Shift+S Start game",
-            }),
-        ).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+S")
-        expect(
-            screen.getByRole("button", {
-                name: "Alt+Shift+E Game settings",
-            }),
-        ).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+E")
-    })
-
-    it("includes the enabled stop shortcut in the Firefox accessible name", () => {
-        detectedBrowser.name = "firefox"
-        renderActions(
-            {
-                ...baseRoomState,
-                currentPlayerId: "host",
-                isParticipant: true,
-                isCreator: true,
-                canJoin: false,
-                canLeave: true,
-                canStop: true,
-            },
-            { state: GameState.Guessing },
-        )
-
-        expect(
-            screen.getByRole("button", {
-                name: "Alt+Shift+S Stop game",
-            }),
-        ).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+S")
-    })
-
-    it("keeps concise accessible names outside Firefox", () => {
+    it("exposes plain accessible names for the start and settings controls", () => {
         renderActions({
             ...baseRoomState,
             currentPlayerId: "host",
@@ -352,9 +295,9 @@ describe("GameActions", () => {
 
         expect(
             screen.getByRole("button", { name: "Start game" }),
-        ).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+S")
+        ).not.toHaveAttribute("aria-keyshortcuts")
         expect(
             screen.getByRole("button", { name: "Game settings" }),
-        ).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+E")
+        ).not.toHaveAttribute("aria-keyshortcuts")
     })
 })

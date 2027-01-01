@@ -60,14 +60,15 @@ export function deriveGameRoomState(
     const isParticipant = currentPlayer !== undefined
     const isCreator = currentPlayer?.creator === true
     const isOpen = game.state === GameState.Open
-    const hasEnoughPlayers = game.players.length >= 2
+    const solo = game.mode === GameMode.Solo
+    const hasEnoughPlayers = game.players.length >= (solo ? 1 : 2)
 
     return {
         currentPlayerId: currentPlayer?.id ?? null,
         isParticipant,
         isCreator,
         canEdit: isCreator && isOpen,
-        canJoin: currentUserId != null && isOpen && !isParticipant,
+        canJoin: !solo && currentUserId != null && isOpen && !isParticipant,
         canLeave: isParticipant,
         canStart: isCreator && isOpen && hasEnoughPlayers,
         canStop: isCreator && !isOpen && hasEnoughPlayers,

@@ -22,6 +22,7 @@ export default function GameHeader({
 }: GameHeaderProps) {
     const { t } = useTranslation()
     const isOpen = state === GameState.Open
+    const solo = mode === GameMode.Solo
     const context = isCreator
         ? t("gameRoomHostContext")
         : isParticipant
@@ -39,23 +40,35 @@ export default function GameHeader({
                 {t("backToLobby")}
             </Link>
             <div className="game-header__identity">
-                <span className="game-header__eyebrow">{t("gameRoom")}</span>
-                <h1>{t("gameRoomIdentity", { room: gameId })}</h1>
-                <p>{context}</p>
+                {!solo && (
+                    <span className="game-header__eyebrow">
+                        {t("gameRoom")}
+                    </span>
+                )}
+                <h1>
+                    {solo
+                        ? t("soloGame")
+                        : t("gameRoomIdentity", { room: gameId })}
+                </h1>
+                {!solo && <p>{context}</p>}
             </div>
             <div className="game-header__badges" aria-label={t("roomStatus")}>
-                <span className="tw:rounded-full tw:bg-surface-raised tw:px-3 tw:py-1 tw:text-sm tw:font-semibold tw:text-ink">
-                    {t(`${mode.toLowerCase()}Game`)}
-                </span>
+                {!solo && (
+                    <span className="tw:rounded-full tw:bg-surface-raised tw:px-3 tw:py-1 tw:text-sm tw:font-semibold tw:text-ink">
+                        {t(`${mode.toLowerCase()}Game`)}
+                    </span>
+                )}
                 <span
                     className={`tw:rounded-full tw:bg-surface-raised tw:px-3 tw:py-1 tw:text-sm tw:font-semibold ${isOpen ? "tw:text-success" : "tw:text-warning"}`}
                 >
                     {isOpen ? t("open") : t("running")}
                 </span>
             </div>
-            {isOpen && isParticipant && mode !== GameMode.Local && (
-                <RoomInvitation key={gameId} gameId={gameId} />
-            )}
+            {isOpen &&
+                isParticipant &&
+                (mode === GameMode.Public || mode === GameMode.Private) && (
+                    <RoomInvitation key={gameId} gameId={gameId} />
+                )}
         </header>
     )
 }
