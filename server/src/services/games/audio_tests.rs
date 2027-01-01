@@ -465,6 +465,95 @@ async fn pack_readiness_releases_room_and_catalog_locks_and_rejects_a_stale_rost
     );
 }
 
+async fn assert_pack_readiness_rejects_midscan_change(change: impl FnOnce(&GameService, Hit)) {
+    use rocket::tokio::{self, sync::mpsc, time::timeout};
+    use std::{sync::mpsc as blocking_channel, time::Duration};
+
+    const WATCHDOG: Duration = Duration::from_secs(3);
+    let silence = Silence::new();
+    let pack = Uuid::new_v4();
+    let hits = [silence.hit("a", pack, false), silence.hit("b", pack, false)];
+    for hit in &hits {
+        silence.write(hit, "1.000");
+    }
+    let (mut games, host, id) = lobby(hits.to_vec(), pack, 1).await;
+    let (probing, mut entered) = mpsc::unbounded_channel();
+    let (release, resume) = blocking_channel::channel();
+    let resume = Arc::new(Mutex::new(Some(resume)));
+    let probes = AtomicUsize::new(0);
+    Arc::get_mut(&mut Arc::get_mut(&mut games).unwrap().audio)
+        .unwrap()
+        .source = Some(Box::new(move |path, file| {
+        let probe = probes.fetch_add(1, Ordering::SeqCst);
+        let resume = resume.clone();
+        let path = path.to_owned();
+        let probing = probing.clone();
+        Box::new(ReadHook {
+            file,
+            before_first_read: Some(move || {
+                if probe < 2 {
+                    probing.send(path).unwrap();
+                }
+                if probe == 1 {
+                    let resume = resume.lock().take().unwrap();
+                    resume.recv_timeout(WATCHDOG * 3).unwrap();
+                }
+                Ok(())
+            }),
+        })
+    }));
+    let draft = GameSettingsPayload {
+        packs: Some(vec![pack]),
+        hit_duration: None,
+        start_tokens: None,
+        goal: None,
+    };
+    let request = tokio::spawn({
+        let games = games.clone();
+        let host = host.clone();
+        let id = id.clone();
+        let draft = draft.clone();
+        async move { games.pack_readiness(&id, &host, &draft).await }
+    });
+    let first = timeout(WATCHDOG, entered.recv()).await.unwrap().unwrap();
+    let last = timeout(WATCHDOG, entered.recv()).await.unwrap().unwrap();
+    assert_ne!(first, last);
+    let counted = hits.into_iter().find(|hit| hit.file() == first).unwrap();
+    change(&games, counted);
+    release.send(()).unwrap();
+
+    let status = request
+        .await
+        .unwrap()
+        .map_or_else(|(status, _)| status, |_| Status::Ok);
+    assert_eq!(status, Status::Conflict);
+    assert_eq!(
+        games
+            .pack_readiness(&id, &host, &draft)
+            .await
+            .unwrap()
+            .playable,
+        1
+    );
+}
+
+#[rocket::async_test]
+async fn pack_readiness_rejects_a_counted_file_removed_during_the_last_probe() {
+    assert_pack_readiness_rejects_midscan_change(|_, counted| {
+        fs::remove_file(counted.file()).unwrap();
+    })
+    .await;
+}
+
+#[rocket::async_test]
+async fn pack_readiness_rejects_selected_membership_changed_during_the_last_probe() {
+    assert_pack_readiness_rejects_midscan_change(|games, mut counted| {
+        counted.packs.clear();
+        games.hit_service.lock().insert_hit(counted);
+    })
+    .await;
+}
+
 #[rocket::async_test]
 async fn start_selects_only_trimmed_audio_meeting_game_duration() {
     let silent = Silence::new();

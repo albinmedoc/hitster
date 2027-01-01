@@ -348,21 +348,52 @@ impl GameService {
         let use_all_packs = draft.packs.as_ref().is_some_and(Vec::is_empty);
         let service = self.clone();
         let (playable, _lease) = spawn_blocking(move || {
-            let hits = {
+            let selected_paths = || {
                 let catalog = service.hit_service.lock();
+                let all_packs;
                 let packs = if use_all_packs {
-                    catalog.get_packs().into_iter().map(|p| p.id).collect()
+                    all_packs = catalog
+                        .get_packs()
+                        .into_iter()
+                        .map(|p| p.id)
+                        .collect::<Vec<_>>();
+                    &all_packs
                 } else {
-                    packs
+                    &packs
                 };
-                selected_hits(&catalog, &packs)
+                selected_hits(&catalog, packs)
+                    .into_iter()
+                    .map(|hit| (hit.id, hit.file()))
+                    .collect::<HashMap<_, _>>()
             };
-            let playable = hits
+            let selected = selected_paths();
+            let checked_files: Vec<_> = selected
+                .values()
+                .filter_map(|path| {
+                    service
+                        .audio
+                        .playable(path, hit_duration)
+                        .map(|stamp| (path, stamp))
+                })
+                .collect();
+            // Recheck the counted files after the full scan, outside room and catalog locks.
+            if checked_files
                 .iter()
-                .filter(|hit| service.audio.playable(&hit.file(), hit_duration).is_some())
-                .count();
+                .any(|(path, stamp)| AudioStamp::read(path) != Some(*stamp))
+            {
+                return Err((
+                    Status::Conflict,
+                    "local hit audio changed while checking pack readiness",
+                ));
+            }
+            if selected_paths() != selected {
+                return Err((
+                    Status::Conflict,
+                    "the selected hits changed while checking pack readiness",
+                ));
+            }
             // The blocking work owns the lease even if its HTTP caller goes away.
-            (playable, lease)
+            Ok((checked_files.len(), lease))
         })
         .await
         .map_err(|_| {
@@ -370,7 +401,7 @@ impl GameService {
                 Status::InternalServerError,
                 "couldn't check local hit audio",
             )
-        })?;
+        })??;
 
         let locked = self.room(id).await;
         if !locked.room.as_ref().is_some_and(|(current, room)| {
