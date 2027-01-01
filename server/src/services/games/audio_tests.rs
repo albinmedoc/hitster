@@ -695,6 +695,8 @@ async fn rematch_deals_hidden_tracks_first_then_plays_seen_tracks() {
     let now_playing = next.hits_remaining.front().unwrap().id;
     assert!(seen_ids.contains(&now_playing));
     assert_ne!(now_playing, skipped.id);
+}
+
 #[rocket::async_test]
 async fn solo_guest_practice_rejects_an_empty_catalog_without_registering_a_room() {
     use crate::{guest_onboarding_tests, services::ServiceStore};

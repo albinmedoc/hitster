@@ -326,7 +326,12 @@ impl GameService {
             }
         };
         snapshot.id = game.id.clone();
-        let revealed_hits = game.players.iter().flat_map(|player| &player.hits).map(|hit| hit.id).collect();
+        let revealed_hits = game
+            .players
+            .iter()
+            .flat_map(|player| &player.hits)
+            .map(|hit| hit.id)
+            .collect();
         rooms.insert(
             game.id.clone(),
             Arc::new(RoomMutex::new(RoomState {
@@ -564,9 +569,16 @@ impl GameService {
         game.goal = settings.goal.unwrap_or(game.goal);
         game.hit_duration = settings.hit_duration.unwrap_or(game.hit_duration);
     }
-    fn plan_start(&self, game: &Game, lobby: Option<(RoomHandle, u64)>, revealed_hits: &HashSet<Uuid>) -> StartPlan {
+    fn plan_start(
+        &self,
+        game: &Game,
+        lobby: Option<(RoomHandle, u64)>,
+        revealed_hits: &HashSet<Uuid>,
+    ) -> StartPlan {
         let hits = selected_hits(&self.hit_service.lock(), &game.packs);
-        let (remembered, fresh) = hits.into_iter().partition(|hit| revealed_hits.contains(&hit.id));
+        let (remembered, fresh) = hits
+            .into_iter()
+            .partition(|hit| revealed_hits.contains(&hit.id));
         StartPlan {
             player_count: game.players.len(),
             goal: game.goal,
@@ -854,9 +866,11 @@ impl LockedRoom {
                 message: "only the creator can start a game".into(),
             });
         }
-        Ok(self
-            .service
-            .plan_start(game, Some((handle.clone(), room.lobby_revision)), &room.revealed_hits))
+        Ok(self.service.plan_start(
+            game,
+            Some((handle.clone(), room.lobby_revision)),
+            &room.revealed_hits,
+        ))
     }
 
     pub(crate) fn commit_start(&mut self, ready: VerifiedStart) -> Result<Game, StartGameError> {
@@ -885,7 +899,12 @@ impl LockedRoom {
             });
         }
         ready.deal(&self.service, game)?;
-        room.revealed_hits.extend(game.players.iter().flat_map(|player| &player.hits).map(|hit| hit.id));
+        room.revealed_hits.extend(
+            game.players
+                .iter()
+                .flat_map(|player| &player.hits)
+                .map(|hit| hit.id),
+        );
         room.lobby_revision += 1;
         Ok(game.clone())
     }
