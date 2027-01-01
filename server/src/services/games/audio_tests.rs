@@ -1856,7 +1856,16 @@ async fn room_event_stream_closes_when_its_id_is_reused_by_solo() {
     let separator = timeout(WATCHDOG, lines.next_line()).await.unwrap().unwrap();
     assert_eq!(separator.as_deref(), Some(""));
 
-    games.room(&id).await.leave(&host, None).unwrap();
+    games::leave_game(
+        &id,
+        std::path::PathBuf::new(),
+        UserAuthenticator(host.clone()),
+        store,
+        queue,
+        State::<Sender<crate::GlobalEvent>>::get(client.rocket()).unwrap(),
+    )
+    .await
+    .unwrap();
     assert!(!games.rooms.lock().contains_key(&id));
     let solo = games
         .add_solo(
@@ -1882,6 +1891,24 @@ async fn room_event_stream_closes_when_its_id_is_reused_by_solo() {
         .await
         .unwrap();
 
+    let final_leave = timeout(WATCHDOG, async {
+        while let Some(line) = lines.next_line().await.unwrap() {
+            if !line.is_empty() && !line.starts_with(':') {
+                return Some(line);
+            }
+        }
+        None
+    })
+    .await
+    .unwrap();
+    assert_eq!(final_leave.as_deref(), Some("event:leave"));
+    let final_data = timeout(WATCHDOG, lines.next_line())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(final_data.starts_with("data:"));
+    assert!(!final_data.contains("Private solo owner"));
     let next_event = timeout(WATCHDOG, async {
         // Rocket can interleave keepalive comments between events.
         while let Some(line) = lines.next_line().await.unwrap() {
@@ -1893,7 +1920,10 @@ async fn room_event_stream_closes_when_its_id_is_reused_by_solo() {
     })
     .await
     .unwrap();
-    assert_eq!(next_event, None, "old stream emitted a replacement room event");
+    assert_eq!(
+        next_event, None,
+        "old stream emitted a replacement room event"
+    );
 }
 
 #[rocket::async_test]

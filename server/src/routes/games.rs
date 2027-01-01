@@ -494,7 +494,16 @@ pub async fn events(
             };
 
             if msg.game_id == game_id {
-                if !instance.is_current() {
+                let current = instance.is_current();
+                // This payload comes from the authorized instance, not the shared queue.
+                if let Some(player) = instance.final_departure() {
+                    yield Event::json(&GameEvent {
+                        players: Some(vec![player]),
+                        ..Default::default()
+                    }).event("leave");
+                    break;
+                }
+                if !current {
                     break;
                 }
                 yield Event::json(&msg).event(msg.event);

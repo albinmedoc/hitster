@@ -2,7 +2,7 @@ use super::audio::{AudioDurations, AudioStamp};
 use crate::{
     games::{
         Game, GameMode, GamePayload, GameSettingsPayload, GameState, PackReadinessPayload, Player,
-        PlayerState, Slot,
+        PlayerPayload, PlayerState, Slot,
     },
     responses::{
         ClaimHitError, ConfirmSlotError, GuessSlotError, HitError, JoinGameError, LeaveGameError,
@@ -36,6 +36,7 @@ struct RoomState {
     game: Option<Game>,
     lobby_revision: u64,
     readiness_check: Arc<RoomMutex<()>>,
+    final_departure: Arc<Mutex<Option<PlayerPayload>>>,
     // Unlike the round's recycle pool, this records only titles shown in this room.
     revealed_hits: HashSet<Uuid>,
 }
@@ -50,9 +51,14 @@ pub(crate) struct RoomInstance {
     service: Arc<GameService>,
     id: String,
     handle: Weak<RoomMutex<RoomState>>,
+    final_departure: Arc<Mutex<Option<PlayerPayload>>>,
 }
 
 impl RoomInstance {
+    pub(crate) fn final_departure(&self) -> Option<PlayerPayload> {
+        self.final_departure.lock().clone()
+    }
+
     pub(crate) fn is_current(&self) -> bool {
         self.handle.upgrade().is_some_and(|handle| {
             self.service
@@ -356,6 +362,7 @@ impl GameService {
                 game: Some(game),
                 lobby_revision: 0,
                 readiness_check: Arc::default(),
+                final_departure: Arc::default(),
                 revealed_hits,
             })),
         );
@@ -679,11 +686,12 @@ impl LockedRoom {
 
     pub(crate) fn transport_instance(&self, user: Option<&User>) -> Option<RoomInstance> {
         self.get_for_transport(user)?;
-        let (handle, _) = self.room.as_ref()?;
+        let (handle, room) = self.room.as_ref()?;
         Some(RoomInstance {
             service: self.service.clone(),
             id: self.id.clone(),
             handle: Arc::downgrade(handle),
+            final_departure: room.final_departure.clone(),
         })
     }
 
@@ -830,6 +838,7 @@ impl LockedRoom {
 
                 let plr = game.players.remove(pos);
                 if !continuing {
+                    *room.final_departure.lock() = Some((&plr).into());
                     room.game = None;
                 } else if game.state != GameState::Open {
                     if let Some(next) = next {
