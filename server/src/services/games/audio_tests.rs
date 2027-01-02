@@ -35,6 +35,10 @@ impl Silence {
     }
 
     fn write(&self, hit: &Hit, seconds: &str) {
+        self.write_source(hit, seconds, "anullsrc=r=44100:cl=stereo");
+    }
+
+    fn write_source(&self, hit: &Hit, seconds: &str, source: &str) {
         let output = Command::new("ffmpeg")
             .args([
                 "-nostdin",
@@ -44,7 +48,7 @@ impl Silence {
                 "-f",
                 "lavfi",
                 "-i",
-                "anullsrc=r=44100:cl=stereo",
+                source,
                 "-t",
                 seconds,
                 "-c:a",
@@ -829,13 +833,158 @@ async fn a_fresh_pool_too_small_to_deal_can_use_playable_remembered_hits() {
 async fn an_empty_catalog_leaves_the_room_open() {
     let (games, host, id) = lobby(vec![], Uuid::new_v4(), 1).await;
     let before = games.room(&id).await.get(Some(&host)).cloned().unwrap();
-    let error = start(&games, &id, &host).await.unwrap_err();
-    assert_eq!(error.http_status_code, 409);
-    assert!(error.message.contains("0 hits have at least 1 seconds"));
-    assert_eq!(
-        games.room(&id).await.get(Some(&host)).cloned().unwrap(),
-        before
-    );
+    for _ in 0..2 {
+        let error = start(&games, &id, &host).await.unwrap_err();
+        assert_eq!(error.http_status_code, 409);
+        assert!(error.message.contains("0 hits have at least 1 seconds"));
+        assert_eq!(
+            games.room(&id).await.get(Some(&host)).cloned().unwrap(),
+            before
+        );
+    }
+}
+
+#[test]
+fn duplicate_start_rejects_before_repeating_cold_verification() {
+    rocket::tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap()
+        .block_on(async {
+            use crate::{
+                games::GameEvent, routes::games::start_game, services::ServiceStore,
+                users::UserAuthenticator,
+            };
+            use rocket::{
+                State,
+                tokio::{
+                    self,
+                    sync::{broadcast, oneshot},
+                    time::timeout,
+                },
+            };
+            use std::{
+                sync::mpsc,
+                time::{Duration, Instant},
+            };
+
+            const WATCHDOG: Duration = Duration::from_secs(30);
+            let silence = Silence::new();
+            let pack = Uuid::new_v4();
+            let template = silence.hit("template", pack, true);
+            // A low sample rate keeps 60 complete decodes practical in debug builds.
+            silence.write_source(&template, "30.000", "anullsrc=r=8000:cl=mono");
+            let hits = (0..60)
+                .map(|i| {
+                    let hit = silence.hit(&format!("cold-{i}"), pack, true);
+                    fs::copy(template.file(), hit.file()).unwrap();
+                    hit
+                })
+                .collect();
+            let (mut games, host, id) = lobby(hits, pack, 30).await;
+            {
+                let mut room = games.room(&id).await;
+                room.join(&host, JoiningPlayer::Local("Third player"))
+                    .unwrap();
+                room.update(
+                    &host,
+                    &GameSettingsPayload {
+                        goal: Some(10),
+                        hit_duration: None,
+                        start_tokens: None,
+                        packs: None,
+                    },
+                )
+                .unwrap();
+            }
+            let (entered, wait) = oneshot::channel();
+            let (release, resume) = mpsc::channel();
+            let gate = Mutex::new(Some((entered, Mutex::new(resume))));
+            let probes = Arc::new(AtomicUsize::new(0));
+            let count = Arc::clone(&probes);
+            Arc::get_mut(&mut Arc::get_mut(&mut games).unwrap().audio)
+                .unwrap()
+                .source = Some(Box::new(move |_, file| {
+                count.fetch_add(1, Ordering::SeqCst);
+                let gate = gate.lock().take();
+                Box::new(ReadHook {
+                    file,
+                    before_first_read: Some(move || {
+                        if let Some((entered, resume)) = gate {
+                            entered.send(()).unwrap();
+                            resume.lock().recv_timeout(WATCHDOG * 2).unwrap();
+                        }
+                        Ok(())
+                    }),
+                })
+            }));
+            let other = games
+                .add(&host, GameMode::Local, "Other host", None, |_| {})
+                .id;
+            let store = ServiceStore::default();
+            store.data.lock().game_service = Some(Arc::clone(&games));
+            let (queue, mut events) = broadcast::channel::<GameEvent>(8);
+            let app = Arc::new(rocket::build().manage(store).manage(queue));
+            let request = || {
+                let (app, id, host) = (Arc::clone(&app), id.clone(), host.clone());
+                async move {
+                    start_game(
+                        &id,
+                        UserAuthenticator(host),
+                        State::get(&*app).unwrap(),
+                        State::get(&*app).unwrap(),
+                    )
+                    .await
+                }
+            };
+            let first = tokio::spawn(request());
+            timeout(WATCHDOG, wait).await.unwrap().unwrap();
+            let open = timeout(WATCHDOG, async {
+                let first_room = games.room(&id).await.get(Some(&host)).unwrap().state;
+                let other_room = games.room(&other).await.get(Some(&host)).unwrap().state;
+                (first_room, other_room)
+            })
+            .await;
+            let duplicate = timeout(WATCHDOG, request()).await;
+            let probes_while_blocked = probes.load(Ordering::SeqCst);
+            let published_while_blocked = events.try_recv().ok().map(|event| event.state);
+            let resumed = Instant::now();
+            release.send(()).unwrap();
+            let first = first.await.unwrap();
+            let duplicate_status = duplicate
+                .as_ref()
+                .map(|result| {
+                    result
+                        .as_ref()
+                        .map_or_else(|error| error.http_status_code, |_| 200)
+                })
+                .ok();
+            let first_status = first
+                .as_ref()
+                .map_or_else(|error| error.http_status_code, |_| 200);
+            let total = probes.load(Ordering::SeqCst);
+            let elapsed = resumed.elapsed();
+            eprintln!(
+                "while first probe blocked: {probes_while_blocked} inspections, \
+                 duplicate status {duplicate_status:?}, event {published_while_blocked:?}; \
+                 first status {first_status}, {total} total inspections, {elapsed:?} after release"
+            );
+            assert_eq!(open.unwrap(), (GameState::Open, GameState::Open));
+            let duplicate = duplicate
+                .unwrap()
+                .err()
+                .expect("second request must not start the room");
+            assert_eq!(duplicate.http_status_code, 409);
+            assert_eq!(duplicate.message, "The game is already starting");
+            assert_eq!(probes_while_blocked, 1);
+            assert_eq!(published_while_blocked, None);
+            first.unwrap();
+            assert_eq!(probes.load(Ordering::SeqCst), 60);
+            let started = events.try_recv().unwrap();
+            assert_eq!(started.game_id, id);
+            assert_eq!(started.state, Some(GameState::Guessing));
+            assert!(events.try_recv().is_err());
+        });
 }
 
 #[test]

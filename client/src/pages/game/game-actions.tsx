@@ -18,6 +18,7 @@ interface GameActionsProps {
     state: GameState
     playerCount: number
     roomState: GameRoomState
+    startPending?: boolean
     reconnecting?: boolean
     showPlayers: boolean
     playersButtonRef?: Ref<HTMLButtonElement>
@@ -33,6 +34,7 @@ export default function GameActions({
     state,
     playerCount,
     roomState,
+    startPending = false,
     reconnecting = false,
     showPlayers,
     playersButtonRef,
@@ -45,7 +47,8 @@ export default function GameActions({
     const { t } = useTranslation()
     const isOpen = state === GameState.Open
     const canStartOrStop =
-        !reconnecting && (isOpen ? roomState.canStart : roomState.canStop)
+        !reconnecting &&
+        (isOpen ? roomState.canStart && !startPending : roomState.canStop)
     const startStopShortcut = isOpen
         ? t("startGameShortcut")
         : t("stopGameShortcut")
@@ -120,6 +123,17 @@ export default function GameActions({
                             )}
                             {startStopLabel}
                         </Button>
+                        <small
+                            aria-live="polite"
+                            aria-atomic="true"
+                            className={
+                                isOpen && startPending
+                                    ? undefined
+                                    : "tw:sr-only"
+                            }
+                        >
+                            {isOpen && startPending ? t("startingGame") : ""}
+                        </small>
                         {startStopReason ? (
                             <small id="start-stop-requirement">
                                 {startStopReason}

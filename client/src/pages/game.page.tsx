@@ -66,6 +66,9 @@ import GameSettings from "./game/settings"
 import SlotSelector from "./game/slot-selector"
 
 const RECOVERY_MUTATION_WAIT = 1000
+const START_EVENT_GRACE = 1000
+const START_SNAPSHOT_TIMEOUT = 5000
+type StartRequest = { dismissed: boolean }
 
 export default function Game() {
     const gameService = useMemo(() => new GameService(), [])
@@ -100,8 +103,9 @@ export default function Game() {
     const [playerFocusRequest, setPlayerFocusRequest] =
         useImmer<PlayerFocusRequest | null>(null)
     const [gameResult, setGameResult] = useImmer<GameEndedData | null>(null)
-    const rematchRequest = useRef<{ dismissed: boolean } | null>(null)
-    const [rematchPending, setRematchPending] = useImmer(false)
+    const startRequest = useRef<StartRequest | null>(null)
+    const onStartAccepted = useRef<(request: StartRequest) => void>(undefined)
+    const [startPending, setStartPending] = useImmer(false)
     const [rematchError, setRematchError] = useImmer<string | null>(null)
     const [showSettings, setShowSettings] = useImmer<boolean>(false)
     const [showAddPlayer, setShowAddPlayer] = useImmer(false)
@@ -196,30 +200,28 @@ export default function Game() {
             if (
                 !mutationsAllowed() ||
                 !roomState.canStart ||
-                rematchRequest.current
+                startRequest.current
             )
                 return
 
-            const request = fromResults ? { dismissed: false } : null
-            if (request) {
-                rematchRequest.current = request
-                setRematchPending(true)
-                setRematchError(null)
-            }
+            const request = { dismissed: false }
+            startRequest.current = request
+            setStartPending(true)
+            if (fromResults) setRematchError(null)
 
             try {
-                // Keep results pending until the stream or recovery confirms the start.
+                // Keep Start pending until the stream or recovery confirms the transition.
                 await trackMutation(() => gameService.start(game.id), "start")
+                if (startRequest.current === request)
+                    onStartAccepted.current?.(request)
             } catch (error) {
-                if (request) {
-                    // A late failure cannot affect the next round's results.
-                    if (rematchRequest.current !== request) return
-                    rematchRequest.current = null
-                    setRematchPending(false)
-                    if (!request.dismissed) {
-                        setRematchError(getErrorMessage(error))
-                        return
-                    }
+                // Ignore a late failure after the room has confirmed the start.
+                if (startRequest.current !== request) return
+                startRequest.current = null
+                setStartPending(false)
+                if (fromResults && !request.dismissed) {
+                    setRematchError(getErrorMessage(error))
+                    return
                 }
                 showError(getErrorMessage(error))
             }
@@ -230,7 +232,7 @@ export default function Game() {
             mutationsAllowed,
             roomState.canStart,
             setRematchError,
-            setRematchPending,
+            setStartPending,
             showError,
             trackMutation,
         ],
@@ -259,7 +261,7 @@ export default function Game() {
     ])
 
     const dismissResults = () => {
-        if (rematchRequest.current) rematchRequest.current.dismissed = true
+        if (startRequest.current) startRequest.current.dismissed = true
         setGameResult(null)
         setRematchError(null)
     }
@@ -310,25 +312,36 @@ export default function Game() {
 
     const canStartOrStopGame = useCallback((): boolean => {
         return game.state === GameState.Open
-            ? roomState.canStart && !rematchPending
+            ? roomState.canStart && !startPending
             : roomState.canStop
-    }, [game.state, rematchPending, roomState.canStart, roomState.canStop])
+    }, [game.state, startPending, roomState.canStart, roomState.canStop])
 
     useEffect(() => {
         const eventSource = new EventSource(`/api/games/${game.id}/events`)
         const legacyHitSource = () =>
             `/api/games/${game.id}/hit?key=${Math.random()}`
         const reloadHit = () => setHitSrc(legacyHitSource())
-        const clearPendingRematch = () => {
-            rematchRequest.current = null
-            setRematchPending(false)
+        let startSnapshot: AbortController | undefined
+        let startGrace: ReturnType<typeof setTimeout> | undefined
+        let startDeadline: ReturnType<typeof setTimeout> | undefined
+        let reconciledStartClip: string | undefined
+        const cancelStartSnapshot = () => {
+            startSnapshot?.abort()
+            startSnapshot = undefined
+            clearTimeout(startGrace)
+            clearTimeout(startDeadline)
+        }
+        const clearPendingStart = () => {
+            cancelStartSnapshot()
+            startRequest.current = null
+            setStartPending(false)
         }
         const clearResults = () => {
             // An active room confirms the transition even if /start still
             // has not responded. Its late completion no longer guards moves.
             for (const [pending, kind] of pendingMutations.current)
                 if (kind === "start") pendingMutations.current.delete(pending)
-            clearPendingRematch()
+            clearPendingStart()
             setRematchError(null)
             setGameResult(null)
         }
@@ -347,18 +360,27 @@ export default function Game() {
             snapshotProvisional = false
         }
 
-        const recover = async (signal: AbortSignal) => {
-            snapshotProvisional = false
+        const recover = async (signal: AbortSignal, start?: StartRequest) => {
+            if (!start) snapshotProvisional = false
             try {
                 const requestedAt = revision
                 const snapshot = await gameService.get(game.id, signal)
-                if (signal.aborted) return
-                if (!snapshot) throw new Error("Room snapshot unavailable")
+                if (signal.aborted || (start && startRequest.current !== start))
+                    return
+                if (snapshot?.id !== game.id)
+                    throw new Error("Room snapshot unavailable")
                 // The stream has no sequence IDs. If any room event arrived
                 // during the read, fetch again rather than overwrite newer data
                 // or let a partial event stand in for the missed room state.
                 if (requestedAt !== revision) {
-                    void recover(signal)
+                    if (start) scheduleStartSnapshot(start)
+                    else void recover(signal)
+                    return
+                }
+                // Unlike a reconnect, this read hasn't blocked other actions.
+                // Don't apply even a provisional snapshot across another write.
+                if (start && pendingMutations.current.size) {
+                    scheduleStartSnapshot(start)
                     return
                 }
 
@@ -366,15 +388,18 @@ export default function Game() {
                 if (snapshot.state === GameState.Open) {
                     // An Open snapshot taken before /start settles does not
                     // prove the request failed; keep the duplicate guard.
-                    if (!pendingMutations.current.size) clearPendingRematch()
+                    if (!pendingMutations.current.size) clearPendingStart()
                     setHitSrc("")
                 } else {
+                    if (start)
+                        reconciledStartClip = snapshot.clip_id ?? undefined
                     clearResults()
                     // The snapshot's clip ID drives playback. A roster-only
                     // refresh must not restart audio, even for a legacy room.
                     if (!snapshot.clip_id)
                         setHitSrc((src) => src || legacyHitSource())
                 }
+                if (start) return
                 if (pendingMutations.current.size) {
                     // Show the snapshot, but do not authorize overlapping moves
                     // until another event or HTTP settlement can trigger a read.
@@ -384,10 +409,28 @@ export default function Game() {
                 setRecoveryCount((count) => count + 1)
                 setReconnecting(false)
             } catch {
-                if (!signal.aborted)
-                    retry = setTimeout(() => void recover(signal), 1000)
+                if (signal.aborted) return
+                if (start) scheduleStartSnapshot(start)
+                else retry = setTimeout(() => void recover(signal), 1000)
             }
         }
+
+        function scheduleStartSnapshot(start: StartRequest) {
+            if (startRequest.current !== start || recoveringRef.current) return
+            cancelStartSnapshot()
+            // Normally SSE wins. If the event was lost, retry bounded reads
+            // rather than releasing Start based on a timeout or a failed GET.
+            startGrace = setTimeout(() => {
+                const attempt = new AbortController()
+                startSnapshot = attempt
+                startDeadline = setTimeout(
+                    () => scheduleStartSnapshot(start),
+                    START_SNAPSHOT_TIMEOUT,
+                )
+                void recover(attempt.signal, start)
+            }, START_EVENT_GRACE)
+        }
+        onStartAccepted.current = scheduleStartSnapshot
 
         const readSnapshot = (signal: AbortSignal) => {
             clearTimeout(waitForMoves)
@@ -420,6 +463,7 @@ export default function Game() {
         })
 
         eventSource.addEventListener("error", () => {
+            cancelStartSnapshot()
             cancelRecovery()
             recoveringRef.current = true
             setReconnecting(true)
@@ -448,9 +492,16 @@ export default function Game() {
             const ge = GameEvent.parse(JSON.parse(e.data))
 
             if (ge.state === GameState.Guessing) {
+                // The start snapshot can arrive before its delayed SSE frame.
+                if (reconciledStartClip && ge.clip_id === reconciledStartClip) {
+                    reconciledStartClip = undefined
+                    return
+                }
+                reconciledStartClip = undefined
                 clearResults()
                 reloadHit()
             } else if (ge.state === GameState.Open) {
+                reconciledStartClip = undefined
                 setHitSrc("")
             } else if (ge.state === GameState.Confirming) {
                 EventManager.publish(Events.scored, {
@@ -531,6 +582,8 @@ export default function Game() {
             const ge = GameEvent.parse(JSON.parse(e.data))
             const player = ge.players?.[0]
             if (!player) return
+            // Leave publishes its own change_state, possibly on the same clip.
+            reconciledStartClip = undefined
             EventManager.publish(Events.leftGame, {
                 player,
             } satisfies LeftGameData)
@@ -625,8 +678,10 @@ export default function Game() {
         if (game.state !== GameState.Open) reloadHit()
 
         return () => {
-            rematchRequest.current = null
+            startRequest.current = null
+            onStartAccepted.current = undefined
             onMutationSettled.current = undefined
+            cancelStartSnapshot()
             cancelRecovery()
             eventSource.close()
             unsubscribeGameEnded()
@@ -641,7 +696,7 @@ export default function Game() {
         setGameResult,
         setHitSrc,
         setRematchError,
-        setRematchPending,
+        setStartPending,
         setReplacementFor,
     ])
 
@@ -806,10 +861,8 @@ export default function Game() {
                             mode={game.mode}
                             state={game.state}
                             playerCount={game.players.length}
-                            roomState={{
-                                ...roomState,
-                                canStart: roomState.canStart && !rematchPending,
-                            }}
+                            roomState={roomState}
+                            startPending={startPending}
                             reconnecting={reconnecting}
                             showPlayers={showPlayers}
                             playersButtonRef={playersButton}
@@ -1152,7 +1205,7 @@ export default function Game() {
                                     ? () => void startGame(true)
                                     : undefined
                             }
-                            rematchPending={rematchPending}
+                            rematchPending={startPending}
                             rematchError={rematchError}
                             reconnecting={reconnecting}
                         />

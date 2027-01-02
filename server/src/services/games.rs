@@ -34,6 +34,7 @@ type RoomHandle = Arc<RoomMutex<RoomState>>;
 struct RoomState {
     game: Option<Game>,
     lobby_revision: u64,
+    start_gate: Arc<RoomMutex<()>>,
 }
 
 pub(crate) struct LockedRoom {
@@ -49,6 +50,9 @@ pub struct GameService {
 }
 
 pub(crate) struct StartPlan {
+    // Keep ownership through verification and commit (including if the HTTP
+    // caller drops while spawn_blocking is still running).
+    _start_in_flight: OwnedMutexGuard<()>,
     player_count: usize,
     goal: u8,
     hit_duration: u8,
@@ -240,6 +244,7 @@ impl GameService {
             Arc::new(RoomMutex::new(RoomState {
                 game: Some(game),
                 lobby_revision: 0,
+                start_gate: Arc::default(),
             })),
         );
         publish(&snapshot);
@@ -607,6 +612,15 @@ impl LockedRoom {
                 message: "only the creator can start a game".into(),
             });
         }
+        // This gate is independent of the room state lock. Duplicate starts
+        // fail fast, but roster/settings changes and other rooms can proceed.
+        let start_in_flight =
+            Arc::clone(&room.start_gate)
+                .try_lock_owned()
+                .map_err(|_| StartGameError {
+                    message: "The game is already starting".into(),
+                    http_status_code: 409,
+                })?;
         let history: HashSet<_> = game.remembered_hits.iter().collect();
         let (remembered, fresh) = self
             .service
@@ -617,6 +631,7 @@ impl LockedRoom {
             .cloned()
             .partition(|h| history.contains(h));
         Ok(StartPlan {
+            _start_in_flight: start_in_flight,
             player_count: game.players.len(),
             goal: game.goal,
             hit_duration: game.hit_duration,
